@@ -1,0 +1,16 @@
+[Unit]
+Description=StaticHub Aufräumen alter Funktionsprotokolle
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=statichub
+Group=statichub
+WorkingDirectory=/opt/statichub
+EnvironmentFile=/etc/statichub/statichub.env
+Environment=DJANGO_SETTINGS_MODULE=config.settings.prod
+ExecStart=/opt/statichub/.venv/bin/python manage.py purge_function_logs --days 30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

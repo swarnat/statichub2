@@ -10,6 +10,7 @@ Alle Dienste laufen als systemd-Units auf einer VM (2 vCPU, 8 GB RAM), ohne Cont
 | Review-Worker | Playwright, visueller Review | `statichub-review-worker.service` |
 | Funktions-Worker | E-Mail-Zustellung | `statichub-function-worker.service` |
 | LogLynx | liest das Access-Log, interne Statistik-API | `statichub-loglynx.service` |
+| Aufräumen | löscht alte Funktionsprotokolle und erledigte Mail-Jobs | `statichub-purge.timer` |
 
 Django und LogLynx lauschen nur auf `127.0.0.1`. Caddy liest die Release-Dateien nur lesend, Django verwaltet die Schreibzugriffe (`/var/lib/statichub`).
 

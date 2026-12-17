@@ -1,11 +1,13 @@
 """Zustellung im Hintergrund: eindeutige Fehler, Wiederholung und unklarer Ausgang."""
 
 import smtplib
+import uuid
 from datetime import timedelta
 from typing import Any, ClassVar
 
 import pytest
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.utils import timezone
 
 from apps.domains.models import Domain
@@ -222,3 +224,35 @@ def test_command_loop_stops_on_signal(db: None, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(signal, "signal", lambda _n, h: handlers.setdefault("h", h))
     monkeypatch.setattr(time, "sleep", lambda _s: handlers["h"](15, None))
     call_command("run_function_worker", "--interval", "0.1")
+
+
+def test_purge_removes_old_logs_and_finished_jobs_but_keeps_open_ones(
+    queued: MailJob, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from apps.functions import retention  # noqa: PLC0415
+    from apps.functions.models import FunctionExecution  # noqa: PLC0415
+
+    old = timezone.now() - timedelta(days=40)
+    base = {"domain": queued.domain, "path": "/api/contact", "message": {"body": "personenbezogen"}}
+    jobs = {
+        status: MailJob.objects.create(
+            execution_id=uuid.uuid4(), environment="production", status=status, **base
+        )
+        for status in ("sent", "failed", "simulated", "queued", "running", "unknown")
+    }
+    MailJob.objects.update(created_at=old)
+    FunctionExecution.objects.update(created_at=old)
+    fresh = MailJob.objects.create(
+        execution_id=uuid.uuid4(), environment="production", status="sent", **base
+    )
+    result = retention.purge(30)
+    assert result["mail_jobs"] == 3
+    assert result["executions"] >= 1
+    remaining = set(MailJob.objects.values_list("status", flat=True))
+    assert remaining == {"queued", "running", "unknown", "sent"}
+    assert MailJob.objects.filter(pk=fresh.pk).exists()
+    assert not MailJob.objects.filter(pk=jobs["sent"].pk).exists()
+    call_command("purge_function_logs", "--days", "30")
+    assert "gelöscht" in capsys.readouterr().out
+    with pytest.raises(CommandError, match="mindestens 1"):
+        call_command("purge_function_logs", "--days", "0")
