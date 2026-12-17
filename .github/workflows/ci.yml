@@ -9,6 +9,9 @@ permissions:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # Secretless-Analyse: Sonar holt sich per GitHub-OIDC ein kurzlebiges Token
     services:
       postgres:
         image: postgres:16
@@ -42,14 +45,14 @@ jobs:
       - run: uv run pytest
       - uses: actions/upload-artifact@v4
         with: {name: coverage, path: "coverage.xml\nhtmlcov/"}
-      - uses: SonarSource/sonarqube-scan-action@v5
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: https://sonarcloud.io
+      # Dependabot- und Fork-PRs bekommen kein OIDC-Token, die Sonar-Schritte laufen dort nicht.
+      - uses: SonarSource/sonarqube-auth-action@v1
+        if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
+      - uses: SonarSource/sonarqube-scan-action@v8
+        if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
       - uses: SonarSource/sonarqube-quality-gate-action@v1
+        if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
         timeout-minutes: 5
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
   secrets:
     runs-on: ubuntu-latest
     steps:

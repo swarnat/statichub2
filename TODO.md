@@ -32,7 +32,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] pre-commit führt dieselben Prüfungen lokal aus
 - [x] Dependabot oder Renovate einrichten
 - [x] SonarQube anbinden: Projekt anlegen, `sonar-project.properties` mit Projektschlüssel, Quellen, Tests und Coverage-Pfad (`coverage.xml`)
-- [x] SonarQube-Analyse als CI-Schritt nach den Tests, Token als GitHub-Secret `SONAR_TOKEN`
+- [x] SonarQube-Analyse als CI-Schritt nach den Tests, ohne gespeichertes Token (Secretless-Analyse per GitHub-OIDC, in SonarQube Cloud aktiviert)
 - [ ] Quality Gate blockiert Merges, Coverage auf neuem Code mindestens 80 % (**offen:** liegt bei Stefan, SonarQube-Projekt und CI laufen ohne Push nicht)
 - [ ] Offene Sonar-Issues und Security Hotspots vor Etappenabschluss abarbeiten (**offen:** erst nach dem ersten Scan möglich)
 
