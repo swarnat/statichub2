@@ -1,0 +1,65 @@
+# AGENTS.md – Anforderungen für Agenten in diesem Repository
+
+Projekt: StaticHub, ein self-hosted Deployment-Server für statische Websites. Fachliche Vorgaben stehen in `CONCEPT.md`, der Arbeitsstand in `TODO.md`.
+
+## Arbeitsweise
+
+1. Lies vor jeder Arbeit `CONCEPT.md` und `TODO.md`. Arbeite etappenweise und hake erledigte Punkte in `TODO.md` ab.
+2. Erstelle regelmäßig Git-Commits, mindestens einen pro abgeschlossener Teilaufgabe. Committe nur, wenn alle automatischen Prüfungen lokal grün sind. Commit-Nachrichten sind kurz und beschreiben das Warum. Hänge die vom Harness vorgegebene Co-Author-Zeile an.
+3. **Pushe nie.** Push, Pull Requests, Änderungen an GitHub-Einstellungen und am SonarQube-Projekt übernimmt Stefan selbst. Nutze für GitHub das Profil `swarnat` (Repository `swarnat/statichub2`).
+4. After each implementation, include a concise German checklist of what Stefan can/should test as a user. Give concrete steps and the expected result for each relevant feature; distinguish recommended acceptance checks from optional checks. Report automated checks separately and never treat them as Stefan's practical acceptance.
+5. Verändere keine Produktionsinfrastruktur, kein DNS und keine echten Zugänge ohne ausdrückliche Freigabe. Alle Zugangsdaten und Domains im Repository sind Platzhalter. Nutze lokale Testdienste (PostgreSQL und Mailpit über `docker-compose.yml`).
+6. Fehlt eine technische Abhängigkeit, schließe unabhängige Arbeit ab und dokumentiere die offene Prüfung in `TODO.md` und im Bericht. Melde nicht ausgeführte Prüfungen offen als solche.
+
+## Technik
+
+- Python 3.12, Django 5.2, PostgreSQL von Beginn an, auch in Tests. Abhängigkeiten über `uv` (`pyproject.toml`, `uv.lock`).
+- Konfiguration und Secrets nur aus der Laufzeitumgebung (`environs`). Nie in Code, YAML, Revisionen oder Logs.
+- Apps liegen unter `apps/`, Einstellungen unter `config/settings/`, Tests unter `tests/`.
+- Berechtigungen werden serverseitig am konkreten Objekt geprüft, nie nur in der Oberfläche.
+- Datenbanktransaktionen kurz halten. Rechenintensive und externe Aktionen laufen in Hintergrundjobs.
+
+## Frontend
+
+- Das Frontend wird mit **HTMX** gebaut: serverseitig gerenderte Django-Templates, Teilansichten (Fragmente) für HTMX-Requests, kein SPA-Framework und kein Node-Build für das Portal.
+- Nutze progressive Verbesserung: Formulare und Links funktionieren auch ohne JavaScript, HTMX ergänzt Teilaktualisierungen (`hx-get`, `hx-post`, `hx-target`, `hx-swap`).
+- HTMX wird als feste Version im Repository ausgeliefert (kein CDN), damit die CSP strikt bleibt.
+- Views erkennen HTMX-Requests am Header `HX-Request` und liefern dann nur das Fragment. Fragmente haben eigene Templates.
+- CSRF-Schutz gilt auch für HTMX-Requests (Header `X-CSRFToken` über `hx-headers` am `body`).
+- Das Portal funktioniert für Benutzer ohne Django-Admin-Zugang. Oberflächentexte sind deutsch.
+- Barrierefreiheit: semantisches HTML, Labels an Formularfeldern, sichtbarer Fokus, Statusänderungen über `aria-live`.
+- Templates werden mit `djlint` geprüft.
+
+## Qualität (alles automatisiert)
+
+Diese Prüfungen laufen lokal (pre-commit) und in der CI. Vor jedem Commit müssen sie grün sein:
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+uv run mypy .
+uv run bandit -c pyproject.toml -r apps config
+uv run yamllint -s .
+uv run python manage.py check && uv run python manage.py makemigrations --check --dry-run
+uv run pytest            # Branch-Coverage, Schwelle 80 %
+uv run mkdocs build --strict
+```
+
+- Keine neuen Ausnahmen (`noqa`, `type: ignore`, Coverage-`omit`) ohne kurze Begründung im Code.
+- Neue Funktionalität kommt immer mit Tests. Die Gesamt-Coverage bleibt über 80 %, neuer Code über 80 % (SonarQube Quality Gate).
+- Abnahmekriterien aus `CONCEPT.md` werden als automatisierte Tests abgebildet, wo das technisch möglich ist.
+- Sicherheitsrelevante Pfade (Rechte, Tokens, Archiv-Upload, Secrets) brauchen Negativtests.
+- Tests laufen gegen PostgreSQL, nie gegen SQLite. Playwright-Tests tragen den Marker `browser`.
+
+## Dokumentation
+
+- Admin-Dokumentation liegt in `pages/` (MkDocs, Material-Theme, Deutsch) und wird über GitHub Pages veröffentlicht.
+- Jede Etappe ergänzt die zugehörigen Seiten. Zielgruppe sind Plattform-Admins, nicht Entwickler.
+- Dokumentation und Code ändern sich im selben Commit. `mkdocs build --strict` muss ohne Warnung durchlaufen.
+
+## Abschlussbericht je Umsetzung
+
+Jede Antwort nach einer Umsetzung enthält:
+1. Was geändert wurde, kurz.
+2. Automatische Prüfungen mit Ergebnis, getrennt aufgeführt.
+3. Die deutsche Testcheckliste für Stefan (siehe Regel 4).
+4. Offene Punkte und nicht ausgeführte Prüfungen.
