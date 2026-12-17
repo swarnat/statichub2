@@ -8,6 +8,7 @@ Alle Prüfungen laufen lokal über pre-commit und in GitHub Actions.
 - pytest mit Branch-Coverage, Schwelle 80 %
 - SonarQube mit Quality Gate
 - Doku-Build mit `mkdocs build --strict`
+- hadolint für das `Dockerfile`, `docker compose config` für `deploy/compose.yaml` und ein Image-Build (CI-Job `docker`)
 
 ```bash
 uv run ruff check . && uv run mypy . && uv run pytest

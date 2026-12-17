@@ -1,38 +1,31 @@
 #!/usr/bin/env bash
-# StaticHub-Restore: PostgreSQL und Release-Dateien zurückspielen und prüfen.
+# StaticHub-Restore im Docker-Betrieb.
 #
 # Aufruf: deploy/restore.sh <Backup-Verzeichnis> <Zeitstempel>
-# Voraussetzungen:
-#   - $STATICHUB_ENV_FILE (Standard: /etc/statichub/statichub.env) wurde aus keys-<Zeitstempel>.env
-#     wiederhergestellt, damit der Anwendungsschlüssel stimmt.
-#   - Die Zieldatenbank existiert und gehört der Django-Rolle. Sie wird überschrieben.
-#   - Die Dienste statichub-django, -review-worker und -function-worker sind gestoppt.
+#
+# Voraussetzungen: deploy/.env ist aus keys-<Zeit>.env zurückgespielt, die Dienste sind
+# gestoppt (`docker compose down`, Volumes bleiben erhalten oder sind neu und leer).
+# Das Skript startet nur PostgreSQL, spielt Datenbank und Dateien ein, gleicht die
+# Live-Zeiger ab und prüft den Zusammenhang. Danach startest du die Dienste.
 set -euo pipefail
 
-ENV_FILE="${STATICHUB_ENV_FILE:-/etc/statichub/statichub.env}"
-SOURCE="${1:?Aufruf: restore.sh <Backup-Verzeichnis> <Zeitstempel>}"
-STAMP="${2:?Aufruf: restore.sh <Backup-Verzeichnis> <Zeitstempel>}"
-APP_DIR="${STATICHUB_APP_DIR:-/opt/statichub}"
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC="${1:?Aufruf: restore.sh <Backup-Verzeichnis> <Zeitstempel>}"
+STAMP="${2:?Zeitstempel fehlt (zum Beispiel 20260101T120000Z)}"
+compose() { docker compose -f "$DIR/compose.yaml" --env-file "$DIR/.env" "$@"; }
 
-set -a
-# shellcheck disable=SC1090
-source "$ENV_FILE"
-set +a
-: "${DATABASE_URL:?DATABASE_URL fehlt in $ENV_FILE}"
-: "${STATICHUB_RELEASE_ROOT:?STATICHUB_RELEASE_ROOT fehlt in $ENV_FILE}"
+(cd "$SRC" && sha256sum -c "SHA256SUMS-$STAMP" --ignore-missing)
+if ! cmp -s "$SRC/keys-$STAMP.env" "$DIR/.env"; then
+    echo "deploy/.env weicht von keys-$STAMP.env ab. Zuerst den Schlüssel zurückspielen." >&2
+    exit 1
+fi
 
-(cd "$SOURCE" && sha256sum --check "SHA256SUMS-$STAMP")
+compose up -d --wait postgres
+compose exec -T postgres pg_restore -U statichub_app -d statichub --clean --if-exists --no-owner \
+    < "$SRC/db-$STAMP.dump"
 
-pg_restore --clean --if-exists --no-owner --dbname "$DATABASE_URL" "$SOURCE/db-$STAMP.dump"
+compose run --rm --no-deps -T --entrypoint tar django -C /data -xf - < "$SRC/releases-$STAMP.tar"
 
-RELEASE_PARENT="$(dirname "$STATICHUB_RELEASE_ROOT")"
-mkdir -p "$RELEASE_PARENT"
-tar -C "$RELEASE_PARENT" -xf "$SOURCE/releases-$STAMP.tar"
-
-cd "$APP_DIR"
-export DJANGO_SETTINGS_MODULE="${DJANGO_SETTINGS_MODULE:-config.settings.prod}"
-# Zeiger und Datenbank angleichen, falls beide zu verschiedenen Zeitpunkten gesichert wurden.
-"$APP_DIR/.venv/bin/python" manage.py reconcile_releases
-# Prüfung: Release-Zeiger zeigen auf vorhandene Artefakte, Secrets sind entschlüsselbar.
-"$APP_DIR/.venv/bin/python" manage.py verify_restore
-echo "Restore abgeschlossen. Dienste starten und die Caddy-Konfiguration neu erzeugen (sync_caddy)."
+compose run --rm --no-deps --entrypoint python django manage.py reconcile_releases
+compose run --rm --no-deps --entrypoint python django manage.py verify_restore
+echo "Restore $STAMP eingespielt und geprüft. Jetzt: docker compose up -d"

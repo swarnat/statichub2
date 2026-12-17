@@ -50,6 +50,13 @@ def _global(opts: RenderOptions) -> str:
             f"\t\task http://{settings.DJANGO_UPSTREAM}/internal/tls/ask?token={{$STATICHUB_INTERNAL_TOKEN}}",
             "\t}",
         ]
+        if settings.CADDY_ADMIN:
+            # Nur im internen Container-Netz erreichbar, es wird nie ein Port veröffentlicht.
+            lines += [
+                "\tadmin 0.0.0.0:2019 {",
+                f"\t\torigins {settings.CADDY_ADMIN} localhost:2019",
+                "\t}",
+            ]
     else:
         lines += ["\tauto_https off", "\tadmin off"]
     lines.append("}")
@@ -190,5 +197,6 @@ def sync(*, reload: bool = True) -> bool:
         validate(text)
     write_atomic(text, target)
     if reload and settings.CADDY_BIN:
-        _run(_caddy_cmd("reload", "--adapter", "caddyfile", "--config", str(target)))
+        address = ["--address", settings.CADDY_ADMIN] if settings.CADDY_ADMIN else []
+        _run(_caddy_cmd("reload", "--adapter", "caddyfile", "--config", str(target), *address))
     return True

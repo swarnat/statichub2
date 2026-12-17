@@ -68,3 +68,13 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --only-group docs --frozen
       - run: uv run mkdocs build --strict
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dockerfile prüfen
+        run: docker run --rm -i hadolint/hadolint < Dockerfile
+      - name: Compose-Datei prüfen
+        run: cp deploy/env.example deploy/.env && docker compose -f deploy/compose.yaml config -q
+      - name: Image bauen
+        run: docker build -t statichub:ci .

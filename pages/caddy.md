@@ -3,8 +3,9 @@
 Caddy ist der einzige öffentliche Dienst. Die Konfiguration wird aus der Datenbank erzeugt und nicht von Hand gepflegt.
 
 ```bash
-uv run python manage.py sync_caddy --print    # Konfiguration ansehen
-uv run python manage.py sync_caddy            # schreiben, mit `caddy validate` prüfen, Caddy neu laden
+cd deploy
+docker compose exec django python manage.py sync_caddy --print   # Konfiguration ansehen
+docker compose exec django python manage.py sync_caddy           # schreiben, mit `caddy validate` prüfen, Caddy neu laden
 ```
 
 Eine ungültige Konfiguration wird nie geschrieben, der laufende Stand bleibt dann unverändert. Mit `STATICHUB_CADDY_AUTO_SYNC=true` übernimmt Django Änderungen an Domains selbst, sobald sie gespeichert sind. Ein normales Website-Deployment löst nie einen Reload aus: Caddy liefert `domains/<uuid>/live` aus, und nur dieser Zeiger wechselt.
@@ -34,7 +35,7 @@ Neue Produktionsdomains müssen vor der Auslieferung im Portal registriert sein,
 
 - **Produktionsdomains:** Caddy holt die Zertifikate automatisch (ACME), sobald die Domain in der Konfiguration steht. Dafür müssen Port 80 und 443 erreichbar und der DNS-Eintrag gesetzt sein.
 - **Preview-Hosts:** Standardmäßig nutzt Caddy On-Demand-TLS. Vor jeder Zertifikatsanfrage fragt Caddy den internen Endpunkt `/internal/tls/ask`. Django antwortet nur für registrierte Hosts mit 200, für alles andere mit 404. Der Endpunkt verlangt zusätzlich das Token aus `STATICHUB_INTERNAL_TOKEN` und ist öffentlich über Caddy nicht erreichbar.
-- **Wildcard-Zertifikat (alternativ):** Wer lieber ein Zertifikat für `*.preview.example.net` verwendet, braucht eine DNS-Challenge und ein Caddy-Build mit dem Plugin des DNS-Anbieters. Dann ersetzt man im Preview-Block `tls { on_demand }` durch `tls { dns <anbieter> {env.DNS_API_TOKEN} }`. Das Token gehört in die Umgebung des Caddy-Dienstes, nie in die Datei.
+- **Wildcard-Zertifikat (alternativ):** Wer lieber ein Zertifikat für `*.preview.example.net` verwendet, braucht eine DNS-Challenge und ein Caddy-Build mit dem Plugin des DNS-Anbieters. Dann ersetzt man im Preview-Block `tls { on_demand }` durch `tls { dns <anbieter> {env.DNS_API_TOKEN} }`. Das Token gehört in die Umgebung des Caddy-Containers, nie in die Datei.
 
 ## Umgebung
 
@@ -42,10 +43,11 @@ Neue Produktionsdomains müssen vor der Auslieferung im Portal registriert sein,
 |---|---|
 | `STATICHUB_ADMIN_HOST`, `STATICHUB_API_HOST`, `STATICHUB_REVIEW_HOST`, `STATICHUB_PREVIEW_DOMAIN` | eigene Hosts der Plattform |
 | `STATICHUB_INTERNAL_TOKEN` | Geheimnis für den internen TLS-Endpunkt (Django und Caddy lesen denselben Wert) |
-| `STATICHUB_CADDY_BIN` | Pfad zu `caddy`, aktiviert Prüfung und Reload |
+| `STATICHUB_CADDY_BIN` | Pfad zu `caddy` im Django-Container, aktiviert Prüfung und Reload (im Compose gesetzt) |
+| `STATICHUB_CADDY_ADMIN` | Adresse der Caddy-Admin-Schnittstelle (`caddy:2019`). Django lädt Caddy darüber im internen Docker-Netz neu, der Port wird nie veröffentlicht |
 | `STATICHUB_CADDY_CONFIG` | Zieldatei der erzeugten Caddyfile |
 | `STATICHUB_CADDY_AUTO_SYNC` | Konfiguration bei Domain-Änderungen automatisch übernehmen |
 | `STATICHUB_RELEASE_ROOT`, `STATICHUB_CADDY_RELEASE_ROOT` | Release-Speicher aus Sicht von Django und von Caddy |
-| `STATICHUB_UPSTREAM` | Adresse des Django-Dienstes, nur auf dem Loopback |
+| `STATICHUB_UPSTREAM` | Adresse des Django-Dienstes im Docker-Netz (`django:8000`), nie öffentlich |
 
-Der Release-Speicher darf für Caddy nur lesbar eingebunden sein. Schreibzugriffe liegen allein bei Django.
+Der Release-Speicher (Volume `releases`) ist im Caddy-Container nur lesbar eingebunden. Schreibzugriffe liegen allein bei Django. Alle Werte der Tabelle sind im mitgelieferten `deploy/compose.yaml` bereits passend gesetzt, du pflegst nur die Hostnamen, Schlüssel und Passwörter in `deploy/.env`.

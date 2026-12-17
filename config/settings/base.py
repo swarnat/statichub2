@@ -110,6 +110,9 @@ CADDY_BIN = env.str("STATICHUB_CADDY_BIN", default="")
 CADDY_CONFIG_PATH = Path(
     env.str("STATICHUB_CADDY_CONFIG", default=str(BASE_DIR / "var" / "caddy" / "Caddyfile"))
 )
+# Adresse der Caddy-Admin-Schnittstelle (`host:port`) für den Betrieb in getrennten Containern.
+# Leer: Caddy läuft lokal und wird über `localhost:2019` neu geladen.
+CADDY_ADMIN = env.str("STATICHUB_CADDY_ADMIN", default="")
 CADDY_AUTO_SYNC = env.bool("STATICHUB_CADDY_AUTO_SYNC", default=False)
 CADDY_RELEASE_ROOT = env.str("STATICHUB_CADDY_RELEASE_ROOT", default=str(RELEASE_ROOT))
 CADDY_STATIC_ROOT = env.str("STATICHUB_CADDY_STATIC_ROOT", default=str(STATIC_ROOT))

@@ -1,0 +1,15 @@
+.git
+.venv
+.env
+**/__pycache__
+site
+htmlcov
+mutants
+var
+tests
+.mypy_cache
+.ruff_cache
+.pytest_cache
+coverage.xml
+.devcontainer
+.github

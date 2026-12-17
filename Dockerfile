@@ -1,0 +1,41 @@
+# StaticHub-Image für Django, Review-Worker, Funktions-Worker und Aufräumjob.
+# Alle vier laufen aus demselben Image und unterscheiden sich nur im Startbefehl.
+FROM caddy:2 AS caddy
+
+FROM python:3.12-slim-bookworm
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/browsers \
+    DJANGO_SETTINGS_MODULE=config.settings.prod
+
+# Das Caddy-Binary prüft die erzeugte Konfiguration (`caddy validate`) und lädt den
+# Caddy-Container über dessen Admin-Schnittstelle neu. Es läuft hier nicht als Server.
+COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
+COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+# libatomic1 braucht der Node-Treiber von Playwright, bevor er die übrigen Pakete nachinstalliert.
+# hadolint ignore=DL3008
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && uv sync --frozen --no-dev --no-install-project \
+    && playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY . .
+
+# Feste Benutzerkennung, damit Volumes mit den richtigen Rechten angelegt werden.
+RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin statichub \
+    && mkdir -p /data/releases /data/reviews /caddy-config /var/log/statichub /app/var/static \
+    && chown -R statichub:statichub /data /caddy-config /var/log/statichub /app/var
+
+USER 10001
+EXPOSE 8000
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "120", "--graceful-timeout", "30"]

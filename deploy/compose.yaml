@@ -1,0 +1,138 @@
+# Produktionsbetrieb von StaticHub ausschließlich in Docker-Containern.
+# Aufruf aus dem Repository-Wurzelverzeichnis: docker compose -f deploy/compose.yaml --env-file deploy/.env up -d
+name: statichub-prod
+
+x-app: &app
+  build:
+    context: ..
+  image: statichub:latest
+  env_file: .env
+  restart: unless-stopped
+  environment: &app-env
+    DJANGO_ALLOWED_HOSTS: ${STATICHUB_ADMIN_HOST}
+    DATABASE_URL: postgres://statichub_app:${STATICHUB_DB_PASSWORD}@postgres:5432/statichub
+    STATICHUB_RELEASE_ROOT: /data/releases
+    STATICHUB_REVIEW_ROOT: /data/reviews
+    STATICHUB_UPSTREAM: django:8000
+    STATICHUB_CADDY_BIN: /usr/local/bin/caddy
+    STATICHUB_CADDY_CONFIG: /caddy-config/Caddyfile
+    STATICHUB_CADDY_ADMIN: caddy:2019
+    STATICHUB_CADDY_AUTO_SYNC: "true"
+    STATICHUB_ACCESS_LOG: /var/log/statichub/access.log
+    STATICHUB_LOGLYNX_URL: http://loglynx:8080/api/v1
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      STATICHUB_DB_PASSWORD: ${STATICHUB_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-statichub.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  django:
+    <<: *app
+    entrypoint: ["/app/deploy/docker-entrypoint.sh"]
+    command:
+      - gunicorn
+      - config.wsgi:application
+      - --bind=0.0.0.0:8000
+      - --workers=2
+      - --timeout=120
+      - --graceful-timeout=30
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - releases:/data/releases
+      - reviews:/data/reviews
+      - static:/app/var/static
+      - caddy-config:/caddy-config
+      - accesslog:/var/log/statichub
+    healthcheck:
+      test: ["CMD", "python", "/app/deploy/healthcheck.py"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  review-worker:
+    <<: *app
+    command: ["python", "manage.py", "run_review_worker"]
+    depends_on:
+      django:
+        condition: service_healthy
+    volumes:
+      - releases:/data/releases
+      - reviews:/data/reviews
+    # SIGTERM beendet den Worker erst nach dem laufenden Job.
+    stop_grace_period: 300s
+
+  function-worker:
+    <<: *app
+    command: ["python", "manage.py", "run_function_worker"]
+    depends_on:
+      django:
+        condition: service_healthy
+
+  purge:
+    <<: *app
+    command:
+      - sh
+      - -c
+      - while true; do python manage.py purge_function_logs --days 30; sleep 86400; done
+    depends_on:
+      django:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: ["caddy", "run", "--config", "/caddy-config/Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      STATICHUB_INTERNAL_TOKEN: ${STATICHUB_INTERNAL_TOKEN}
+    ports:
+      - "${STATICHUB_HTTP_PORT:-80}:80"
+      - "${STATICHUB_HTTPS_PORT:-443}:443"
+      - "${STATICHUB_HTTPS_PORT:-443}:443/udp"
+    depends_on:
+      django:
+        condition: service_healthy
+    volumes:
+      - caddy-config:/caddy-config:ro
+      - releases:/data/releases:ro
+      - static:/app/var/static:ro
+      - accesslog:/var/log/statichub
+      - caddy-data:/data
+
+  # Optional: Zugriffsstatistik. Start mit `--profile statistik`.
+  loglynx:
+    image: k0lin/loglynx:latest
+    profiles: ["statistik"]
+    restart: unless-stopped
+    environment:
+      CADDY_LOG_PATH: /var/log/statichub/access.log
+      LOG_AUTO_DISCOVER: "false"
+      DB_PATH: /app/data/loglynx.db
+      GEOIP_ENABLED: "false"
+      DB_RETENTION_DAYS: "365"
+    volumes:
+      - accesslog:/var/log/statichub:ro
+      - loglynx-data:/app/data
+
+volumes:
+  pgdata:
+  releases:
+  reviews:
+  static:
+  caddy-config:
+  caddy-data:
+  accesslog:
+  loglynx-data:

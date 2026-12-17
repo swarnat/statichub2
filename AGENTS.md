@@ -13,6 +13,7 @@ Projekt: StaticHub, ein self-hosted Deployment-Server für statische Websites. F
 
 ## Technik
 
+- Der Produktionsbetrieb läuft **ausschließlich in Docker-Containern** (`Dockerfile`, `deploy/compose.yaml`), Daten liegen in Docker-Volumes. Der Compose-Projektname des Betriebs ist `statichub-prod`, damit er nie mit dem Entwicklungs-Compose (`docker-compose.yml`, Projekt `statichub`) kollidiert. Keine systemd-Units, kein Betrieb direkt auf dem Host. Betriebsdokumentation beschreibt nur diesen Weg. Optionale Komponenten (zum Beispiel SMTP-Server, LogLynx) stehen nicht in den Voraussetzungen.
 - Python 3.12, Django 5.2, PostgreSQL von Beginn an, auch in Tests. Abhängigkeiten über `uv` (`pyproject.toml`, `uv.lock`).
 - Konfiguration und Secrets nur aus der Laufzeitumgebung (`environs`). Nie in Code, YAML, Revisionen oder Logs.
 - Apps liegen unter `apps/`, Einstellungen unter `config/settings/`, Tests unter `tests/`.

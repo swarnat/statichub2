@@ -27,7 +27,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] `manage.py check --deploy` und `makemigrations --check`
 - [x] djlint für Templates
 - [x] Caddyfile validieren (`caddy validate`)
-- [x] systemd-Units prüfen (`systemd-analyze verify`) (Units geprüft. Einzige Meldung: LogLynx-Binary ist auf dieser Maschine nicht installiert)
+- [x] Betriebsart prüfen (Docker-Compose-Stack lokal gestartet, Deployment, Caddy-Reload, Chromium, Backup und Restore durchgespielt; ersetzt die frühere systemd-Prüfung)
 - [x] YAML-Lint, shellcheck, hadolint, soweit Dateien vorhanden
 - [x] pre-commit führt dieselben Prüfungen lokal aus
 - [x] Dependabot oder Renovate einrichten
@@ -194,7 +194,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Cache berücksichtigt Domain und Zeitraum und umgeht keine Rechteprüfung
 - [x] Portal bleibt nutzbar, wenn die Statistik nicht erreichbar ist
 - [x] Statistikadapter nutzt Domainrechte, allgemeine Funktionskonfiguration hat keinen LogLynx-Zugang
-- [x] Beispielkonfigurationen für Caddy und systemd (Django, Worker, LogLynx)
+- [x] Beispielkonfigurationen für Caddy und Betrieb (Django, Worker, LogLynx). Ersetzt: Betrieb nur noch in Docker (`Dockerfile`, `deploy/compose.yaml`)
 - [x] Restart-Anleitung
 - [x] Backup und Restore von PostgreSQL, Release-Dateien und Anwendungsschlüssel
 - [x] Restore zusammenhängend prüfen: Release-Zeiger zeigen auf vorhandene Artefakte, Secrets lassen sich entschlüsseln

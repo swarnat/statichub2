@@ -137,6 +137,26 @@ def test_sync_writes_only_validated_config(
     assert len(calls) == 2
 
 
+def test_reload_uses_admin_address_between_containers(
+    domains: tuple[Domain, Domain], tmp_path: Path, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.CADDY_CONFIG_PATH = tmp_path / "Caddyfile"
+    settings.CADDY_BIN = "caddy"
+    settings.CADDY_ADMIN = "caddy:2019"
+    calls: list[list[str]] = []
+    monkeypatch.setattr(caddy, "_run", calls.append)
+    assert caddy.sync() is True
+    reload_cmd = calls[1]
+    assert reload_cmd[reload_cmd.index("--address") + 1] == "caddy:2019"
+    text = (tmp_path / "Caddyfile").read_text()
+    assert "admin 0.0.0.0:2019" in text
+    assert "origins caddy:2019 localhost:2019" in text
+
+
+def test_admin_interface_stays_local_by_default(domains: tuple[Domain, Domain]) -> None:
+    assert "admin 0.0.0.0" not in render_caddyfile()
+
+
 def test_invalid_config_is_never_written(
     domains: tuple[Domain, Domain], tmp_path: Path, settings: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

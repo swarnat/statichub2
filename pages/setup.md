@@ -1,183 +1,137 @@
 # Setup auf einem Server
 
-Diese Seite führt von einer leeren VM zu einer laufenden StaticHub-Installation. Sie richtet sich an Plattform-Admins. Alle Hostnamen (`example.net`), Passwörter und Schlüssel sind Platzhalter, die du durch eigene Werte ersetzt.
+StaticHub läuft ausschließlich in Docker-Containern, verwaltet mit Docker Compose. Alle Daten liegen in Docker-Volumes. Diese Seite führt von einem leeren Server zu einer laufenden Installation. Alle Hostnamen (`example.net`), Passwörter und Schlüssel sind Platzhalter.
 
-Zielumgebung: Debian 12 oder Ubuntu 24.04, 2 vCPU, 8 GB RAM, ausreichend Plattenplatz für alle Revisionen (Richtwert: `STATICHUB_MIN_FREE_BYTES`, Standard 512 MB, ist die Untergrenze für Uploads). Alle Befehle laufen als `root` oder mit `sudo`.
+## Voraussetzungen
 
-## 1. Voraussetzungen
-
-| Was | Warum |
+| Was | Hinweis |
 |---|---|
-| DNS-Einträge `admin.`, `api.`, `review.` (nur intern) und ein Wildcard `*.preview.` auf die VM | siehe [Caddy, TLS und DNS](caddy.md) |
-| Port 80 und 443 aus dem Internet erreichbar | ACME-Zertifikate |
-| Ein Mailserver (SMTP) | nur für die Funktion `send_mail.v1` |
-| Python 3.12, [uv](https://docs.astral.sh/uv/), Git | Anwendung |
-| PostgreSQL 16 | Datenbank |
-| Caddy 2 | HTTPS und Auslieferung |
-| LogLynx | nur für die Statistik, optional |
+| Server (VM) | Linux, 2 vCPU, 8 GB RAM, genug Plattenplatz für alle Revisionen |
+| Docker Engine ab 24 mit Compose-Plugin (`docker compose`) | [Installationsanleitung](https://docs.docker.com/engine/install/) |
+| Git | zum Abrufen des Repositorys |
+| Port 80 und 443 aus dem Internet erreichbar | Caddy holt damit die Zertifikate |
+| DNS-Einträge | `admin.`, `api.` und je Website-Domain auf den Server, dazu `*.preview.` als Wildcard (siehe [Caddy, TLS und DNS](caddy.md)) |
+
+## 1. Repository holen
 
 ```bash
-apt update
-apt install -y git postgresql caddy python3.12 curl
-curl -LsSf https://astral.sh/uv/install.sh | sh   # oder uv aus dem Paketmanager
+git clone https://github.com/swarnat/statichub2.git
+cd statichub2/deploy
 ```
 
-Das Caddy-Paket startet Caddy mit einer Beispielkonfiguration. Das ist unkritisch, StaticHub ersetzt sie in Schritt 8.
+Alle folgenden Befehle laufen im Ordner `deploy/`. Dort liegen `compose.yaml` und deine `.env`.
 
-## 2. Benutzer und Verzeichnisse
+## 2. Konfiguration anlegen
 
 ```bash
-useradd --system --create-home --home-dir /var/lib/statichub --shell /usr/sbin/nologin statichub
-useradd --system --create-home --home-dir /var/lib/loglynx --shell /usr/sbin/nologin loglynx   # nur mit Statistik
-install -d -o statichub -g statichub -m 0755 /opt/statichub /var/lib/statichub/releases /var/lib/statichub/reviews /var/lib/statichub/browsers
-install -d -o statichub -g statichub -m 0750 /etc/statichub
-install -d -o statichub -g statichub -m 0755 /var/log/statichub
-usermod -aG statichub caddy
+cp env.example .env
+chmod 600 .env
 ```
 
-`caddy` bekommt Leserechte auf Release-Dateien und statische Dateien über die Gruppe `statichub`. Caddy schreibt nur das Access-Log. Läuft Caddy mit einem anderen Benutzer, passe `usermod` entsprechend an. Prüfe, dass der Benutzer in `/var/log/statichub` schreiben darf (zum Beispiel `chmod g+w` auf das Verzeichnis).
-
-## 3. Anwendung installieren
-
-```bash
-sudo -u statichub git clone https://github.com/swarnat/statichub2.git /opt/statichub
-cd /opt/statichub
-sudo -u statichub uv sync --no-dev
-sudo -u statichub env PLAYWRIGHT_BROWSERS_PATH=/var/lib/statichub/browsers \
-    /opt/statichub/.venv/bin/playwright install-deps chromium   # als root nötig, installiert Systembibliotheken
-sudo -u statichub env PLAYWRIGHT_BROWSERS_PATH=/var/lib/statichub/browsers \
-    /opt/statichub/.venv/bin/playwright install chromium
-```
-
-Der Review-Worker braucht Chromium. Ohne diesen Schritt bleiben Reviews im Status „Wartet“.
-
-## 4. Datenbank
-
-```bash
-sudo -u postgres psql <<'SQL'
-CREATE ROLE statichub_app LOGIN PASSWORD '<starkes Passwort>' NOSUPERUSER NOCREATEDB NOCREATEROLE;
-CREATE DATABASE statichub OWNER statichub_app;
-REVOKE ALL ON DATABASE statichub FROM PUBLIC;
-SQL
-```
-
-PostgreSQL lauscht standardmäßig nur lokal. Das lässt du so.
-
-## 5. Konfiguration
-
-```bash
-install -m 0640 -o statichub -g statichub /opt/statichub/deploy/systemd/statichub.env.example /etc/statichub/statichub.env
-```
-
-Trage in `/etc/statichub/statichub.env` ein:
+Trage in `.env` ein:
 
 | Variable | Wert |
 |---|---|
-| `DJANGO_SECRET_KEY` | zufälliger Schlüssel (Befehl unten) |
-| `STATICHUB_SECRETS_KEY` | Fernet-Schlüssel für die Funktions-Secrets (Befehl unten) |
-| `STATICHUB_INTERNAL_TOKEN` | zufälliges Token, Django und Caddy lesen denselben Wert |
-| `DATABASE_URL` | `postgres://statichub_app:<Passwort>@127.0.0.1:5432/statichub` |
-| `DJANGO_ALLOWED_HOSTS`, `STATICHUB_ADMIN_HOST`, `STATICHUB_API_HOST`, `STATICHUB_REVIEW_HOST`, `STATICHUB_PREVIEW_DOMAIN` | deine Hostnamen |
+| `STATICHUB_ADMIN_HOST`, `STATICHUB_API_HOST`, `STATICHUB_REVIEW_HOST`, `STATICHUB_PREVIEW_DOMAIN` | deine Hostnamen |
 | `STATICHUB_ACME_EMAIL` | Kontaktadresse für Let's Encrypt |
-| `STATICHUB_SMTP_HOST`, `STATICHUB_SMTP_PORT`, `STATICHUB_SMTP_STARTTLS` | Mailserver (`STARTTLS=true` für jeden Server außerhalb der VM) |
+| `DJANGO_SECRET_KEY`, `STATICHUB_INTERNAL_TOKEN`, `POSTGRES_PASSWORD`, `STATICHUB_DB_PASSWORD` | Zufallswerte: `openssl rand -hex 32` (bei den Passwörtern nur Hex-Zeichen, sie stehen in einer URL) |
+| `STATICHUB_SECRETS_KEY` | Fernet-Schlüssel, Befehl unten |
 
-```bash
-cd /opt/statichub
-sudo -u statichub .venv/bin/python -c "from django.core.management.utils import get_random_secret_key as k; print(k())"
-sudo -u statichub .venv/bin/python -c "from apps.functions.crypto import generate_key; print(generate_key())"
-openssl rand -hex 32     # für STATICHUB_INTERNAL_TOKEN
-```
+Den Fernet-Schlüssel (`STATICHUB_SECRETS_KEY`) erzeugst du im nächsten Schritt, sobald das Image gebaut ist. Setze bis dahin den Platzhalter `change-me` stehen.
 
 !!! danger "Schlüssel sichern"
-    Wer `STATICHUB_SECRETS_KEY` verliert, verliert alle gespeicherten Secrets. Lege den Schlüssel getrennt vom Datenbank-Backup ab (siehe [Betrieb](betrieb.md#backup-und-restore)). Die Datei gehört nie ins Repository.
+    Wer `STATICHUB_SECRETS_KEY` verliert, verliert alle gespeicherten Secrets. Die Datei `.env` gehört nie ins Repository. Lege eine Kopie getrennt vom Datenbank-Backup ab (siehe [Betrieb](betrieb.md#backup-und-restore)).
 
-Alle weiteren Variablen mit ihren Standardwerten sind in den Seiten [Caddy](caddy.md), [Funktionen](funktionen.md), [Visueller Review](review.md) und [Statistik](statistik.md) beschrieben.
-
-## 6. Datenbank vorbereiten
+## 3. Image bauen und Schlüssel erzeugen
 
 ```bash
-cd /opt/statichub
-set -a; . /etc/statichub/statichub.env; set +a
-export DJANGO_SETTINGS_MODULE=config.settings.prod
-sudo -E -u statichub .venv/bin/python manage.py migrate
-sudo -E -u statichub .venv/bin/python manage.py collectstatic --noinput
-sudo -E -u statichub .venv/bin/python manage.py createsuperuser
+docker compose build
+docker compose run --rm --no-deps --entrypoint python django \
+  -c "from apps.functions.crypto import generate_key; print(generate_key())"
 ```
 
-`collectstatic` schreibt nach `/opt/statichub/var/static`. Caddy liefert diese Dateien direkt aus, der Benutzer `caddy` muss sie lesen dürfen.
+Trage die ausgegebene Zeile als `STATICHUB_SECRETS_KEY` in `.env` ein.
 
-## 7. Dienste einrichten
+## 4. Starten
 
 ```bash
-cp /opt/statichub/deploy/systemd/statichub-{django,review-worker,function-worker,purge}.service /etc/systemd/system/
-cp /opt/statichub/deploy/systemd/statichub-purge.timer /etc/systemd/system/
-systemctl daemon-reload
-systemctl enable --now statichub-django statichub-review-worker statichub-function-worker statichub-purge.timer
+docker compose up -d
 ```
+
+Beim ersten Start legt PostgreSQL die Datenbank und eine Rolle ohne Superuser-Rechte an. Der Django-Container führt die Migrationen aus, sammelt die statischen Dateien und schreibt die Caddy-Konfiguration. Erst danach starten Worker und Caddy.
+
+| Container | Aufgabe |
+|---|---|
+| `postgres` | Datenbank |
+| `django` | Portal, Deploy-API, interne Endpunkte (gunicorn) |
+| `review-worker` | visueller Review mit Chromium |
+| `function-worker` | Mail-Zustellung der Funktionen |
+| `purge` | löscht täglich alte Funktionsprotokolle und erledigte Mail-Jobs |
+| `caddy` | HTTPS, Auslieferung der Websites, einziger Dienst mit veröffentlichten Ports |
 
 Prüfen:
 
 ```bash
-systemctl status statichub-django statichub-review-worker statichub-function-worker
-curl -s -H 'Host: admin.example.net' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/healthz   # erwartet: {"status": "ok"}
+docker compose ps        # alle Dienste "running", django und postgres "healthy"
 ```
 
-## 8. Caddy anbinden
-
-Caddy braucht das interne Token in seiner Umgebung und darf die Konfiguration nicht mehr aus dem Paket beziehen:
+## 5. Administrator anlegen
 
 ```bash
-systemctl edit caddy
+docker compose exec django python manage.py createsuperuser
 ```
 
-```ini
-[Service]
-EnvironmentFile=/etc/statichub/statichub.env
-```
+## 6. Erste Schritte im Portal
 
-`STATICHUB_CADDY_BIN`, `STATICHUB_CADDY_CONFIG` (`/etc/caddy/Caddyfile`) und `STATICHUB_CADDY_AUTO_SYNC=true` stehen bereits in der Beispieldatei. Danach:
+1. `https://admin.example.net/` öffnen und anmelden. Das Zertifikat holt Caddy beim ersten Aufruf, wenn der DNS-Eintrag stimmt.
+2. Eine Domain anlegen. Caddy übernimmt die Änderung selbst (die Konfiguration wird erst geprüft, dann geladen) und holt das Zertifikat der neuen Domain.
+3. Ein Deploy-Token erzeugen, im Portal oder mit `docker compose exec django python manage.py issue_deploy_token <hostname> <name>` (Details unter [Deployment und Rollback](deployment.md)).
+4. Ein Beispiel-Archiv hochladen, zum Beispiel `examples/plain-site.zip` aus dem Repository, und die Domain im Browser öffnen.
 
-```bash
-sudo -E -u statichub .venv/bin/python manage.py sync_caddy --print    # Ergebnis ansehen
-sudo -E -u statichub .venv/bin/python manage.py sync_caddy            # prüfen, schreiben, laden
-```
-
-Der Benutzer `statichub` muss `/etc/caddy/Caddyfile` schreiben dürfen (zum Beispiel `chown statichub:caddy` und Modus `0640`). `sync_caddy` ruft `caddy validate` und `caddy reload` auf, der Reload läuft über die Admin-Schnittstelle von Caddy auf `localhost:2019`. Ein Fehler bricht mit einer klaren Meldung ab, der laufende Stand bleibt dann erhalten.
-
-## 9. Statistik (optional)
-
-LogLynx liest das Access-Log von Caddy. Installation und Konfiguration stehen auf der Seite [Statistik](statistik.md). Die Units liegen unter `deploy/systemd/statichub-loglynx.service` und `loglynx.env.example`.
-
-## 10. Erste Schritte im Portal
-
-1. `https://admin.example.net/` öffnen und mit dem Superuser anmelden.
-2. Eine Domain anlegen. Danach `sync_caddy` (bei `CADDY_AUTO_SYNC=true` automatisch). Caddy holt das Zertifikat, sobald der DNS-Eintrag stimmt.
-3. Ein Deploy-Token für die Domain erzeugen, im Portal oder mit `manage.py issue_deploy_token` (Details unter [Deployment und Rollback](deployment.md)).
-4. Ein Beispiel-Archiv hochladen, zum Beispiel `examples/` aus dem Repository, und die Domain im Browser prüfen.
-
-## 11. Abnahme
+## 7. Abnahme
 
 | Prüfung | Erwartet |
 |---|---|
-| `systemctl is-active statichub-django statichub-review-worker statichub-function-worker` | dreimal `active` |
-| `curl -s -H 'Host: admin.example.net' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/healthz` | `{"status": "ok"}` |
+| `docker compose ps` | alle Dienste `running`, `django` und `postgres` `healthy` |
 | Portal im Browser | Anmeldeseite mit gültigem Zertifikat |
 | Deployment per `curl` | Antwort mit Revision, Domain zeigt den neuen Stand |
-| `manage.py verify_restore` | Exit-Code 0 |
-| Backup: `deploy/backup.sh /backup/statichub` | drei Dateien plus Prüfsummen |
+| `docker compose exec django python manage.py verify_restore` | „Alles konsistent“ |
+| `./backup.sh /backup/statichub` | drei Dateien plus Prüfsummen |
+
+## Daten und Volumes
+
+Alle Daten liegen in benannten Docker-Volumes (Projektname `statichub-prod`). Ein `docker compose down` löscht sie nicht. **`docker compose down -v` löscht sie.**
+
+| Volume | Inhalt |
+|---|---|
+| `statichub-prod_pgdata` | PostgreSQL-Daten |
+| `statichub-prod_releases` | Artefakte, Revisionen und Live-Zeiger aller Domains |
+| `statichub-prod_reviews` | Screenshots und Review-Ergebnisse |
+| `statichub-prod_static` | statische Dateien des Portals |
+| `statichub-prod_caddy-config` | von StaticHub erzeugte Caddyfile |
+| `statichub-prod_caddy-data` | Zertifikate und ACME-Konto von Caddy |
+| `statichub-prod_accesslog` | Access-Log von Caddy |
+| `statichub-prod_loglynx-data` | Statistik-Datenbank (nur mit Statistik) |
+
+## Optional: Statistik
+
+Die Zugriffsstatistik läuft als zusätzlicher Container. Siehe [Statistik](statistik.md).
+
+```bash
+docker compose --profile statistik up -d
+```
 
 ## Updates einspielen
 
 ```bash
-cd /opt/statichub
-sudo -u statichub git pull --ff-only
-sudo -u statichub uv sync --no-dev
-sudo -E -u statichub .venv/bin/python manage.py migrate
-sudo -E -u statichub .venv/bin/python manage.py collectstatic --noinput
-systemctl restart statichub-django statichub-review-worker statichub-function-worker
+cd statichub2
+git pull --ff-only
+cd deploy
+docker compose build
+docker compose up -d
 ```
 
-Wirkung auf laufende Websites: keine. Deployments wechseln nur den Live-Zeiger. Siehe [Betrieb](betrieb.md#neustart).
+Der Django-Container führt die Migrationen beim Start aus. Die Websites bleiben erreichbar: Deployments wechseln nur den Live-Zeiger, und Caddy läuft weiter, solange sein Container nicht neu erstellt wird. Siehe [Betrieb](betrieb.md#neustart).
 
-!!! note "Nicht auf einer echten VM abgenommen"
-    Die Befehle folgen den Units und Skripten im Repository, die einzeln geprüft wurden (`systemd-analyze verify`, Backup/Restore gegen PostgreSQL 16). Die vollständige Anleitung auf einer frischen VM durchzuspielen steht noch aus. Rückmeldungen zu Abweichungen gehören direkt in diese Seite.
+!!! note "Nicht auf dem Zielserver abgenommen"
+    Image, Compose-Stack, Deployment, Reload von Caddy, Chromium im Worker, Backup und Restore wurden lokal mit Docker getestet. Der Betrieb mit echten Domains und echten Zertifikaten auf dem Zielserver steht noch aus. Rückmeldungen zu Abweichungen gehören direkt in diese Seite.
