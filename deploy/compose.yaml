@@ -5,7 +5,7 @@ name: statichub-prod
 x-app: &app
   build:
     context: ..
-  image: statichub:latest
+  image: swarnat/statichub:latest
   env_file: .env
   restart: unless-stopped
   environment: &app-env
