@@ -137,7 +137,7 @@ def _caddy_cmd(*args: str) -> list[str]:
 def _run(cmd: list[str]) -> None:
     env = {**os.environ, "STATICHUB_INTERNAL_TOKEN": settings.INTERNAL_TOKEN or "unset"}
     try:
-        result = subprocess.run(  # noqa: S603  # nosec B603 - Befehl stammt aus der Betreiber-Konfiguration
+        result = subprocess.run(  # noqa: S603  # nosec B603
             cmd, capture_output=True, text=True, timeout=_TIMEOUT, check=False, env=env
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
