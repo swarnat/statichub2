@@ -7,7 +7,9 @@ Produktionsdomains zeigen auf `domains/<uuid>/live`. Ein normales Deployment
 
 import logging
 import os
-import subprocess
+
+# Ausgeführt werden nur vom Betreiber konfigurierte Befehle, nie Benutzereingaben.
+import subprocess  # nosec B404
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -137,7 +139,7 @@ def _caddy_cmd(*args: str) -> list[str]:
 def _run(cmd: list[str]) -> None:
     env = {**os.environ, "STATICHUB_INTERNAL_TOKEN": settings.INTERNAL_TOKEN or "unset"}
     try:
-        result = subprocess.run(  # nosec B603  # noqa: S603
+        result = subprocess.run(  # nosec B603
             cmd, capture_output=True, text=True, timeout=_TIMEOUT, check=False, env=env
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
