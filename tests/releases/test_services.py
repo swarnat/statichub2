@@ -1,6 +1,7 @@
 """Tests für Rollback, Wiederherstellung, Unveränderlichkeit und Konkurrenz."""
 
 import io
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -56,7 +57,7 @@ def test_rollback_restores_files(
     rollback_revision(admin, domain, first)
     domain.refresh_from_db()
     assert domain.live_revision == first
-    assert (release_root / "live" / domain.hostname / "index.html").read_bytes() == b"v1"
+    assert (storage.live_path(domain.uuid) / "index.html").read_bytes() == b"v1"
     event = ReleaseEvent.objects.first()
     assert event is not None
     assert event.action == ReleaseEvent.Action.ROLLBACK
@@ -109,7 +110,7 @@ def test_reconcile_after_crash_between_switch_and_commit(
 ) -> None:
     """Zeiger zeigt schon auf Revision 1, die Datenbank kennt noch Revision 2."""
     first, second = two_revisions
-    storage.set_live_pointer(domain.hostname, first.pk)
+    storage.set_live_pointer(domain.uuid, first.uuid)
     domain.refresh_from_db()
     assert domain.live_revision == second
     assert reconcile(domain) == "recovered"
@@ -122,12 +123,12 @@ def test_reconcile_repairs_missing_or_unknown_pointer(
     domain: Domain, two_revisions: tuple[Revision, Revision], release_root: Path
 ) -> None:
     _first, second = two_revisions
-    (release_root / "live" / domain.hostname).unlink()
+    storage.live_path(domain.uuid).unlink()
     assert reconcile(domain) == "repaired"
-    assert storage.read_live_pointer(domain.hostname) == second.pk
-    storage.set_live_pointer(domain.hostname, 999999)
+    assert storage.read_live_pointer(domain.uuid) == second.uuid
+    storage.set_live_pointer(domain.uuid, uuid.uuid4())
     assert reconcile(domain) == "repaired"
-    assert storage.read_live_pointer(domain.hostname) == second.pk
+    assert storage.read_live_pointer(domain.uuid) == second.uuid
 
 
 def test_reconcile_command(
@@ -150,14 +151,14 @@ def test_failed_switch_restores_pointer(
     monkeypatch.setattr(ReleaseEvent.objects, "create", boom)
     with pytest.raises(RuntimeError):
         upload(token[0], b"v2")
-    assert storage.read_live_pointer(domain.hostname) == first.pk
+    assert storage.read_live_pointer(domain.uuid) == first.uuid
     domain.refresh_from_db()
     assert domain.live_revision == first
     assert Revision.objects.count() == 1
 
 
 def test_read_live_pointer_without_link(domain: Domain) -> None:
-    assert storage.read_live_pointer("keiner.example.de") is None
+    assert storage.read_live_pointer(uuid.uuid4()) is None
 
 
 def test_artifact_path_validates_hash() -> None:
@@ -181,4 +182,38 @@ def test_concurrent_uploads_are_serialized(domain: Domain) -> None:
     domain.refresh_from_db()
     assert domain.live_revision is not None
     assert domain.live_revision.number == 5
-    assert storage.read_live_pointer(domain.hostname) == domain.live_revision.pk
+    assert storage.read_live_pointer(domain.uuid) == domain.live_revision.uuid
+
+
+def test_layout_uses_uuids_per_domain_and_survives_hostname_change(
+    domain: Domain, two_revisions: tuple[Revision, Revision], release_root: Path
+) -> None:
+    first, second = two_revisions
+    other = Domain.objects.create(hostname="b.example.de")
+    other_token, _ = DeployToken.issue(other, "ci")
+    upload(other_token, b"andere")
+    domain_dir = release_root / "domains" / str(domain.uuid)
+    assert sorted(p.name for p in (domain_dir / "revisions").iterdir()) == sorted(
+        [str(first.uuid), str(second.uuid)]
+    )
+    assert (
+        release_root / "domains" / str(other.uuid) / "live" / "index.html"
+    ).read_bytes() == b"andere"
+    assert domain.hostname not in {p.name for p in release_root.rglob("*")}
+
+    domain.refresh_from_db()
+    domain.hostname = "neu.example.de"
+    domain.save()
+    assert (storage.live_path(domain.uuid) / "index.html").read_bytes() == b"v2"
+    assert reconcile(domain) == "unchanged"
+    rollback_revision_as_operator(domain, first)
+    assert (storage.live_path(domain.uuid) / "index.html").read_bytes() == b"v1"
+
+
+def test_reconcile_relinks_all_revisions(
+    domain: Domain, two_revisions: tuple[Revision, Revision], release_root: Path
+) -> None:
+    first, _second = two_revisions
+    storage.revision_path(domain.uuid, first.uuid).unlink()
+    assert reconcile(domain) == "unchanged"
+    assert (storage.revision_path(domain.uuid, first.uuid) / "index.html").read_bytes() == b"v1"

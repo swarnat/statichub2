@@ -2,6 +2,7 @@
 
 import hashlib
 import secrets
+import uuid
 from typing import ClassVar, Self
 
 from django.conf import settings
@@ -35,6 +36,7 @@ class Domain(models.Model):
         DIRECT = "direct", "Direktmodus"
         APPROVAL = "approval", "Freigabemodus"
 
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     hostname = models.CharField(max_length=253, unique=True)
     mode = models.CharField(max_length=16, choices=Mode.choices, default=Mode.DIRECT)
     draft_label = models.CharField(

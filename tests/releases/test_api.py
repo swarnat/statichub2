@@ -47,7 +47,7 @@ def test_direct_upload_goes_live(
     domain.refresh_from_db()
     assert domain.live_revision is not None
     assert domain.live_revision.git_commit == "abc123"
-    live = release_root / "live" / "verein.example.de"
+    live = storage.live_path(domain.uuid)
     assert (live / "index.html").read_bytes() == b"<h1>Start</h1>"
     assert (live / "kontakt" / "index.html").exists()
     assert ReleaseEvent.objects.get().action == ReleaseEvent.Action.UPLOAD_LIVE
@@ -63,13 +63,11 @@ def test_second_upload_replaces_live_and_keeps_history(
     domain.refresh_from_db()
     assert domain.live_revision is not None
     assert domain.live_revision.number == 2
-    assert (
-        release_root / "live" / "verein.example.de" / "index.html"
-    ).read_bytes() == b"<h1>Neu</h1>"
+    assert (storage.live_path(domain.uuid) / "index.html").read_bytes() == b"<h1>Neu</h1>"
     assert Revision.objects.filter(domain=domain).count() == 2
     old = Revision.objects.get(domain=domain, number=1)
     assert (
-        release_root / "revisions" / str(old.pk) / "index.html"
+        storage.revision_path(domain.uuid, old.uuid) / "index.html"
     ).read_bytes() == b"<h1>Start</h1>"
 
 
@@ -87,13 +85,13 @@ def test_invalid_archive_changes_nothing(
 ) -> None:
     post(client, token[1], make_zip(SITE))
     before = Domain.objects.get(pk=domain.pk).live_revision_id
-    pointer = storage.read_live_pointer(domain.hostname)
+    pointer = storage.read_live_pointer(domain.uuid)
     for bad in (b"kein archiv", make_zip({"../x.html": b"x"}), make_zip(SITE)[:60]):
         response = post(client, token[1], bad)
         assert response.status_code == 400
         assert response.json()["error"] == "invalid_archive"
     assert Domain.objects.get(pk=domain.pk).live_revision_id == before
-    assert storage.read_live_pointer(domain.hostname) == pointer
+    assert storage.read_live_pointer(domain.uuid) == pointer
     assert Revision.objects.count() == 1
     assert not list((release_root / ".staging").iterdir())
 
@@ -118,7 +116,7 @@ def test_approval_mode_sets_draft_not_live(client: Client, approval_domain: Doma
     approval_domain.refresh_from_db()
     assert approval_domain.live_revision is None
     assert approval_domain.draft_revision is not None
-    assert storage.read_live_pointer(approval_domain.hostname) is None
+    assert storage.read_live_pointer(approval_domain.uuid) is None
     second = post(client, plaintext, make_zip({**SITE, "index.html": b"v2"}))
     approval_domain.refresh_from_db()
     assert approval_domain.draft_revision is not None

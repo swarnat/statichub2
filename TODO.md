@@ -68,6 +68,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Entpacken in privaten Staging-Bereich, erst nach Validierung in den Release-Speicher
 - [x] Unveränderliche Revision mit Domain, Artefakt-Hash, Git-Commit, Pipeline-Referenz, Zeit und Funktionskonfigurationsstand
 - [x] Idempotenzkennung: gleicher Upload liefert dieselbe Revision, andere Daten mit gleicher Kennung sind ein Konflikt
+- [x] Release-Speicher je Domain unter `domains/<uuid>/`, UUIDs statt Hostnamen als Ordnernamen
 - [x] Interne Deduplizierung identischer Daten, jede Referenz bleibt wiederherstellbar
 - [x] Keine automatische Löschung von Revisionen
 - [x] Speicherüberwachung, bei Platzmangel Ablehnung mit verständlicher Fehlermeldung

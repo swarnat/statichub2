@@ -19,7 +19,7 @@ class ReadOnlyAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
 @admin.register(Revision)
 class RevisionAdmin(ReadOnlyAdmin):
-    list_display = ("domain", "number", "git_commit", "file_count", "created_at")
+    list_display = ("domain", "number", "uuid", "git_commit", "file_count", "created_at")
     list_filter = ("domain",)
 
 

@@ -40,14 +40,16 @@ Die Grenzen sind über Umgebungsvariablen einstellbar: `STATICHUB_UPLOAD_MAX_BYT
 
 ## Release-Speicher
 
+Ordner werden nach UUIDs benannt, nie nach dem Hostnamen. Der Hostname lässt sich deshalb später ändern, ohne Dateien zu verschieben. Alle Dateien einer Domain liegen unter ihrem eigenen Ordner, die UUID zeigt der Admin an (Domains, Spalte „Uuid“).
+
 ```text
-artifacts/<inhalts-hash>/   entpackter Webroot, identische Inhalte werden nur einmal gespeichert
-revisions/<id>              Verweis auf den Artefakt-Ordner
-live/<hostname>             Live-Zeiger, maßgeblicher Live-Stand (Caddy liefert diesen Ordner aus)
-.staging/                   private Zwischenablage laufender Uploads
+artifacts/<inhalts-hash>/                    entpackter Webroot, identische Inhalte nur einmal
+domains/<domain-uuid>/revisions/<rev-uuid>   Verweis auf den Artefakt-Ordner
+domains/<domain-uuid>/live                   Live-Zeiger, maßgeblicher Live-Stand
+.staging/                                    private Zwischenablage laufender Uploads
 ```
 
-Revisionen werden nie automatisch gelöscht, auch ersetzte nicht.
+Die Auslieferung zeigt pro Domain auf `domains/<domain-uuid>/live`. Die Zuordnung Hostname zu UUID erzeugt die Caddy-Konfiguration aus der Datenbank (folgt in Etappe 5). Revisionen werden nie automatisch gelöscht, auch ersetzte nicht.
 
 ## Rollback
 
@@ -65,4 +67,4 @@ Dateisystem-Wechsel und Datenbank-Commit lassen sich nicht gemeinsam abschließe
 uv run python manage.py reconcile_releases
 ```
 
-Zeigt der Zeiger auf eine bekannte Revision, übernimmt die Datenbank ihn. Fehlt der Zeiger oder zeigt er auf eine unbekannte Revision, wird er aus der Datenbank neu gesetzt. Jede Korrektur steht im Audit.
+Der Befehl legt außerdem fehlende Revisionsverweise neu an. Zeigt der Zeiger auf eine bekannte Revision, übernimmt die Datenbank ihn. Fehlt der Zeiger oder zeigt er auf eine unbekannte Revision, wird er aus der Datenbank neu gesetzt. Jede Korrektur steht im Audit.

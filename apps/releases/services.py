@@ -1,7 +1,7 @@
 """Upload-Annahme, Live-Schaltung, Rollback und Wiederherstellung.
 
 Serialisiert wird pro Domain über eine Zeilensperre auf der Domain. Der
-Live-Zeiger im Dateisystem (`live/<hostname>`) ist der maßgebliche Live-Stand.
+Live-Zeiger im Dateisystem (`domains/<domain-uuid>/live`) ist der maßgebliche Live-Stand.
 Datenbank und Dateisystem lassen sich nicht gemeinsam committen, daher gleicht
 `reconcile` beide nach einem Abbruch wieder an.
 """
@@ -133,7 +133,7 @@ def _register_revision(
             total_bytes=extracted.total_bytes,
             uploaded_by_token=token,
         )
-        storage.link_revision(revision.pk, revision.artifact_hash)
+        storage.link_revision(domain.uuid, revision.uuid, revision.artifact_hash)
         if domain.mode == Domain.Mode.DIRECT:
             _switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE, actor_token=token)
             return UploadResult(revision, created=True, live=True)
@@ -166,8 +166,8 @@ def _switch_live(
     Scheitert danach die Transaktion, wird der Zeiger wieder zurückgesetzt.
     """
     previous = domain.live_revision
-    previous_pointer = storage.read_live_pointer(domain.hostname)
-    storage.set_live_pointer(domain.hostname, revision.pk)
+    previous_pointer = storage.read_live_pointer(domain.uuid)
+    storage.set_live_pointer(domain.uuid, revision.uuid)
     try:
         domain.live_revision = revision
         domain.save(update_fields=["live_revision"])
@@ -182,7 +182,7 @@ def _switch_live(
     except BaseException:
         if previous_pointer is not None:
             with suppress(OSError):
-                storage.set_live_pointer(domain.hostname, previous_pointer)
+                storage.set_live_pointer(domain.uuid, previous_pointer)
         raise
 
 
@@ -194,7 +194,7 @@ def _rollback(domain_id: int, revision_id: int, actor_user: User | None) -> Revi
             raise RollbackError("Die Revision gehört nicht zu dieser Domain.")
         if domain.live_revision_id == revision.pk:
             raise RollbackError("Diese Revision ist bereits live.")
-        storage.link_revision(revision.pk, revision.artifact_hash)
+        storage.link_revision(domain.uuid, revision.uuid, revision.artifact_hash)
         _switch_live(domain, revision, ReleaseEvent.Action.ROLLBACK, actor_user=actor_user)
         return revision
 
@@ -220,9 +220,11 @@ def reconcile(domain: Domain) -> str:
     """
     with transaction.atomic():
         locked = Domain.objects.select_for_update().get(pk=domain.pk)
-        pointer_id = storage.read_live_pointer(locked.hostname)
+        for revision in locked.revisions.all():
+            storage.link_revision(locked.uuid, revision.uuid, revision.artifact_hash)
+        pointer_id = storage.read_live_pointer(locked.uuid)
         pointed = (
-            Revision.objects.filter(pk=pointer_id, domain=locked).first() if pointer_id else None
+            Revision.objects.filter(uuid=pointer_id, domain=locked).first() if pointer_id else None
         )
         if pointed is not None:
             if locked.live_revision_id == pointed.pk:
@@ -238,8 +240,7 @@ def reconcile(domain: Domain) -> str:
             )
             return "recovered"
         if locked.live_revision is not None:
-            storage.link_revision(locked.live_revision.pk, locked.live_revision.artifact_hash)
-            storage.set_live_pointer(locked.hostname, locked.live_revision.pk)
+            storage.set_live_pointer(locked.uuid, locked.live_revision.uuid)
             ReleaseEvent.objects.create(
                 domain=locked,
                 action=ReleaseEvent.Action.REPAIRED,

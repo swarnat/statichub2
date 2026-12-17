@@ -1,5 +1,6 @@
 """Revisionen und Audit-Ereignisse."""
 
+import uuid
 from typing import Any, ClassVar
 
 from django.conf import settings
@@ -15,6 +16,7 @@ class ImmutableRevisionError(Exception):
 class Revision(models.Model):
     """Unveränderliche, angenommene Revision einer Domain."""
 
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     domain = models.ForeignKey(Domain, on_delete=models.PROTECT, related_name="revisions")
     number = models.PositiveIntegerField()
     artifact_hash = models.CharField(max_length=64, db_index=True)

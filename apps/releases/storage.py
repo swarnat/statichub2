@@ -1,9 +1,13 @@
 """Dateisystem-Layout des Release-Speichers.
 
-artifacts/<inhalts-hash>/      entpackter Webroot (dedupliziert)
-revisions/<revision-id>        Symlink auf den Artefakt-Ordner
-live/<hostname>                Symlink auf revisions/<id>, maßgeblicher Live-Stand
-.staging/<uuid>/               privater Bereich für laufende Uploads
+Alle Ordner werden über UUIDs benannt, nie über den Hostnamen. Dadurch lässt
+sich ein Hostname später ändern, ohne Dateien zu verschieben.
+
+    artifacts/<inhalts-hash>/                 entpackter Webroot (dedupliziert)
+    domains/<domain-uuid>/revisions/<rev-uuid> Verweis auf artifacts/<hash>
+    domains/<domain-uuid>/live                 Verweis auf revisions/<rev-uuid>,
+                                               maßgeblicher Live-Stand
+    .staging/<uuid>/                           privater Bereich für laufende Uploads
 """
 
 import contextlib
@@ -26,8 +30,22 @@ def root() -> Path:
 
 
 def ensure_layout() -> None:
-    for name in ("artifacts", "revisions", "live", ".staging"):
+    for name in ("artifacts", "domains", ".staging"):
         (root() / name).mkdir(parents=True, exist_ok=True)
+
+
+def domain_dir(domain_id: uuid.UUID) -> Path:
+    """Ordner einer Domain, benannt nach ihrer UUID."""
+    return root() / "domains" / str(domain_id)
+
+
+def live_path(domain_id: uuid.UUID) -> Path:
+    """Pfad des Live-Zeigers, also der Webroot für die Auslieferung."""
+    return domain_dir(domain_id) / "live"
+
+
+def revision_path(domain_id: uuid.UUID, revision_id: uuid.UUID) -> Path:
+    return domain_dir(domain_id) / "revisions" / str(revision_id)
 
 
 def check_free_space(incoming_bytes: int = 0) -> None:
@@ -75,9 +93,10 @@ def install_artifact(extracted: Path, content_hash: str) -> Path:
     return target
 
 
-def link_revision(revision_id: int, content_hash: str) -> None:
-    """Legt den Revisionszeiger an (idempotent)."""
-    link = root() / "revisions" / str(revision_id)
+def link_revision(domain_id: uuid.UUID, revision_id: uuid.UUID, content_hash: str) -> None:
+    """Legt den Revisionszeiger unterhalb der Domain an (idempotent)."""
+    link = revision_path(domain_id, revision_id)
+    link.parent.mkdir(parents=True, exist_ok=True)
     target = os.path.relpath(artifact_path(content_hash), link.parent)
     if link.is_symlink() and str(link.readlink()) == target:
         return
@@ -94,16 +113,19 @@ def _atomic_symlink(target: str, link: Path) -> None:
         raise
 
 
-def set_live_pointer(hostname: str, revision_id: int) -> None:
+def set_live_pointer(domain_id: uuid.UUID, revision_id: uuid.UUID) -> None:
     """Schaltet den Live-Zeiger einer Domain atomar um."""
     ensure_layout()
-    _atomic_symlink(f"../revisions/{revision_id}", root() / "live" / hostname)
+    domain_dir(domain_id).mkdir(parents=True, exist_ok=True)
+    _atomic_symlink(f"revisions/{revision_id}", live_path(domain_id))
 
 
-def read_live_pointer(hostname: str) -> int | None:
-    """Liest die Revisions-ID aus dem Live-Zeiger oder `None`."""
-    link = root() / "live" / hostname
+def read_live_pointer(domain_id: uuid.UUID) -> uuid.UUID | None:
+    """Liest die Revisions-UUID aus dem Live-Zeiger oder `None`."""
+    link = live_path(domain_id)
     if not link.is_symlink():
         return None
-    name = link.readlink().name
-    return int(name) if name.isdigit() else None
+    try:
+        return uuid.UUID(link.readlink().name)
+    except ValueError:
+        return None

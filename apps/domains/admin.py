@@ -14,8 +14,8 @@ class MembershipInline(admin.TabularInline[DomainMembership, Domain]):
 
 @admin.register(Domain)
 class DomainAdmin(admin.ModelAdmin[Domain]):
-    list_display = ("hostname", "mode", "loglynx_enabled", "draft_label")
-    readonly_fields = ("draft_label",)
+    list_display = ("hostname", "uuid", "mode", "loglynx_enabled", "draft_label")
+    readonly_fields = ("uuid", "draft_label")
     inlines = (MembershipInline,)
 
 
