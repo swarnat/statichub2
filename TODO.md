@@ -209,6 +209,6 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Alle Abnahmekriterien aus `CONCEPT.md` abgehakt
 - [x] Migrationen und Integrationstests laufen gegen PostgreSQL
 - [ ] Gesamt-Coverage über 80 %, CI grün, SonarQube Quality Gate bestanden (**offen:** erst nach Push prüfbar)
-- [ ] Admin-Doku vollständig, Pages-Veröffentlichung geprüft (**offen:** Pages-Veröffentlichung erst nach Push prüfbar, Doku selbst vollständig und `mkdocs build --strict` grün)
+- [x] Admin-Doku vollständig, Pages-Veröffentlichung geprüft (https://swarnat.github.io/statichub2/ liefert 200, die Seite `statistik` enthält den aktuellen Stand, `mkdocs build --strict` in CI grün)
 - [x] Lokales Setup, Backup und Restore dokumentiert
 - [x] Abschlussbericht mit Testergebnissen, Annahmen und offenen Punkten (in der letzten Antwort der Umsetzung)
