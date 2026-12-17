@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from django.http import FileResponse, Http404, HttpResponsePermanentRedirect
+from django.utils.http import url_has_allowed_host_and_scheme
 
 _FIRST_PRINTABLE = 0x20
 _DEL = 0x7F
@@ -40,6 +41,8 @@ def serve_revision_file(root: Path, url_path: str) -> FileResponse | HttpRespons
     if resolved is None:
         raise Http404
     if isinstance(resolved, str):
+        if not url_has_allowed_host_and_scheme(resolved, allowed_hosts=None):
+            raise Http404  # nur relative Ziele auf demselben Host sind erlaubt
         return HttpResponsePermanentRedirect(resolved)
     content_type, _enc = mimetypes.guess_type(resolved.name)
     response = FileResponse(

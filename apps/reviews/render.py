@@ -19,6 +19,7 @@ from typing import Any, Protocol
 from urllib.parse import unquote, urlsplit
 
 from django.conf import settings
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from apps.releases.serve import resolve_revision_path
 
@@ -80,6 +81,9 @@ class _Handler(BaseHTTPRequestHandler):
         if resolved is None:
             self.send_error(404)
         elif isinstance(resolved, str):
+            if not url_has_allowed_host_and_scheme(resolved, allowed_hosts=None):
+                self.send_error(404)  # nur relative Ziele auf demselben Host sind erlaubt
+                return
             self.send_response(301)
             self.send_header("Location", resolved)
             self.end_headers()

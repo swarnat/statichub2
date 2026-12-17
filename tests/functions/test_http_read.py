@@ -383,9 +383,9 @@ def test_config_validation_for_http_read(domain: Domain, admin_user: Any) -> Non
 def test_tls_context_verifies_certificates_and_hostnames() -> None:
     import ssl  # noqa: PLC0415
 
-    from apps.functions.ssrf import _tls_context  # noqa: PLC0415
+    from apps.functions.tls import strict_context  # noqa: PLC0415
 
-    context = _tls_context()
+    context = strict_context()
     assert context.verify_mode == ssl.CERT_REQUIRED
     assert context.check_hostname is True
     assert context.minimum_version >= ssl.TLSVersion.TLSv1_2

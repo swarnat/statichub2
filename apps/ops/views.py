@@ -14,7 +14,7 @@ def tls_ask(request: HttpRequest) -> HttpResponse:
     """Antwort für Caddys On-Demand-TLS: 200 nur für registrierte Hosts."""
     expected = settings.INTERNAL_TOKEN
     # Caddys `ask` kennt nur eine URL und keine Header, der Aufruf bleibt auf 127.0.0.1.
-    given = request.GET.get("token", "")  # NOSONAR (Caddy-ask, siehe oben)
+    given = request.GET.get("token", "")  # NOSONAR
     if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
         return HttpResponse(status=403)
     host = request.GET.get("domain", "")

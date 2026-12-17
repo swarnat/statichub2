@@ -9,13 +9,13 @@ geprüft, und Zeit sowie Antwortgröße sind begrenzt.
 import http.client
 import ipaddress
 import socket
-import ssl
 from dataclasses import dataclass
 from urllib.parse import urlencode, urljoin, urlsplit
 
 from django.conf import settings
 
 from .errors import BlockedTargetError, UpstreamError
+from .tls import strict_context
 
 _ALLOWED_PORTS = {None, 80, 443}
 
@@ -73,18 +73,9 @@ class _Pinned(http.client.HTTPConnection):
         self._display_host = host
 
 
-def _tls_context() -> ssl.SSLContext:
-    """Strenge Standardprüfung: Zertifikatskette und Hostname, mindestens TLS 1.2."""
-    context = ssl.create_default_context()
-    context.verify_mode = ssl.CERT_REQUIRED
-    context.check_hostname = True
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
-    return context
-
-
 class _PinnedTLS(http.client.HTTPSConnection):
     def __init__(self, host: str, ip: str, port: int | None, timeout: float) -> None:
-        super().__init__(ip, port, timeout=timeout, context=_tls_context())
+        super().__init__(ip, port, timeout=timeout, context=strict_context())
         self._display_host = host
 
     def connect(self) -> None:

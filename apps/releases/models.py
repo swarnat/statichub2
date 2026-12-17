@@ -23,7 +23,8 @@ class Revision(models.Model):
     archive_sha256 = models.CharField(max_length=64)
     git_commit = models.CharField(max_length=64, blank=True)
     pipeline_ref = models.CharField(max_length=255, blank=True)
-    idempotency_key = models.CharField(max_length=128, null=True, blank=True)  # noqa: DJ001  # NOSONAR: NULL erlaubt mehrere Revisionen ohne Schlüssel unter dem Unique-Constraint
+    # NULL erlaubt mehrere Revisionen ohne Schlüssel unter dem Unique-Constraint.
+    idempotency_key = models.CharField(max_length=128, null=True, blank=True)  # noqa: DJ001  # NOSONAR
     file_count = models.PositiveIntegerField()
     total_bytes = models.PositiveBigIntegerField()
     config_snapshot = models.JSONField(default=dict, blank=True)
