@@ -17,6 +17,7 @@ from django.conf import settings
 PERIODS: dict[str, int] = {"24h": 24, "7d": 168, "30d": 720}
 DEFAULT_PERIOD = "7d"
 _MAX_RESPONSE = 2 * 1024 * 1024
+_UNEXPECTED = "Unerwartete Antwort von LogLynx."
 
 
 class StatsUnavailableError(Exception):
@@ -33,7 +34,7 @@ def _get(endpoint: str, host: str, hours: int) -> Any:
     try:
         with urllib.request.urlopen(request, timeout=settings.LOGLYNX_TIMEOUT) as response:  # nosec B310  # noqa: S310 (Schema oben auf http/https geprüft)
             raw = response.read(_MAX_RESPONSE + 1)
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:  # URLError ist eine OSError
         raise StatsUnavailableError(f"LogLynx nicht erreichbar ({type(exc).__name__}).") from exc
     if len(raw) > _MAX_RESPONSE:
         raise StatsUnavailableError("Die Antwort von LogLynx ist zu groß.")
@@ -46,7 +47,7 @@ def _get(endpoint: str, host: str, hours: int) -> Any:
 def summary(host: str, hours: int) -> dict[str, Any]:
     data = _get("/stats/summary", host, hours)
     if not isinstance(data, dict):
-        raise StatsUnavailableError("Unerwartete Antwort von LogLynx.")
+        raise StatsUnavailableError(_UNEXPECTED)
     return data
 
 
@@ -55,7 +56,7 @@ def timeline(host: str, hours: int) -> list[dict[str, Any]]:
     if data is None:  # LogLynx liefert für Zeiträume ohne Zugriffe `null` statt `[]`
         return []
     if not isinstance(data, list):
-        raise StatsUnavailableError("Unerwartete Antwort von LogLynx.")
+        raise StatsUnavailableError(_UNEXPECTED)
     return [row for row in data if isinstance(row, dict)]
 
 
@@ -64,5 +65,5 @@ def top_paths(host: str, hours: int) -> list[dict[str, Any]]:
     if data is None:  # siehe timeline
         return []
     if not isinstance(data, list):
-        raise StatsUnavailableError("Unerwartete Antwort von LogLynx.")
+        raise StatsUnavailableError(_UNEXPECTED)
     return [row for row in data if isinstance(row, dict)]

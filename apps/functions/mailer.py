@@ -7,6 +7,7 @@
 """
 
 import smtplib
+import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import Any
@@ -52,6 +53,9 @@ def deliver(message: dict[str, Any], execution_id: str) -> DeliveryResult:
     try:
         with client:
             client.ehlo_or_helo_if_needed()
+            if settings.FUNCTIONS_SMTP_STARTTLS:
+                client.starttls(context=ssl.create_default_context())
+                client.ehlo()  # nach dem Upgrade neu vorstellen (RFC 3207)
             client.mail(message["from"])
             for recipient in message["to"]:
                 code, _ = client.rcpt(recipient)

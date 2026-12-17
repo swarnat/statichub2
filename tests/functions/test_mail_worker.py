@@ -38,6 +38,16 @@ class FakeSMTP:
     def ehlo_or_helo_if_needed(self) -> None:
         return
 
+    def starttls(self, context: object = None) -> tuple[int, bytes]:
+        self.log.append("starttls")
+        if self.plan.get("starttls"):
+            raise smtplib.SMTPNotSupportedError("kein STARTTLS")
+        return 220, b"go"
+
+    def ehlo(self) -> tuple[int, bytes]:
+        self.log.append("ehlo")
+        return 250, b"ok"
+
     def mail(self, sender: str) -> tuple[int, bytes]:
         self.log.append(f"mail {sender}")
         return 250, b"ok"
@@ -256,3 +266,33 @@ def test_purge_removes_old_logs_and_finished_jobs_but_keeps_open_ones(
     assert "gelöscht" in capsys.readouterr().out
     with pytest.raises(CommandError, match="mindestens 1"):
         call_command("purge_function_logs", "--days", "0")
+
+
+def test_starttls_is_used_when_enabled_and_failure_is_retried(
+    queued: MailJob, smtp: type[FakeSMTP], settings: Any
+) -> None:
+    settings.FUNCTIONS_SMTP_STARTTLS = True
+    assert run_next_job() is True
+    assert smtp.log.index("starttls") < smtp.log.index(
+        next(x for x in smtp.log if x.startswith("mail "))
+    )
+    assert smtp.log.count("ehlo") == 1
+    queued.refresh_from_db()
+    assert queued.status == MailJob.Status.SENT
+
+
+def test_starttls_unsupported_never_sends_in_clear_text(
+    queued: MailJob, smtp: type[FakeSMTP], settings: Any
+) -> None:
+    settings.FUNCTIONS_SMTP_STARTTLS = True
+    smtp.plan = {"starttls": True}
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status != MailJob.Status.SENT
+    assert smtp.sent == []
+    assert not any(x.startswith("mail ") for x in smtp.log)
+
+
+def test_starttls_stays_off_by_default(queued: MailJob, smtp: type[FakeSMTP]) -> None:
+    run_next_job()
+    assert "starttls" not in smtp.log

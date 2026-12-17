@@ -19,9 +19,10 @@ from .models import DeliveryProfile, FunctionAudit, FunctionEndpoint
 from .registry import Field, FunctionType, get_type, valid_name, validate_fields
 
 _REF_FIELD = "token_secret"  # Feldname der Konfiguration
-SECRET_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
+SECRET_NAME = re.compile(r"^[A-Za-z]\w{0,39}$", re.ASCII)  # ASCII: \w soll kein Unicode zulassen
 _PATH = re.compile(r"^/api/[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*$")
 _METHODS = {"GET", "POST"}
+_INVALID = "Ungültig."
 
 
 class ConfigurationError(FunctionError):
@@ -47,12 +48,12 @@ def validate_endpoint(
         raise ConfigurationError(f"Unbekannter Funktionstyp '{function}'.")
     if method not in _METHODS or method not in function_type.methods:
         raise ConfigurationError(
-            f"{function} erlaubt nur: {', '.join(function_type.methods)}.", {"method": "Ungültig."}
+            f"{function} erlaubt nur: {', '.join(function_type.methods)}.", {"method": _INVALID}
         )
     if not _PATH.match(path) or ".." in path or len(path) > 200:  # noqa: PLR2004
         raise ConfigurationError(
             "Der Pfad beginnt mit /api/ und enthält nur Buchstaben, Ziffern und . _ ~ -.",
-            {"path": "Ungültig."},
+            {"path": _INVALID},
         )
     try:
         cleaned = validate_fields(function_type.config_fields, config)
@@ -65,7 +66,7 @@ def validate_endpoint(
 def _check_config_references(function_type: FunctionType, config: dict[str, Any]) -> None:
     for name in function_type.secret_refs(config):
         if not SECRET_NAME.match(name):
-            raise ConfigurationError("Ungültiger Secret-Name.", {_REF_FIELD: "Ungültig."})
+            raise ConfigurationError("Ungültiger Secret-Name.", {_REF_FIELD: _INVALID})
     reply = config.get("reply_to_field")
     if reply and reply not in config.get("fields", []):
         raise ConfigurationError(
@@ -94,11 +95,11 @@ def save_endpoint(  # noqa: PLR0913
     _require(user, domain)
     _, cleaned = validate_endpoint(method, path, function, config)
     if access not in FunctionEndpoint.Access.values:
-        raise ConfigurationError("Unbekannte Zugriffsregel.", {"access": "Ungültig."})
+        raise ConfigurationError("Unbekannte Zugriffsregel.", {"access": _INVALID})
     if not 1 <= rate_limit_per_minute <= 600:  # noqa: PLR2004
-        raise ConfigurationError("Rate-Limit: 1 bis 600 pro Minute.", {"rate_limit": "Ungültig."})
+        raise ConfigurationError("Rate-Limit: 1 bis 600 pro Minute.", {"rate_limit": _INVALID})
     if not 100 <= max_body_bytes <= 1_048_576:  # noqa: PLR2004
-        raise ConfigurationError("Maximale Größe: 100 Byte bis 1 MiB.", {"max_body": "Ungültig."})
+        raise ConfigurationError("Maximale Größe: 100 Byte bis 1 MiB.", {"max_body": _INVALID})
     with transaction.atomic():
         endpoint, created = FunctionEndpoint.objects.update_or_create(
             domain=domain,
@@ -145,7 +146,7 @@ def save_profile(  # noqa: PLR0913 (Formularfelder als Schlüsselwortargumente)
     _require(user, domain)
     if not valid_name(name):
         raise ConfigurationError(
-            "Der Profilname besteht aus Kleinbuchstaben, Ziffern und _.", {"name": "Ungültig."}
+            "Der Profilname besteht aus Kleinbuchstaben, Ziffern und _.", {"name": _INVALID}
         )
     fields = (
         Field("sender", "email", required=True),

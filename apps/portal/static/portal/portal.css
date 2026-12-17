@@ -26,6 +26,7 @@ button.danger { background:#fff; color:var(--danger); border-color:var(--danger)
 .tabs a[aria-current=page] { border-bottom-color:var(--accent); font-weight:600; }
 .badge { padding:.1rem .5rem; border-radius:1rem; font-size:.85rem; border:1px solid var(--line); }
 .badge-live { color:var(--ok); border-color:var(--ok); } .badge-draft { color:var(--warn); border-color:var(--warn); } .badge-old { color:var(--muted); }
+.messages, .msg { display:block; }
 .msg { padding:.6rem .8rem; border-radius:4px; border:1px solid var(--line); } .msg-success { border-color:var(--ok); } .msg-error { border-color:var(--danger); color:var(--danger); }
 .secret { border:2px solid var(--warn); padding:.75rem 1rem; border-radius:6px; background:#fff8e6; }
 code.token { font-size:1.05rem; word-break:break-all; user-select:all; }

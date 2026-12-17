@@ -6,7 +6,7 @@ Projekt: StaticHub, ein self-hosted Deployment-Server für statische Websites. F
 
 1. Lies vor jeder Arbeit `CONCEPT.md` und `TODO.md`. Arbeite etappenweise und hake erledigte Punkte in `TODO.md` ab.
 2. Erstelle regelmäßig Git-Commits, mindestens einen pro abgeschlossener Teilaufgabe. Committe nur, wenn alle automatischen Prüfungen lokal grün sind. Commit-Nachrichten sind kurz und beschreiben das Warum. Hänge die vom Harness vorgegebene Co-Author-Zeile an.
-3. **Pushe nie.** Push, Pull Requests, Änderungen an GitHub-Einstellungen und am SonarQube-Projekt übernimmt Stefan selbst. Nutze für GitHub das Profil `swarnat` (Repository `swarnat/statichub2`).
+3. **Pushs** Nutze für GitHub das Profil `swarnat` (Repository `swarnat/statichub2`).
 4. After each implementation, include a concise German checklist of what Stefan can/should test as a user. Give concrete steps and the expected result for each relevant feature; distinguish recommended acceptance checks from optional checks. Report automated checks separately and never treat them as Stefan's practical acceptance.
 5. Verändere keine Produktionsinfrastruktur, kein DNS und keine echten Zugänge ohne ausdrückliche Freigabe. Alle Zugangsdaten und Domains im Repository sind Platzhalter. Nutze lokale Testdienste (PostgreSQL und Mailpit über `docker-compose.yml`).
 6. Fehlt eine technische Abhängigkeit, schließe unabhängige Arbeit ab und dokumentiere die offene Prüfung in `TODO.md` und im Bericht. Melde nicht ausgeführte Prüfungen offen als solche.

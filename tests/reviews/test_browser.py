@@ -174,5 +174,6 @@ def test_review_host_serves_only_bound_revisions(tmp_path: Path) -> None:
 
 
 def test_render_without_start_raises() -> None:
+    renderer = PlaywrightRenderer({})
     with pytest.raises(RuntimeError, match="nicht gestartet"):
-        PlaywrightRenderer({}).render("x", "/", "desktop")
+        renderer.render("x", "/", "desktop")

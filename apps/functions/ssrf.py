@@ -73,14 +73,64 @@ class _Pinned(http.client.HTTPConnection):
         self._display_host = host
 
 
+def _tls_context() -> ssl.SSLContext:
+    """Strenge Standardprüfung: Zertifikatskette und Hostname, mindestens TLS 1.2."""
+    context = ssl.create_default_context()
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.check_hostname = True
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
 class _PinnedTLS(http.client.HTTPSConnection):
     def __init__(self, host: str, ip: str, port: int | None, timeout: float) -> None:
-        super().__init__(ip, port, timeout=timeout, context=ssl.create_default_context())
+        super().__init__(ip, port, timeout=timeout, context=_tls_context())
         self._display_host = host
 
     def connect(self) -> None:
         http.client.HTTPConnection.connect(self)
         self.sock = self._context.wrap_socket(self.sock, server_hostname=self._display_host)  # type: ignore[attr-defined]
+
+
+_REDIRECT_STATUS = {301, 302, 303, 307, 308}
+
+
+def _connection(
+    scheme: str, host: str, ip: str, port: int | None, timeout: float
+) -> http.client.HTTPConnection:
+    if scheme == "https":
+        return _PinnedTLS(host, ip, port, timeout)
+    return _Pinned(host, ip, port, timeout)
+
+
+def _request_once(
+    url: str, headers: dict[str, str] | None, timeout: float, max_bytes: int
+) -> tuple[str, int, bytes, str | None]:
+    """Ein Aufruf gegen die geprüfte IP. Liefert (Host, Status, Body, Weiterleitungsziel)."""
+    scheme, host, port, path = check_target(url)
+    conn = _connection(scheme, host, resolve_public(host), port, timeout)
+    try:
+        request_headers = {
+            "Host": host if port is None else f"{host}:{port}",
+            **(headers or {}),
+        }
+        request_headers.setdefault("User-Agent", "StaticHub-http_read/1")
+        request_headers.setdefault("Accept", "application/json")
+        conn.request("GET", path, headers=request_headers)
+        response = conn.getresponse()
+        if response.status in _REDIRECT_STATUS:
+            location = response.getheader("Location")
+            if not location:
+                raise UpstreamError("Weiterleitung ohne Ziel.")
+            return host, response.status, b"", location
+        body = response.read(max_bytes + 1)
+    except (OSError, http.client.HTTPException) as exc:
+        raise UpstreamError(f"Das Ziel ist nicht erreichbar ({type(exc).__name__}).") from exc
+    finally:
+        conn.close()
+    if len(body) > max_bytes:
+        raise UpstreamError("Die Antwort des Ziels ist zu groß.")
+    return host, response.status, body, None
 
 
 def fetch(
@@ -95,38 +145,11 @@ def fetch(
     if params:
         url += ("&" if "?" in url else "?") + urlencode(params)
     for _hop in range(settings.FUNCTIONS_HTTP_MAX_REDIRECTS + 1):
-        scheme, host, port, path = check_target(url)
-        ip = resolve_public(host)
-        conn: http.client.HTTPConnection
-        conn = (
-            _PinnedTLS(host, ip, port, timeout)
-            if scheme == "https"
-            else _Pinned(host, ip, port, timeout)
-        )
-        try:
-            request_headers = {
-                "Host": host if port is None else f"{host}:{port}",
-                **(headers or {}),
-            }
-            request_headers.setdefault("User-Agent", "StaticHub-http_read/1")
-            request_headers.setdefault("Accept", "application/json")
-            conn.request("GET", path, headers=request_headers)
-            response = conn.getresponse()
-            if response.status in {301, 302, 303, 307, 308}:
-                location = response.getheader("Location")
-                if not location:
-                    raise UpstreamError("Weiterleitung ohne Ziel.")
-                url = urljoin(url, location)
-                headers = _strip_auth(headers, host, url)
-                continue
-            body = response.read(max_bytes + 1)
-        except (OSError, http.client.HTTPException) as exc:
-            raise UpstreamError(f"Das Ziel ist nicht erreichbar ({type(exc).__name__}).") from exc
-        finally:
-            conn.close()
-        if len(body) > max_bytes:
-            raise UpstreamError("Die Antwort des Ziels ist zu groß.")
-        return FetchResult(response.status, body)
+        host, status, body, location = _request_once(url, headers, timeout, max_bytes)
+        if location is None:
+            return FetchResult(status, body)
+        url = urljoin(url, location)
+        headers = _strip_auth(headers, host, url)
     raise UpstreamError("Zu viele Weiterleitungen.")
 
 

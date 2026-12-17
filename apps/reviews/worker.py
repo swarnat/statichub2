@@ -9,6 +9,7 @@ from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 from django.conf import settings
 from django.db import transaction
@@ -187,6 +188,24 @@ def _file_hash(path: Path | None) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path else ""
 
 
+def _structure_change(
+    page: ReviewPage, draft_file: Path | None, base_file: Path | None
+) -> dict[str, Any]:
+    """Strukturunterschied einer Seite. Setzt außerdem das Weiterleitungsziel."""
+    new_struct, old_struct = _read(draft_file), _read(base_file)
+    struct = diff_structure(old_struct, new_struct)
+    present = new_struct or old_struct
+    page.redirect_to = (present or PageStructure()).redirect_to
+    if present is not None and (draft_file is None or base_file is None):
+        return {
+            "title": {
+                "old": old_struct.title if old_struct else "",
+                "new": new_struct.title if new_struct else "",
+            }
+        }
+    return struct
+
+
 def _process_page(
     job: ReviewJob,
     page: ReviewPage,
@@ -194,19 +213,7 @@ def _process_page(
     draft_file: Path | None,
     base_file: Path | None,
 ) -> None:
-    new_struct, old_struct = _read(draft_file), _read(base_file)
-    struct = diff_structure(old_struct, new_struct)
-    page.redirect_to = (new_struct or old_struct or PageStructure()).redirect_to
-    if page.redirect_to and (new_struct and old_struct) is None:
-        page.redirect_to = (new_struct or old_struct).redirect_to  # type: ignore[union-attr]
-    present = new_struct or old_struct
-    if present is not None and (draft_file is None or base_file is None):
-        struct = {
-            "title": {
-                "old": old_struct.title if old_struct else "",
-                "new": new_struct.title if new_struct else "",
-            }
-        }
+    struct = _structure_change(page, draft_file, base_file)
     key = hashlib.sha1(page.url.encode(), usedforsecurity=False).hexdigest()[:12]
     failed = False
     pixel_changed = False
@@ -215,20 +222,7 @@ def _process_page(
         shot = _shoot(ctx, device)
         failed = failed or shot.status == ReviewShot.ShotStatus.FAILED
         pixel_changed = pixel_changed or shot.diff_pixels >= settings.REVIEW_MIN_DIFF_PIXELS
-    if failed:
-        page.change_type = ReviewPage.Change.FAILED
-        page.error = "Mindestens ein Screenshot ist fehlgeschlagen."
-    elif draft_file is None:
-        page.change_type = ReviewPage.Change.REMOVED
-    elif base_file is None:
-        page.change_type = ReviewPage.Change.NEW
-    elif struct or pixel_changed:
-        page.change_type = ReviewPage.Change.CHANGED
-        if not struct:
-            struct = {"css_only": True}
-    else:
-        page.change_type = ReviewPage.Change.UNCHANGED
-    page.struct = struct
+    page.struct = _classify(ctx, struct, failed=failed, pixel_changed=pixel_changed)
     page.processed = True
     page.save()
 
@@ -241,6 +235,26 @@ class _PageContext:
     key: str
     has_draft: bool
     has_base: bool
+
+
+def _classify(
+    ctx: _PageContext, struct: dict[str, Any], *, failed: bool, pixel_changed: bool
+) -> dict[str, Any]:
+    """Legt die Änderungsart fest. Gibt die (ggf. ergänzte) Strukturänderung zurück."""
+    page = ctx.page
+    if failed:
+        page.change_type = ReviewPage.Change.FAILED
+        page.error = "Mindestens ein Screenshot ist fehlgeschlagen."
+    elif not ctx.has_draft:
+        page.change_type = ReviewPage.Change.REMOVED
+    elif not ctx.has_base:
+        page.change_type = ReviewPage.Change.NEW
+    elif struct or pixel_changed:
+        page.change_type = ReviewPage.Change.CHANGED
+        return struct or {"css_only": True}
+    else:
+        page.change_type = ReviewPage.Change.UNCHANGED
+    return struct
 
 
 def _shoot(ctx: _PageContext, device: str) -> ReviewShot:

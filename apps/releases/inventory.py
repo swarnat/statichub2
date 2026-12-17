@@ -42,6 +42,9 @@ def html_files(root: Path) -> Iterator[tuple[str, Path]]:
         yield url_for_html_file(relative), path
 
 
+_OG_URL = "og:url"
+
+
 class _Collector(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -49,8 +52,8 @@ class _Collector(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {k: (v or "") for k, v in attrs}
-        if tag == "meta" and values.get("property") == "og:url" and values.get("content"):
-            self.refs.append((tag, "og:url", values["content"]))
+        if tag == "meta" and values.get("property") == _OG_URL and values.get("content"):
+            self.refs.append((tag, _OG_URL, values["content"]))
             return
         attr = _URL_ATTRS.get(tag)
         if attr and values.get(attr):
@@ -66,33 +69,53 @@ def _host_of(url: str) -> str | None:
     return None
 
 
+_MAX_EXAMPLES = 3
+
+
+class _Findings:
+    """Sammelt die Funde einer Analyse mit festen Obergrenzen."""
+
+    def __init__(self, own_hosts: set[str]) -> None:
+        self.own_hosts = own_hosts
+        self.canonical: list[dict[str, str]] = []
+        self.own_links: list[dict[str, str]] = []
+        self.external: dict[str, dict[str, object]] = {}
+
+    def add(self, page: str, tag: str, kind: str, url: str) -> None:
+        host = _host_of(url)
+        if host is None:
+            return
+        if kind in {"canonical", _OG_URL} and len(self.canonical) < _MAX_FINDINGS:
+            self.canonical.append({"page": page, "url": url})
+        elif host in self.own_hosts:
+            if len(self.own_links) < _MAX_FINDINGS:
+                self.own_links.append({"page": page, "tag": tag, "url": url})
+        else:
+            self._add_external(host, {"page": page, "tag": tag, "url": url})
+
+    def _add_external(self, host: str, example: dict[str, str]) -> None:
+        entry = self.external.setdefault(host, {"host": host, "count": 0, "examples": []})
+        entry["count"] = int(entry["count"]) + 1  # type: ignore[call-overload]
+        examples = entry["examples"]
+        if isinstance(examples, list) and len(examples) < _MAX_EXAMPLES:
+            examples.append(example)
+
+    def result(self) -> dict[str, object]:
+        return {
+            "canonical": self.canonical,
+            "production_links": self.own_links,
+            "external": sorted(self.external.values(), key=lambda e: str(e["host"]))[:50],
+        }
+
+
 def analyze_site(root: Path, own_hosts: set[str]) -> dict[str, object]:
     """Findet Canonical-URLs, absolute Links auf die eigene Domain und externe Abhängigkeiten."""
-    canonical: list[dict[str, str]] = []
-    own_links: list[dict[str, str]] = []
-    external: dict[str, dict[str, object]] = {}
+    findings = _Findings(own_hosts)
     for page, path in html_files(root):
         if path.stat().st_size > _MAX_HTML_BYTES:
             continue
         collector = _Collector()
         collector.feed(path.read_text(encoding="utf-8", errors="replace"))
         for tag, kind, url in collector.refs:
-            host = _host_of(url)
-            if host is None:
-                continue
-            if kind in {"canonical", "og:url"} and len(canonical) < _MAX_FINDINGS:
-                canonical.append({"page": page, "url": url})
-            elif host in own_hosts:
-                if len(own_links) < _MAX_FINDINGS:
-                    own_links.append({"page": page, "tag": tag, "url": url})
-            else:
-                entry = external.setdefault(host, {"host": host, "count": 0, "examples": []})
-                entry["count"] = int(entry["count"]) + 1  # type: ignore[call-overload]
-                examples = entry["examples"]
-                if isinstance(examples, list) and len(examples) < 3:  # noqa: PLR2004
-                    examples.append({"page": page, "tag": tag, "url": url})
-    return {
-        "canonical": canonical,
-        "production_links": own_links,
-        "external": sorted(external.values(), key=lambda e: str(e["host"]))[:50],
-    }
+            findings.add(page, tag, kind, url)
+    return findings.result()

@@ -2,14 +2,14 @@
   {% include "portal/_domain_header.html" %}
   <h2>Statistik</h2>
   {% if stats.status == "disabled" %}
-    <p class="msg" role="status">
+    <output class="msg">
       Für diese Domain ist die Erfassung abgeschaltet. Ein Plattform-Admin kann sie unter „Einstellungen“ aktivieren.
       Es werden nur Zugriffe gezählt, die nach dem Einschalten stattfinden.
-    </p>
+    </output>
   {% elif stats.status == "unavailable" %}
-    <p class="msg msg-error" role="status">
+    <output class="msg msg-error">
       Die Statistik ist gerade nicht erreichbar. Alle anderen Funktionen des Portals sind davon nicht betroffen. Bitte später erneut versuchen.
-    </p>
+    </output>
   {% else %}
     <nav class="tabs" aria-label="Zeitraum">
       {% for p in periods %}

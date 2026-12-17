@@ -22,7 +22,7 @@
                   hx-target="#domain-content">
               {% csrf_token %}
               {% for field in f %}
-                <label class="check">{{ field }} {{ field.label }}</label>
+                <label class="check" for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
               {% endfor %}
               <button type="submit">Speichern</button>
             </form>
@@ -58,9 +58,12 @@
       {{ add_form.user }} {{ add_form.user.errors }}
     </p>
     <p>
-      <label class="check">{{ add_form.can_review }} {{ add_form.can_review.label }}</label>
-      <label class="check">{{ add_form.can_view_stats }} {{ add_form.can_view_stats.label }}</label>
-      <label class="check">{{ add_form.can_configure_functions }} {{ add_form.can_configure_functions.label }}</label>
+      <label class="check"
+             for="{{ add_form.can_review.id_for_label }}">{{ add_form.can_review }} {{ add_form.can_review.label }}</label>
+      <label class="check"
+             for="{{ add_form.can_view_stats.id_for_label }}">{{ add_form.can_view_stats }} {{ add_form.can_view_stats.label }}</label>
+      <label class="check"
+             for="{{ add_form.can_configure_functions.id_for_label }}">{{ add_form.can_configure_functions }} {{ add_form.can_configure_functions.label }}</label>
     </p>
     <button type="submit">Hinzufügen</button>
   </form>

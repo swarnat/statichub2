@@ -1,6 +1,6 @@
 """Testläufe. Läuft wie Produktion gegen PostgreSQL."""
 
-from .base import *  # noqa: F403
+from .base import *  # noqa: F403  # NOSONAR: Django-Konvention für Settings-Module
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 

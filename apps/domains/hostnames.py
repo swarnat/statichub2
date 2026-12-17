@@ -7,22 +7,23 @@ from django.core.exceptions import ValidationError
 
 _LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 _MAX_HOSTNAME_LENGTH = 253
+_INVALID = "Ungültiger Hostname."
 
 
 def normalize_hostname(value: str) -> str:
     """Liefert den normalisierten Hostnamen (klein, ohne Punkt am Ende, IDNA)."""
     host = value.strip().lower().rstrip(".")
     if not host or any(ch in host for ch in "/:@?#*_ \t"):
-        raise ValidationError("Ungültiger Hostname.")
+        raise ValidationError(_INVALID)
     try:
         host = host.encode("idna").decode("ascii")
     except UnicodeError as exc:
-        raise ValidationError("Ungültiger Hostname.") from exc
+        raise ValidationError(_INVALID) from exc
     labels = host.split(".")
     if len(labels) < 2 or len(host) > _MAX_HOSTNAME_LENGTH:  # noqa: PLR2004
         raise ValidationError("Der Hostname braucht mindestens zwei Labels.")
     if not all(_LABEL.match(label) for label in labels):
-        raise ValidationError("Ungültiger Hostname.")
+        raise ValidationError(_INVALID)
     return host
 
 

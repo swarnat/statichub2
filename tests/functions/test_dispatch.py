@@ -263,8 +263,9 @@ def test_rollback_reports_missing_runtime_prerequisites(
     assert info.value.problems
     domain.refresh_from_db()
     assert domain.live_revision != old  # nichts wurde umgeschaltet
+    stranger = admin_user.__class__.objects.create_user("n", password="x")
     with pytest.raises(PermissionDenied):
-        rollback_revision(admin_user.__class__.objects.create_user("n", password="x"), domain, old)
+        rollback_revision(stranger, domain, old)
     rollback_revision(plain_user, domain, old, allow_missing=True)
     domain.refresh_from_db()
     assert domain.live_revision == old

@@ -114,7 +114,8 @@ def serve(request: HttpRequest, path: str = "") -> HttpResponseBase:
     return _harden(response)
 
 
-@csrf_exempt  # Schutz: Freigabelink-Cookie (SameSite=Lax) und Herkunftsprüfung im Dispatcher
+# Schutz: Freigabelink-Cookie (SameSite=Lax) und Herkunftsprüfung im Dispatcher.
+@csrf_exempt  # NOSONAR
 @require_http_methods(["GET", "POST"])
 def api(request: HttpRequest, rest: str) -> HttpResponse:
     """Funktionsaufrufe in der Vorschau: Konfiguration des Drafts, nie Produktionsaktionen."""

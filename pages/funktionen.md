@@ -148,3 +148,7 @@ Caddy leitet `/api/*` jeder Produktions-Domain an Django weiter, schreibt dabei 
 ## Aufbewahrung
 
 Aufrufprotokolle enthalten keine Eingaben. **Mail-Jobs enthalten die Formulareingaben** (personenbezogene Daten). `manage.py purge_function_logs --days 30` löscht Protokolle und erledigte Mail-Jobs (gesendet, fehlgeschlagen, simuliert) nach der Frist. Wartende, laufende und „Ausgang unklar“-Jobs bleiben, bis sich jemand darum gekümmert hat. `deploy/systemd/statichub-purge.timer` führt das täglich aus.
+
+## Verschlüsselte Verbindung zum Mailserver
+
+Setze `STATICHUB_SMTP_STARTTLS=true` für jeden Mailserver außerhalb der StaticHub-Maschine (Port 587). Unterstützt der Server STARTTLS nicht, wird **nichts** im Klartext gesendet: der Job gilt als vorübergehend fehlgeschlagen und wird wiederholt. Ohne die Einstellung (Standard `false`) läuft die Verbindung unverschlüsselt. Das ist nur für lokale Testserver wie Mailpit gedacht.

@@ -135,6 +135,9 @@ FUNCTIONS_JOB_STALE_SECONDS = env.int("STATICHUB_FUNCTIONS_JOB_STALE_SECONDS", d
 FUNCTIONS_SMTP_HOST = env.str("STATICHUB_SMTP_HOST", default="127.0.0.1")
 FUNCTIONS_SMTP_PORT = env.int("STATICHUB_SMTP_PORT", default=1025)
 FUNCTIONS_SMTP_TIMEOUT = env.int("STATICHUB_SMTP_TIMEOUT", default=15)
+# STARTTLS ist für jeden Mailserver außerhalb dieser Maschine Pflicht. Nur lokale Testserver
+# (Mailpit) laufen ohne. Im Produktivbetrieb auf true setzen (siehe pages/funktionen.md).
+FUNCTIONS_SMTP_STARTTLS = env.bool("STATICHUB_SMTP_STARTTLS", default=False)
 # Freigegebene Ziele für http_read (Hostnamen). Leer: keine Abfragen erlaubt.
 FUNCTIONS_HTTP_ALLOWED_HOSTS: list[str] = env.list("STATICHUB_HTTP_ALLOWED_HOSTS", default=[])
 # Nur für Tests und lokale Entwicklung: private Zieladressen erlauben.

@@ -128,7 +128,7 @@ class MailJob(models.Model):
     domain = models.ForeignKey(Domain, on_delete=models.CASCADE, related_name="mail_jobs")
     environment = models.CharField(max_length=16, choices=Environment.choices)
     path = models.CharField(max_length=200)
-    idempotency_key = models.CharField(max_length=128, null=True, blank=True)  # noqa: DJ001
+    idempotency_key = models.CharField(max_length=128, null=True, blank=True)  # noqa: DJ001  # NOSONAR: NULL erlaubt mehrere Jobs ohne Schlüssel unter dem Unique-Constraint
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.QUEUED)
     message = models.JSONField(default=dict)
     attempts = models.PositiveSmallIntegerField(default=0)

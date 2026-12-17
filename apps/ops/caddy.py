@@ -37,7 +37,8 @@ class RenderOptions:
 def _addr(host: str, opts: RenderOptions) -> str:
     if opts.https:
         return host
-    return f"http://{host}" + (f":{opts.http_port}" if opts.http_port else "")
+    # Nur für Tests ohne TLS (`https=False`), die Produktion nutzt immer https.
+    return f"http://{host}" + (f":{opts.http_port}" if opts.http_port else "")  # NOSONAR
 
 
 def _global(opts: RenderOptions) -> str:

@@ -68,17 +68,17 @@ class FunctionType:
         return int(self.id.rsplit(".v", 1)[1])
 
 
+def _unknown_fields(fields: tuple[Field, ...], data: Mapping[str, Any]) -> dict[str, str]:
+    known = {f.name for f in fields}
+    return {str(key)[:40]: "Unbekanntes Feld." for key in data if key not in known}
+
+
 def validate_fields(
     fields: tuple[Field, ...], data: Mapping[str, Any], *, allow_unknown: bool = False
 ) -> dict[str, Any]:
     """Prüft Daten gegen ein Schema. Unbekannte Felder werden abgelehnt."""
-    errors: dict[str, str] = {}
+    errors = {} if allow_unknown else _unknown_fields(fields, data)
     cleaned: dict[str, Any] = {}
-    known = {f.name for f in fields}
-    if not allow_unknown:
-        for key in data:
-            if key not in known:
-                errors[str(key)[:40]] = "Unbekanntes Feld."
     for spec in fields:
         if spec.name not in data or data[spec.name] in ("", None, []):
             if spec.required:

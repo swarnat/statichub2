@@ -84,8 +84,9 @@ def test_field_validation_accepts_and_cleans() -> None:
 
 
 def test_unknown_and_missing_fields() -> None:
+    required = (Field("a", required=True),)
     with pytest.raises(InputValidationError) as info:
-        validate_fields((Field("a", required=True),), {"zzz": "1"})
+        validate_fields(required, {"zzz": "1"})
     assert info.value.errors == {"zzz": "Unbekanntes Feld.", "a": "Pflichtfeld."}
     assert validate_fields((Field("a"),), {"zzz": "1"}, allow_unknown=True) == {}
 

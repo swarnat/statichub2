@@ -30,7 +30,8 @@ def live_revision_for(domain: Domain) -> Revision | None:
     return Revision.objects.filter(domain=domain, uuid=pointer).first()
 
 
-@csrf_exempt
+# Kein Cookie-Login: Schutz sind Herkunftsprüfung und Zugriffsregel im Dispatcher.
+@csrf_exempt  # NOSONAR
 @require_http_methods(_METHODS)
 def production(request: HttpRequest, rest: str) -> HttpResponse:
     """Aufrufe von Caddy. Domain und Token setzt Caddy, nie der Besucher."""

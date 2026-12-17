@@ -1,6 +1,6 @@
 """Produktion hinter Caddy."""
 
-from .base import *  # noqa: F403
+from .base import *  # noqa: F403  # NOSONAR: Django-Konvention für Settings-Module
 from .base import env
 
 DEBUG = False

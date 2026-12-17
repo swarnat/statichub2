@@ -246,15 +246,17 @@ def test_portal_stays_usable_when_loglynx_is_down(
 
 @pytest.mark.parametrize("mode", ["garbage", "wrongtype", "huge"])
 def test_bad_loglynx_answers_are_treated_as_unavailable(
-    loglynx: Any, domain: Domain, viewer: Any, mode: str
+    loglynx: Any, domain: Domain, viewer: Any, mode: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    FakeLogLynx.mode = mode
+    monkeypatch.setattr(FakeLogLynx, "mode", mode)
     assert services.domain_stats(viewer, domain, "7d").status == "unavailable"
 
 
-def test_null_lists_from_loglynx_mean_no_data(loglynx: Any, domain: Domain, viewer: Any) -> None:
+def test_null_lists_from_loglynx_mean_no_data(
+    loglynx: Any, domain: Domain, viewer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Die echte LogLynx-API liefert für Zeiträume ohne Zugriffe `null` statt `[]`."""
-    FakeLogLynx.mode = "null"
+    monkeypatch.setattr(FakeLogLynx, "mode", "null")
     assert client.timeline("x", 1) == []
     assert client.top_paths("x", 1) == []
     with pytest.raises(client.StatsUnavailableError):
@@ -269,8 +271,8 @@ def test_invalid_loglynx_url_is_unavailable(domain: Domain, viewer: Any, setting
         client.summary("x", 1)
 
 
-def test_client_rejects_unexpected_shapes(loglynx: Any) -> None:
-    FakeLogLynx.mode = "wrongtype"
+def test_client_rejects_unexpected_shapes(loglynx: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(FakeLogLynx, "mode", "wrongtype")
     with pytest.raises(client.StatsUnavailableError):
         client.summary("x", 1)
     with pytest.raises(client.StatsUnavailableError):

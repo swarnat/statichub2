@@ -26,7 +26,8 @@ def _token_from(request: HttpRequest) -> DeployToken | None:
     return DeployToken.authenticate(header[len(_BEARER) :].strip())
 
 
-@csrf_exempt
+# Token-API ohne Cookies: Der Deploy-Token im Header ist der Schutz.
+@csrf_exempt  # NOSONAR
 @require_POST
 def create_deployment(request: HttpRequest) -> JsonResponse:
     """Nimmt ein Archiv im Request-Body an. Die Domain ergibt sich aus dem Token."""

@@ -2,8 +2,12 @@
 
 import mimetypes
 from pathlib import Path
+from urllib.parse import quote
 
 from django.http import FileResponse, Http404, HttpResponsePermanentRedirect
+
+_FIRST_PRINTABLE = 0x20
+_DEL = 0x7F
 
 
 def resolve_revision_path(root: Path, url_path: str) -> Path | str | None:
@@ -13,7 +17,9 @@ def resolve_revision_path(root: Path, url_path: str) -> Path | str | None:
     Weiterleitungs-Pfad (als `str`) und sonst `None`. Pfade außerhalb des Webroots
     (auch über Symlinks) ergeben `None`.
     """
-    if "\x00" in url_path:
+    if any(
+        ord(ch) < _FIRST_PRINTABLE or ord(ch) == _DEL for ch in url_path
+    ):  # NUL, CR, LF und andere
         return None
     base = root.resolve()
     target = (base / url_path.lstrip("/")).resolve()
@@ -21,7 +27,9 @@ def resolve_revision_path(root: Path, url_path: str) -> Path | str | None:
         return None
     if target.is_dir():
         if url_path and not url_path.endswith("/"):
-            return "/" + url_path + "/"
+            # Immer genau ein führender Slash: `//host/` wäre ein Redirect auf einen fremden Host.
+            # `quote` verhindert außerdem, dass Sonderzeichen den Location-Header verändern.
+            return "/" + quote(url_path.strip("/"), safe="/") + "/"
         target /= "index.html"
     return target if target.is_file() else None
 
