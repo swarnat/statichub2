@@ -211,4 +211,4 @@ Qualitätsvorgaben für jede Etappe:
 - [ ] Gesamt-Coverage über 80 %, CI grün, SonarQube Quality Gate bestanden (**offen:** erst nach Push prüfbar)
 - [ ] Admin-Doku vollständig, Pages-Veröffentlichung geprüft (**offen:** Pages-Veröffentlichung erst nach Push prüfbar, Doku selbst vollständig und `mkdocs build --strict` grün)
 - [x] Lokales Setup, Backup und Restore dokumentiert
-- [ ] Abschlussbericht mit Testergebnissen, Annahmen und offenen Punkten
+- [x] Abschlussbericht mit Testergebnissen, Annahmen und offenen Punkten (in der letzten Antwort der Umsetzung)
