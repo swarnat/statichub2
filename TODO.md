@@ -34,7 +34,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] SonarQube anbinden: Projekt anlegen, `sonar-project.properties` mit Projektschlüssel, Quellen, Tests und Coverage-Pfad (`coverage.xml`)
 - [x] SonarQube-Analyse als CI-Schritt nach den Tests, ohne gespeichertes Token (Secretless-Analyse per GitHub-OIDC, in SonarQube Cloud aktiviert)
 - [x] Quality Gate „Sonar way“ ist zugewiesen und im CI-Job `quality` als Prüfschritt eingebunden, Coverage auf neuem Code mindestens 80 % (Stand: 98,3 %)
-- [ ] Branch-Protection auf `main` verlangt den Check `quality`, damit das Gate Merges wirklich blockiert (**offen:** GitHub-Einstellung bei Stefan, mit dem Token nicht lesbar)
+- [x] Branch-Protection auf `main` verlangt die Checks `quality` und `docker`, damit das Gate Merges wirklich blockiert (Ruleset `default` aktiv, `required_status_checks` per API geprüft)
 - [x] Offene Sonar-Issues und Security Hotspots vor Etappenabschluss abarbeiten (Stand: 40 Funde behoben oder begründet ausgenommen, 0 offene Issues, 0 Hotspots)
 
 ### Tests und Coverage
