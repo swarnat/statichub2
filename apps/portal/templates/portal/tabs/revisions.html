@@ -1,0 +1,74 @@
+<div id="domain-content">
+    {% include "portal/_domain_header.html" %}
+    <h2>Revisionen</h2>
+    {% if rows %}
+        <table>
+            <caption class="sr">Revisionen dieser Domain, neueste zuerst</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Nr.</th>
+                    <th scope="col">Stand</th>
+                    <th scope="col">Hochgeladen</th>
+                    <th scope="col">Commit</th>
+                    <th scope="col">Dateien</th>
+                    <th scope="col">Aktion</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rev, state in rows %}
+                    <tr>
+                        <th scope="row">{{ rev.number }}</th>
+                        <td><span class="badge badge-{% if state == 'live' %}live{% elif state == 'draft' %}draft{% else %}old{% endif %}">{{ state }}</span></td>
+                        <td>{{ rev.created_at|date:"d.m.Y H:i" }}</td>
+                        <td><code>{{ rev.git_commit|default:"–"|slice:":10" }}</code></td>
+                        <td>{{ rev.file_count }}</td>
+                        <td>
+                            {% if can_review and state != "live" %}
+                                <form method="post"
+                                      class="inline"
+                                      action="{% url 'portal:rollback' domain.uuid rev.uuid %}"
+                                      hx-post="{% url 'portal:rollback' domain.uuid rev.uuid %}"
+                                      hx-target="#domain-content"
+                                      hx-confirm="Revision {{ rev.number }} jetzt live schalten?">
+                                    {% csrf_token %}
+                                    <button type="submit">Live schalten</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if page.has_other_pages %}
+            <nav class="pager" aria-label="Seiten">
+                {% if page.has_previous %}
+                    <a href="?page={{ page.previous_page_number }}"
+                       hx-get="?page={{ page.previous_page_number }}"
+                       hx-target="#domain-content">Neuere</a>
+                {% endif %}
+                <span>Seite {{ page.number }} von {{ page.paginator.num_pages }}</span>
+                {% if page.has_next %}
+                    <a href="?page={{ page.next_page_number }}"
+                       hx-get="?page={{ page.next_page_number }}"
+                       hx-target="#domain-content">Ältere</a>
+                {% endif %}
+            </nav>
+        {% endif %}
+    {% else %}
+        <p class="muted">Noch keine Revision hochgeladen.</p>
+    {% endif %}
+    <h2>Verlauf</h2>
+    {% if events %}
+        <ul class="events">
+            {% for e in events %}
+                <li>
+                    {{ e.created_at|date:"d.m.Y H:i" }} – {{ e.get_action_display }}
+                    {% if e.revision %}(Revision {{ e.revision.number }}{% if e.previous_revision %}, vorher {{ e.previous_revision.number }}{% endif %}){% endif %}
+                    {% if e.actor_user %}durch {{ e.actor_user }}{% elif e.actor_token %}durch CI-Token „{{ e.actor_token.name }}“{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="muted">Noch keine Ereignisse.</p>
+    {% endif %}
+</div>

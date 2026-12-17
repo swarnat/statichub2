@@ -1,0 +1,54 @@
+"""URLs des Portals."""
+
+from django.contrib.auth import views as auth_views
+from django.urls import path
+
+from . import views
+
+app_name = "portal"
+
+_login_view = auth_views.LoginView.as_view(
+    template_name="portal/login.html", redirect_authenticated_user=True
+)
+
+urlpatterns = [
+    path(
+        "login/",
+        auth_views.LoginView.as_view(
+            template_name="portal/login.html", redirect_authenticated_user=True
+        ),
+        name="login",
+    ),
+    path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("", views.dashboard, name="dashboard"),
+    path("domains/new/", views.domain_create, name="domain_create"),
+    path("domains/<uuid:domain_uuid>/", views.revisions, name="revisions"),
+    path(
+        "domains/<uuid:domain_uuid>/revisions/<uuid:revision_uuid>/rollback/",
+        views.rollback,
+        name="rollback",
+    ),
+    path("domains/<uuid:domain_uuid>/tokens/", views.tokens, name="tokens"),
+    path(
+        "domains/<uuid:domain_uuid>/tokens/<int:token_id>/revoke/",
+        views.token_revoke,
+        name="token_revoke",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/tokens/<int:token_id>/rotate/",
+        views.token_rotate,
+        name="token_rotate",
+    ),
+    path("domains/<uuid:domain_uuid>/members/", views.members, name="members"),
+    path(
+        "domains/<uuid:domain_uuid>/members/<int:membership_id>/update/",
+        views.member_update,
+        name="member_update",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/members/<int:membership_id>/remove/",
+        views.member_remove,
+        name="member_remove",
+    ),
+    path("domains/<uuid:domain_uuid>/settings/", views.settings_view, name="settings"),
+]

@@ -1,0 +1,282 @@
+"""Portal-Ansichten. Jede Ansicht prüft Rechte serverseitig am Domain-Objekt."""
+
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db.models import QuerySet
+from django.http import Http404, HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
+
+from apps.domains.models import DeployToken, Domain, DomainMembership
+from apps.domains.permissions import DomainPermission, has_domain_permission, visible_domains
+from apps.releases.errors import ReleaseError
+from apps.releases.models import ReleaseEvent, Revision
+from apps.releases.services import rollback_revision
+
+from .forms import (
+    DomainCreateForm,
+    DomainSettingsForm,
+    MemberAddForm,
+    MemberUpdateForm,
+    TokenForm,
+)
+
+_PAGE_SIZE = 25
+_LIVE_ACTIONS = (ReleaseEvent.Action.UPLOAD_LIVE, ReleaseEvent.Action.ROLLBACK)
+
+View = Callable[..., HttpResponse]
+
+
+def portal_view(func: View) -> View:
+    """Login erforderlich, und Antworten hängen vom Header `HX-Request` ab."""
+    return login_required(vary_on_headers("HX-Request")(func))
+
+
+def is_htmx(request: HttpRequest) -> bool:
+    return request.headers.get("HX-Request") == "true"
+
+
+def _require_admin(user: User) -> None:
+    if not user.is_superuser:
+        raise PermissionDenied
+
+
+def _domain_for(request: HttpRequest, domain_uuid: uuid.UUID) -> Domain:
+    """Domain nur liefern, wenn der Benutzer sie sehen darf. Sonst 404, ohne Hinweis."""
+    user: User = request.user  # type: ignore[assignment]
+    domain = visible_domains(user).filter(uuid=domain_uuid).first()
+    if domain is None:
+        raise Http404
+    return domain
+
+
+def _tab(
+    request: HttpRequest, domain: Domain, tab: str, template: str, context: dict[str, Any]
+) -> HttpResponse:
+    """Rendert einen Tab: als Fragment bei HTMX, sonst als vollständige Seite."""
+    user: User = request.user  # type: ignore[assignment]
+    context = {
+        **context,
+        "domain": domain,
+        "tab": tab,
+        "tab_template": template,
+        "is_admin": user.is_superuser,
+        "can_review": has_domain_permission(user, domain, DomainPermission.REVIEW),
+    }
+    page = template if is_htmx(request) else "portal/domain.html"
+    response = render(request, page, context)
+    if context.get("no_store"):
+        response["Cache-Control"] = "no-store"
+    return response
+
+
+def _done(request: HttpRequest, domain: Domain, tab: str) -> HttpResponse:
+    """Nach erfolgreicher Aktion: Fragment bei HTMX, sonst Redirect (Post/Redirect/Get)."""
+    if is_htmx(request):
+        return _render_tab(request, domain, tab)
+    return redirect(f"portal:{tab}", domain_uuid=domain.uuid)
+
+
+@portal_view
+def dashboard(request: HttpRequest) -> HttpResponse:
+    domains = (
+        visible_domains(request.user)
+        .select_related("live_revision", "draft_revision")
+        .order_by("hostname")
+    )
+    return render(
+        request,
+        "portal/dashboard.html",
+        {"domains": domains, "is_admin": request.user.is_superuser},
+    )
+
+
+@portal_view
+@require_http_methods(["GET", "POST"])
+def domain_create(request: HttpRequest) -> HttpResponse:
+    _require_admin(request.user)  # type: ignore[arg-type]
+    form = DomainCreateForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        domain = form.save()
+        messages.success(request, f"Domain {domain.hostname} wurde angelegt.")
+        return redirect("portal:revisions", domain_uuid=domain.uuid)
+    return render(request, "portal/domain_form.html", {"form": form})
+
+
+def _revision_states(domain: Domain, revisions: list[Revision]) -> list[tuple[Revision, str]]:
+    ids = [r.pk for r in revisions]
+    was_live = set(
+        ReleaseEvent.objects.filter(
+            domain=domain, revision_id__in=ids, action__in=_LIVE_ACTIONS
+        ).values_list("revision_id", flat=True)
+    )
+    rows = []
+    for rev in revisions:
+        if rev.pk == domain.live_revision_id:
+            state = "live"
+        elif rev.pk == domain.draft_revision_id:
+            state = "draft"
+        elif rev.pk in was_live:
+            state = "früher live"
+        else:
+            state = "ersetzt"
+        rows.append((rev, state))
+    return rows
+
+
+def _revisions_context(request: HttpRequest, domain: Domain) -> dict[str, Any]:
+    domain = Domain.objects.select_related("live_revision", "draft_revision").get(pk=domain.pk)
+    qs: QuerySet[Revision] = Revision.objects.filter(domain=domain).order_by("-number")
+    page = Paginator(qs, _PAGE_SIZE).get_page(request.GET.get("page"))
+    events = ReleaseEvent.objects.filter(domain=domain).select_related(
+        "revision", "previous_revision", "actor_user", "actor_token"
+    )[:15]
+    return {
+        "domain": domain,
+        "page": page,
+        "rows": _revision_states(domain, list(page.object_list)),
+        "events": events,
+    }
+
+
+def _render_tab(request: HttpRequest, domain: Domain, tab: str, **extra: Any) -> HttpResponse:
+    """Rendert einen Tab mit frisch berechnetem Kontext."""
+    builders: dict[str, Callable[[], dict[str, Any]]] = {
+        "revisions": lambda: _revisions_context(request, domain),
+        "tokens": lambda: _tokens_context(domain),
+        "members": lambda: _members_context(domain),
+        "settings": lambda: {"form": DomainSettingsForm(instance=domain)},
+    }
+    context = {**builders[tab](), **extra}
+    return _tab(request, domain, tab, f"portal/tabs/{tab}.html", context)
+
+
+@portal_view
+def revisions(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    return _render_tab(request, _domain_for(request, domain_uuid), "revisions")
+
+
+@portal_view
+@require_POST
+def rollback(
+    request: HttpRequest, domain_uuid: uuid.UUID, revision_uuid: uuid.UUID
+) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    revision = get_object_or_404(Revision, uuid=revision_uuid, domain=domain)
+    try:
+        rollback_revision(request.user, domain, revision)  # type: ignore[arg-type]
+    except ReleaseError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Revision {revision.number} ist jetzt live.")
+    return _done(request, domain, "revisions")
+
+
+def _tokens_context(domain: Domain, **extra: Any) -> dict[str, Any]:
+    return {"tokens": domain.tokens.order_by("-created_at"), "form": TokenForm(), **extra}
+
+
+@portal_view
+@require_http_methods(["GET", "POST"])
+def tokens(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    _require_admin(request.user)  # type: ignore[arg-type]
+    domain = _domain_for(request, domain_uuid)
+    if request.method != "POST":
+        return _render_tab(request, domain, "tokens")
+    form = TokenForm(request.POST)
+    if not form.is_valid():
+        return _render_tab(request, domain, "tokens", form=form)
+    _token, plaintext = DeployToken.issue(domain, form.cleaned_data["name"], request.user)  # type: ignore[arg-type]
+    # Der Klartext wird nur in dieser Antwort gezeigt und nirgends gespeichert.
+    return _render_tab(request, domain, "tokens", new_token=plaintext, no_store=True)
+
+
+@portal_view
+@require_POST
+def token_revoke(request: HttpRequest, domain_uuid: uuid.UUID, token_id: int) -> HttpResponse:
+    _require_admin(request.user)  # type: ignore[arg-type]
+    domain = _domain_for(request, domain_uuid)
+    token = get_object_or_404(DeployToken, pk=token_id, domain=domain)
+    token.revoke()
+    messages.success(request, f"Token „{token.name}“ wurde widerrufen.")
+    return _done(request, domain, "tokens")
+
+
+@portal_view
+@require_POST
+def token_rotate(request: HttpRequest, domain_uuid: uuid.UUID, token_id: int) -> HttpResponse:
+    _require_admin(request.user)  # type: ignore[arg-type]
+    domain = _domain_for(request, domain_uuid)
+    token = get_object_or_404(DeployToken, pk=token_id, domain=domain, revoked_at__isnull=True)
+    _new, plaintext = token.rotate(request.user)  # type: ignore[arg-type]
+    return _render_tab(request, domain, "tokens", new_token=plaintext, no_store=True)
+
+
+def _members_context(domain: Domain) -> dict[str, Any]:
+    rows = [
+        (m, MemberUpdateForm(instance=m, prefix=f"m{m.pk}"))
+        for m in domain.memberships.select_related("user").order_by("user__username")
+    ]
+    return {"rows": rows, "add_form": MemberAddForm(domain=domain)}
+
+
+@portal_view
+@require_http_methods(["GET", "POST"])
+def members(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    _require_admin(request.user)  # type: ignore[arg-type]
+    domain = _domain_for(request, domain_uuid)
+    if request.method != "POST":
+        return _render_tab(request, domain, "members")
+    form = MemberAddForm(request.POST, domain=domain)
+    if not form.is_valid():
+        return _render_tab(request, domain, "members", add_form=form)
+    member = form.save()
+    messages.success(request, f"{member.user} wurde hinzugefügt.")
+    return _done(request, domain, "members")
+
+
+@portal_view
+@require_POST
+def member_update(request: HttpRequest, domain_uuid: uuid.UUID, membership_id: int) -> HttpResponse:
+    _require_admin(request.user)  # type: ignore[arg-type]
+    domain = _domain_for(request, domain_uuid)
+    member = get_object_or_404(DomainMembership, pk=membership_id, domain=domain)
+    form = MemberUpdateForm(request.POST, instance=member, prefix=f"m{member.pk}")
+    if form.is_valid():
+        form.save()
+        messages.success(request, f"Rechte von {member.user} wurden gespeichert.")
+    return _done(request, domain, "members")
+
+
+@portal_view
+@require_POST
+def member_remove(request: HttpRequest, domain_uuid: uuid.UUID, membership_id: int) -> HttpResponse:
+    _require_admin(request.user)  # type: ignore[arg-type]
+    domain = _domain_for(request, domain_uuid)
+    member = get_object_or_404(DomainMembership, pk=membership_id, domain=domain)
+    member.delete()
+    messages.success(request, f"{member.user} wurde entfernt.")
+    return _done(request, domain, "members")
+
+
+@portal_view
+@require_http_methods(["GET", "POST"])
+def settings_view(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    _require_admin(request.user)  # type: ignore[arg-type]
+    domain = _domain_for(request, domain_uuid)
+    if request.method != "POST":
+        return _render_tab(request, domain, "settings")
+    form = DomainSettingsForm(request.POST, instance=domain)
+    if not form.is_valid():
+        return _render_tab(request, domain, "settings", form=form)
+    form.save()
+    messages.success(request, "Einstellungen wurden gespeichert.")
+    return _done(request, domain, "settings")

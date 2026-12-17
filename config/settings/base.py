@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.domains",
     "apps.releases",
+    "apps.portal",
 ]
 
 MIDDLEWARE = [
@@ -36,6 +37,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "apps.portal.middleware.PortalSecurityHeadersMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -89,3 +91,8 @@ UNPACKED_MAX_BYTES = env.int("STATICHUB_UNPACKED_MAX_BYTES", default=1024 * 1024
 UNPACKED_MAX_FILE_BYTES = env.int("STATICHUB_UNPACKED_MAX_FILE_BYTES", default=200 * 1024 * 1024)
 UNPACKED_MAX_FILES = env.int("STATICHUB_UNPACKED_MAX_FILES", default=20000)
 MIN_FREE_BYTES = env.int("STATICHUB_MIN_FREE_BYTES", default=512 * 1024 * 1024)
+
+# Portal
+LOGIN_URL = "portal:login"
+LOGIN_REDIRECT_URL = "portal:dashboard"
+LOGOUT_REDIRECT_URL = "portal:login"
