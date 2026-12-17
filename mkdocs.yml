@@ -1,0 +1,12 @@
+site_name: StaticHub – Admin-Dokumentation
+site_url: https://swarnat.github.io/statichub2/
+repo_url: https://github.com/swarnat/statichub2
+docs_dir: pages
+theme:
+  name: material
+  language: de
+nav:
+  - Überblick: index.md
+  - Architektur: architektur.md
+  - Lokales Setup: lokales-setup.md
+  - Qualitätssicherung: qualitaet.md

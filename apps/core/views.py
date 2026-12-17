@@ -1,0 +1,12 @@
+"""Technische Endpunkte."""
+
+from django.db import connection
+from django.http import HttpRequest, JsonResponse
+
+
+def health(_request: HttpRequest) -> JsonResponse:
+    """Liveness- und Datenbankprüfung für Monitoring."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+        cursor.fetchone()
+    return JsonResponse({"status": "ok"})

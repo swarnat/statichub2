@@ -1,0 +1,1 @@
+"""Gemeinsame Test-Fixtures."""

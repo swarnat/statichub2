@@ -1,0 +1,212 @@
+# TODO – StaticHub
+
+Abgeleitet aus `CONCEPT.md`. Etappen 1–5 entsprechen dem Arbeitsauftrag dort, Etappe 0 und die Querschnittsthemen kommen aus den Qualitätszielen.
+
+Qualitätsvorgaben für jede Etappe:
+- Jede Aufgabe kommt mit Tests. Die Gesamt-Coverage (Branch) bleibt über 80 %.
+- Jede Etappe ergänzt die Admin-Doku in `pages/`.
+- Alle automatisierten Prüfungen aus Etappe 0 sind grün, bevor eine Etappe als erledigt gilt.
+
+## Etappe 0 – Fundament und Qualitätsautomatisierung
+
+### Repository und Projekt
+- [x] Git-Repository anlegen, `.gitignore`, `README.md`, Lizenz
+- [x] GitHub-Repository unter `swarnat/statichub2` anlegen und als Remote setzen (Profil `swarnat`)
+- [x] `pyproject.toml` mit Abhängigkeiten über `uv`, Lockfile einchecken
+- [x] Django-Projekt mit getrennten Settings für Entwicklung, Test und Produktion
+- [x] Konfiguration und Zugangsdaten ausschließlich aus der Laufzeitumgebung
+- [x] Lokales PostgreSQL per Docker Compose, dazu lokale Testdienste für SMTP und HTTP-API
+- [ ] Eigene Datenbankrolle für Django dokumentieren
+
+### Lint, Typen, Security
+- [x] Ruff für Lint und Format, breiter Regelsatz inklusive Bandit-Regeln (`S`)
+- [x] mypy im strict-Modus mit django-stubs
+- [x] bandit und pip-audit
+- [x] Secret-Scan mit gitleaks
+- [x] `manage.py check --deploy` und `makemigrations --check`
+- [x] djlint für Templates
+- [ ] Caddyfile validieren (`caddy validate`)
+- [ ] systemd-Units prüfen (`systemd-analyze verify`)
+- [x] YAML-Lint, shellcheck, hadolint, soweit Dateien vorhanden
+- [x] pre-commit führt dieselben Prüfungen lokal aus
+- [x] Dependabot oder Renovate einrichten
+- [x] SonarQube anbinden: Projekt anlegen, `sonar-project.properties` mit Projektschlüssel, Quellen, Tests und Coverage-Pfad (`coverage.xml`)
+- [x] SonarQube-Analyse als CI-Schritt nach den Tests, Token als GitHub-Secret `SONAR_TOKEN`
+- [ ] Quality Gate blockiert Merges, Coverage auf neuem Code mindestens 80 %
+- [ ] Offene Sonar-Issues und Security Hotspots vor Etappenabschluss abarbeiten
+
+### Tests und Coverage
+- [x] pytest, pytest-django, pytest-cov mit Branch-Coverage
+- [x] `fail_under = 80` in der Konfiguration
+- [x] Tests laufen immer gegen PostgreSQL
+- [x] Marker für langsame Playwright-Tests, Coverage dafür getrennt ausweisen
+- [x] Coverage-Report als CI-Artefakt
+- [ ] Optional: Mutation-Testing (mutmut) für Rechte, Upload und Freigabe
+
+### CI und Doku-Gerüst
+- [x] GitHub Actions mit PostgreSQL-Service: Lint, Typen, Security, Tests, Doku-Build
+- [x] `mkdocs.yml` mit Material-Theme, Quellen in `pages/`
+- [x] `mkdocs build --strict` und Linkprüfung in der CI
+- [x] Workflow veröffentlicht bei Push auf `main` nach GitHub Pages
+- [x] Doku-Startseite und Architekturüberblick (Admin-Zielgruppe, Deutsch)
+
+## Etappe 1 – Release-Verwaltung
+
+### Modelle und Rechte
+- [ ] Domainmodell: normalisierter Hostname, Direkt-/Freigabemodus, Live-Stand, feste Draft-Domain, LogLynx-Schalter
+- [ ] Reservierte Hosts für Admin, API und Preview sperren
+- [ ] Rechte pro Domain (Release-Prüfung und Freigabe, Statistik, Funktionskonfiguration), serverseitig am konkreten Objekt geprüft
+- [ ] Benutzerportal, das auch ohne Django-Admin-Zugang funktioniert
+- [ ] Deploy-Tokens: pro Domain, nur Upload, zufällig erzeugt, einmalig angezeigt, gehasht gespeichert
+- [ ] Token-Widerruf und Rotation
+
+### Upload und Revisionen
+- [ ] Upload-API mit Token-Authentifizierung
+- [ ] Archivprüfung: Typ, Datei- und Größengrenzen, nur reguläre Dateien und Verzeichnisse
+- [ ] Schutz vor Pfad-Traversal, Symlinks und Archivbomben
+- [ ] Entpacken in privaten Staging-Bereich, erst nach Validierung in den Release-Speicher
+- [ ] Unveränderliche Revision mit Domain, Artefakt-Hash, Git-Commit, Pipeline-Referenz, Zeit und Funktionskonfigurationsstand
+- [ ] Idempotenzkennung: gleicher Upload liefert dieselbe Revision, andere Daten mit gleicher Kennung sind ein Konflikt
+- [ ] Interne Deduplizierung identischer Daten, jede Referenz bleibt wiederherstellbar
+- [ ] Keine automatische Löschung von Revisionen
+- [ ] Speicherüberwachung, bei Platzmangel Ablehnung mit verständlicher Fehlermeldung
+
+### Live-Schaltung und Rollback
+- [ ] Direktmodus: nach technischen Prüfungen atomar live schalten
+- [ ] Release-Zeiger als maßgeblicher Live-Stand
+- [ ] Serialisierung von Upload-Veröffentlichung, Freigabe und Rollback pro Domain
+- [ ] Idempotente Wiederherstellung der Metadaten nach Abbruch zwischen Dateisystemwechsel und DB-Update
+- [ ] Rollback auf vorhandene Revision ohne Neubau, mit Audit-Eintrag
+- [ ] Audit-Log
+
+### Beispiele und Auslieferung
+- [ ] Kleine statische Beispielwebsite
+- [ ] Zweites Beispiel mit anderem Generator und anderem Ausgabeordner
+- [ ] Kopierbare GitLab-CI-Konfiguration mit frei wählbarem Ausgabeordner
+- [ ] Caddy-Grundkonfiguration: statische Auslieferung nach registriertem Hostnamen
+- [ ] Interner Freigabe-Endpunkt für On-Demand-TLS
+
+### Abnahme Etappe 1
+- [ ] Zwei Repositories mit unterschiedlichen Artefakten deployen unabhängig auf denselben Caddy
+- [ ] Token von Domain A kann nichts für Domain B hochladen
+- [ ] Unvollständiges oder ungültiges Archiv verändert keinen aktiven Stand
+- [ ] Doku: Domains, Rollen, Tokens, Deployment und CI-Beispiel
+
+## Etappe 2 – Freigabe und Preview
+
+- [ ] Freigabemodus: validierter Stand wird aktiver Draft
+- [ ] Genau eine feste, zufällig benannte Draft-Subdomain pro Deployment-Ziel
+- [ ] Höchstens ein aktiver Draft, neuer Draft ersetzt den alten nur als Zeiger
+- [ ] Ersetzte und verworfene Drafts bleiben in der Historie
+- [ ] Hinweisseite der Draft-Domain, wenn kein Draft vorliegt
+- [ ] Zugriffsschutz der Vorschau: Login oder befristeter, widerrufbarer Freigabelink
+- [ ] Freigabelinks an die konkrete Revision gebunden, ungültig beim Wechsel
+- [ ] Keine Admin-Sitzungen und keine Produktions-Secrets in der Preview
+- [ ] Wildcard-DNS und Zertifikat für Preview-Hosts dokumentieren
+- [ ] Freigabe nennt explizit Draft und Vergleichsbasis
+- [ ] Neuer Review nötig, wenn sich Draft, Live-Stand oder geprüfte Konfiguration geändert hat
+- [ ] Veraltete Freigabe scheitert sauber
+- [ ] Verwerfen eines Drafts
+- [ ] Tests für konkurrierende und wiederholte Uploads
+- [ ] Prüfung, dass interne Links und Assets innerhalb der Revision bleiben
+- [ ] Sichtbarmachen von Canonical-URLs, absoluten Produktionslinks und externen Abhängigkeiten
+
+### Abnahme Etappe 2
+- [ ] Draft erscheint unter fester Draft-Domain, zweiter Upload ersetzt ihn unter gleicher Adresse
+- [ ] Vorheriger Draft bleibt in der Historie
+- [ ] Nach Freigabe zeigt die Draft-Domain den Hinweis auf fehlenden Draft
+- [ ] Doku: Freigabemodus und Preview
+
+## Etappe 3 – Visueller Review
+
+### Inventar und Rendering
+- [ ] URL-Inventar aus allen HTML-Dateien beider Revisionen (`index.html` → `/`, `kontakt/index.html` → `/kontakt/`, `impressum.html` → `/impressum.html`)
+- [ ] Redirects und Kollisionen explizit behandeln
+- [ ] Review-Jobs mit persistentem Status und Fortschritt, außerhalb des HTTP-Requests
+- [ ] Playwright-Worker als dauerhafter Dienst, zunächst ein Browser-Job gleichzeitig
+- [ ] Beide Revisionen per ID an den internen Review-Zugriff binden
+- [ ] Reproduzierbare Umgebung: Browser-Version, Viewport, Fonts, Locale, Zeitzone
+- [ ] Animationen und Ladeverhalten stabilisieren
+- [ ] Desktop- und Mobil-Screenshots in voller Seitenhöhe
+- [ ] Browser isoliert von Admin, Secrets und internen Diensten, erlaubte externe Ressourcen explizit festlegen
+- [ ] Interner Review-Host, damit Aufrufe keine Besucherstatistik erzeugen
+- [ ] Erneuter Prüflauf, idempotente Wiederholung
+
+### Vergleich und Oberfläche
+- [ ] Pixelvergleich
+- [ ] Strukturvergleich: Titel, sichtbarer Text, Links, Formularziele
+- [ ] CSS-only-Änderungen fallen auf
+- [ ] Ansicht `Live | Draft | Differenz` mit Text- und Linkänderungen
+- [ ] Sortierung: geändert, neu, entfernt, fehlgeschlagen zuerst
+- [ ] Filter nach Änderungsart und Gerät
+- [ ] Leere, unvollständige oder fehlgeschlagene Prüfung sperrt die Freigabe
+- [ ] Erster Release ohne Live-Stand: alle Seiten als neu
+- [ ] Erwartete URL-Pfade pro Review durch berechtigten Menschen hinterlegen
+- [ ] Änderungen außerhalb der Liste als unerwartet markieren und explizit bestätigen, Bestätigung gilt nur für das Revisionspaar
+- [ ] Optional: gezielte Browser-Szenarien für interaktive Zustände
+
+### Abnahme Etappe 3
+- [ ] Erwartete Änderung an `/kontakt/` zeigt zusätzliche globale Änderungen als unerwartet
+- [ ] Absichtlich geänderte globale Navigation lässt zusätzliche Seiten erscheinen
+- [ ] Neue und entfernte Seiten, CSS-only-Änderungen, geänderte Linkziele und fehlgeschlagene Screenshots sichtbar
+- [ ] Doku: Review-Workflow und Worker-Betrieb
+
+## Etappe 4 – Dynamische Funktionen
+
+- [ ] Versionierte Registry mit stabilen Namen
+- [ ] Funktionstyp: Kennung mit Version, Konfigurations-, Eingabeschema, Ausgabeformat, Ausführungsmodi, Preview-Verhalten
+- [ ] Endpunktmodell: Domain, Methode, Pfad unter `/api/`, Funktionstyp, Ziel, Zugriffsregel
+- [ ] Ausführungskontext mit Domain, Release-ID, Umgebung, Ausführungs-ID, Identität und erlaubten Secret-Referenzen
+- [ ] Gemeinsame Prüfung: Schema, Zugriff, Request-Größe, Rate-Limit, Timeout, HTTP-Fehler, Audit, Logs
+- [ ] Hintergrundjobs mit persistentem Zustand, Idempotenz und Wiederholungsregeln
+- [ ] Unterschiedliche Zustände für eindeutigen Fehler und unklaren Ausgang
+- [ ] Kurze Datenbanktransaktionen
+- [ ] Secrets pro Domain und Umgebung verschlüsselt, Schlüssel getrennt von DB und Repo
+- [ ] Klare Fehler bei fehlenden, fehlerhaften oder deaktivierten Secret-Referenzen, ohne Wertausgabe
+- [ ] Konfigurationsstand wird pro Revision gespeichert, ältere Revisionen behalten ihren Stand
+- [ ] Rollback meldet fehlende Laufzeitvoraussetzungen klar
+- [ ] Optionale `routes.yaml`: Import validiert und autorisiert, CI-Identität darf nichts davon ändern
+- [ ] Caddy leitet dynamische Endpunkte per Reverse Proxy weiter, Release-ID aus derselben Quelle wie statische Dateien
+- [ ] Preview-Modi: feste Antwort, Simulation, freigegebener Testdienst, keine schreibenden Produktionsaktionen
+- [ ] `send_mail.v1`: HTML-Formular und JSON, Absender und Empfänger aus Zustellprofil, validiertes Reply-To, keine blinde Wiederholung bei unklarem SMTP-Ausgang
+- [ ] `http_read.v1`: freigegebenes Ziel, feste Parameter, optionales Token aus Secret-Speicher, Begrenzung für Netz, Redirects, Timeout und Antwortgröße, nur vereinbarte Felder zurückgeben
+- [ ] SSRF-Schutz und Tests dafür
+
+### Abnahme Etappe 4
+- [ ] Vorschau-Formulartest versendet keine Produktionsmail
+- [ ] Rechte-, Fehler- und Rollback-Verhalten getestet
+- [ ] Rollback stellt Dateien und passende Endpunktkonfiguration wieder her
+- [ ] Doku: Funktionen, Secrets, Zustellprofile
+
+## Etappe 5 – LogLynx und Betrieb
+
+- [ ] LogLynx-Toggle pro Domain, neue Domains starten deaktiviert
+- [ ] Caddy schreibt JSON-Access-Log nur für aktivierte Domains, Preview-, Review- und Admin-Hosts bleiben draußen
+- [ ] Validierte Caddy-Konfiguration bei Änderung der Liste, normales Deployment braucht keinen Reload
+- [ ] LogLynx-Dienst liest das gemeinsame Log
+- [ ] Aufbewahrung der Statistik dokumentieren, unabhängig von der Revisionsaufbewahrung
+- [ ] Interner HTTP-Client für `stats/summary`, `stats/timeline`, `stats/top/paths`
+- [ ] Serverseitig gesetzte Filter für Dienst und Typ, keine freien Hosts, Pfade oder Hostfilter aus dem Browser
+- [ ] Statistikansicht pro Domain mit Rechteprüfung vor jeder Abfrage
+- [ ] Cache berücksichtigt Domain und Zeitraum und umgeht keine Rechteprüfung
+- [ ] Portal bleibt nutzbar, wenn die Statistik nicht erreichbar ist
+- [ ] Statistikadapter nutzt Domainrechte, allgemeine Funktionskonfiguration hat keinen LogLynx-Zugang
+- [ ] Beispielkonfigurationen für Caddy und systemd (Django, Worker, LogLynx)
+- [ ] Restart-Anleitung
+- [ ] Backup und Restore von PostgreSQL, Release-Dateien und Anwendungsschlüssel
+- [ ] Restore zusammenhängend prüfen: Release-Zeiger zeigen auf vorhandene Artefakte, Secrets lassen sich entschlüsseln
+
+### Abnahme Etappe 5
+- [ ] Nur Domains mit aktiver Erfassung erscheinen mit neuem Traffic
+- [ ] Preview- und Screenshot-Zugriffe verfälschen die Zahlen nicht
+- [ ] Benutzer von Domain A erhalten auch beim direkten Aufruf der Statistik-URL von B keine Daten
+- [ ] Doku: Statistik, Backup/Restore, Betrieb und Troubleshooting
+
+## Abschluss
+
+- [ ] Alle Abnahmekriterien aus `CONCEPT.md` abgehakt
+- [ ] Migrationen und Integrationstests laufen gegen PostgreSQL
+- [ ] Gesamt-Coverage über 80 %, CI grün, SonarQube Quality Gate bestanden
+- [ ] Admin-Doku vollständig, Pages-Veröffentlichung geprüft
+- [ ] Lokales Setup, Backup und Restore dokumentiert
+- [ ] Abschlussbericht mit Testergebnissen, Annahmen und offenen Punkten

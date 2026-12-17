@@ -1,0 +1,93 @@
+[project]
+name = "statichub"
+version = "0.1.0"
+description = "Self-hosted Deployment-Server für statische Websites"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=5.2,<6.0",
+    "psycopg[binary]>=3.2",
+    "environs[django]>=11.0",
+    "gunicorn>=23.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-django>=4.9",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "django-stubs[compatible-mypy]>=5.1",
+    "bandit[toml]>=1.8",
+    "pip-audit>=2.7",
+    "djlint>=1.36",
+    "yamllint>=1.35",
+    "pre-commit>=4.0",
+]
+docs = [
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "C90", "DJ", "S", "SIM", "T20",
+    "PT", "RET", "ARG", "PTH", "PL", "RUF", "TRY", "PERF", "DTZ", "ERA", "ISC", "ICN",
+    "PIE", "RSE", "SLF", "TID", "FBT", "EM", "G", "INP", "LOG", "FURB",
+]
+ignore = [
+    "TRY003",  # lange Meldungen in Exceptions erlaubt
+    "EM101",
+    "EM102",
+    "ISC001",  # Konflikt mit dem Formatter
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "PLR2004", "ARG001", "ARG002", "FBT", "INP001"]
+"manage.py" = ["INP001"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["mypy_django_plugin.main"]
+exclude = ["migrations/"]
+
+[tool.django-stubs]
+django_settings_module = "config.settings.test"
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+testpaths = ["tests"]
+addopts = "--strict-markers --cov --cov-report=term-missing --cov-report=xml --cov-report=html"
+markers = [
+    "browser: langsame Playwright-Tests",
+]
+
+[tool.coverage.run]
+source = ["apps", "config"]
+branch = true
+omit = ["*/migrations/*", "config/wsgi.py", "config/asgi.py", "config/settings/dev.py"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]
