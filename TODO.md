@@ -145,7 +145,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Erster Release ohne Live-Stand: alle Seiten als neu
 - [x] Erwartete URL-Pfade pro Review durch berechtigten Menschen hinterlegen
 - [x] Änderungen außerhalb der Liste als unerwartet markieren und explizit bestätigen, Bestätigung gilt nur für das Revisionspaar
-- [ ] Optional (bewusst offen): gezielte Browser-Szenarien für interaktive Zustände
+- [x] Optional: gezielte Browser-Szenarien für interaktive Zustände (`tests/portal/test_browser_scenarios.py`: Login, HTMX-Tabwechsel ohne Neuladen, Zurück/Vor, Mitglied hinzufügen mit aria-live, Bestätigungsdialog, Tastaturfokus, keine CSP-Verletzung)
 
 ### Abnahme Etappe 3
 - [x] Erwartete Änderung an `/kontakt/` zeigt zusätzliche globale Änderungen als unerwartet

@@ -24,3 +24,7 @@ uv run mutmut show <name>  # Änderung anzeigen
 ```
 
 Stand: 194 von 199 Mutanten werden erkannt, alle Mutanten der Rechteprüfung. Die fünf überlebenden verhalten sich wie das Original (zum Beispiel liest `read(5)` statt `read(4)` bei einer Magic-Number-Prüfung dasselbe Ergebnis). Das Mutation-Testing läuft manuell und nicht in der CI. Das Verzeichnis `mutants/` ist temporär und wird nicht versioniert.
+
+## Browser-Szenarien
+
+`tests/portal/test_browser_scenarios.py` (Marker `browser`) bedient das Portal in echtem Chromium: Anmeldung, Tabwechsel per HTMX ohne Neuladen der Seite, Browser-Zurück, Statusmeldung in der `aria-live`-Region, Bestätigungsdialog beim Entfernen, sichtbarer Tastaturfokus und die Prüfung, dass die strikte CSP nie verletzt wird.
