@@ -33,8 +33,9 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Dependabot oder Renovate einrichten
 - [x] SonarQube anbinden: Projekt anlegen, `sonar-project.properties` mit Projektschlüssel, Quellen, Tests und Coverage-Pfad (`coverage.xml`)
 - [x] SonarQube-Analyse als CI-Schritt nach den Tests, ohne gespeichertes Token (Secretless-Analyse per GitHub-OIDC, in SonarQube Cloud aktiviert)
-- [ ] Quality Gate blockiert Merges, Coverage auf neuem Code mindestens 80 % (**offen:** liegt bei Stefan, SonarQube-Projekt und CI laufen ohne Push nicht)
-- [ ] Offene Sonar-Issues und Security Hotspots vor Etappenabschluss abarbeiten (**offen:** erst nach dem ersten Scan möglich)
+- [x] Quality Gate „Sonar way“ ist zugewiesen und im CI-Job `quality` als Prüfschritt eingebunden, Coverage auf neuem Code mindestens 80 % (Stand: 98,3 %)
+- [ ] Branch-Protection auf `main` verlangt den Check `quality`, damit das Gate Merges wirklich blockiert (**offen:** GitHub-Einstellung bei Stefan, mit dem Token nicht lesbar)
+- [x] Offene Sonar-Issues und Security Hotspots vor Etappenabschluss abarbeiten (Stand: 40 Funde behoben oder begründet ausgenommen, 0 offene Issues, 0 Hotspots)
 
 ### Tests und Coverage
 - [x] pytest, pytest-django, pytest-cov mit Branch-Coverage
@@ -208,7 +209,7 @@ Qualitätsvorgaben für jede Etappe:
 
 - [x] Alle Abnahmekriterien aus `CONCEPT.md` abgehakt
 - [x] Migrationen und Integrationstests laufen gegen PostgreSQL
-- [ ] Gesamt-Coverage über 80 %, CI grün, SonarQube Quality Gate bestanden (**offen:** erst nach Push prüfbar)
+- [x] Gesamt-Coverage über 80 %, CI grün, SonarQube Quality Gate bestanden (Coverage 98,6 %, CI-Lauf auf `main` grün, Gate `OK`)
 - [x] Admin-Doku vollständig, Pages-Veröffentlichung geprüft (https://swarnat.github.io/statichub2/ liefert 200, die Seite `statistik` enthält den aktuellen Stand, `mkdocs build --strict` in CI grün)
 - [x] Lokales Setup, Backup und Restore dokumentiert
 - [x] Abschlussbericht mit Testergebnissen, Annahmen und offenen Punkten (in der letzten Antwort der Umsetzung)
