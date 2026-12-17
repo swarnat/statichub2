@@ -65,6 +65,18 @@ def safe_relative_path(name: str) -> PurePosixPath:
     return PurePosixPath(*parts)
 
 
+def _make_dirs(target: Path, directory: Path) -> None:
+    """Legt `directory` unterhalb von `target` an, jede Ebene mit festem Modus.
+
+    `mkdir(parents=True, mode=...)` setzt den Modus nur auf die letzte Ebene.
+    """
+    current = target
+    for part in directory.relative_to(target).parts:
+        current = current / part
+        if not current.exists():
+            current.mkdir(mode=_DIR_MODE)
+
+
 class _Extractor:
     """Gemeinsame Zähl- und Schreiblogik für alle Archivtypen."""
 
@@ -75,7 +87,7 @@ class _Extractor:
 
     def add_directory(self, name: str) -> None:
         rel = safe_relative_path(name)
-        (self.target / rel).mkdir(mode=_DIR_MODE, parents=True, exist_ok=True)
+        _make_dirs(self.target, self.target / rel)
 
     def add_file(self, name: str, source: IO[bytes]) -> None:
         rel = safe_relative_path(name)
@@ -85,7 +97,7 @@ class _Extractor:
         if len(self.files) >= settings.UNPACKED_MAX_FILES:
             raise InvalidArchiveError("Zu viele Dateien im Archiv.")
         destination = self.target / rel
-        destination.parent.mkdir(mode=_DIR_MODE, parents=True, exist_ok=True)
+        _make_dirs(self.target, destination.parent)
         digest = hashlib.sha256()
         size = 0
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW

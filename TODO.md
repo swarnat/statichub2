@@ -42,7 +42,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Tests laufen immer gegen PostgreSQL
 - [x] Marker für langsame Playwright-Tests, Coverage dafür getrennt ausweisen
 - [x] Coverage-Report als CI-Artefakt
-- [ ] Optional: Mutation-Testing (mutmut) für Rechte, Upload und Freigabe (optional, nicht umgesetzt)
+- [x] Optional: Mutation-Testing (mutmut) für Rechte und Archiv-Upload (194 von 199 Mutanten erkannt, Rest gleichwertig, siehe `pages/qualitaet.md`). Die Freigabelogik ist nicht einbezogen.
 
 ### CI und Doku-Gerüst
 - [x] GitHub Actions mit PostgreSQL-Service: Lint, Typen, Security, Tests, Doku-Build

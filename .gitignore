@@ -12,3 +12,4 @@ site/
 node_modules/
 /var/
 *.sqlite3
+mutants/
