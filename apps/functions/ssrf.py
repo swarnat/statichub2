@@ -1,0 +1,139 @@
+"""Abruf externer Ziele mit SSRF-Schutz (für `http_read.v1`).
+
+Schutz in mehreren Schichten: nur freigegebene Hostnamen, nur http/https auf
+Standardports, DNS-Auflösung wird geprüft und die Verbindung auf die geprüfte
+Adresse festgelegt (kein erneutes Auflösen), jede Weiterleitung wird erneut
+geprüft, und Zeit sowie Antwortgröße sind begrenzt.
+"""
+
+import http.client
+import ipaddress
+import socket
+import ssl
+from dataclasses import dataclass
+from urllib.parse import urlencode, urljoin, urlsplit
+
+from django.conf import settings
+
+from .errors import BlockedTargetError, UpstreamError
+
+_ALLOWED_PORTS = {None, 80, 443}
+
+
+@dataclass(frozen=True)
+class FetchResult:
+    status: int
+    body: bytes
+
+
+def _is_public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return address.is_global and not address.is_multicast
+
+
+def resolve_public(host: str) -> str:
+    """Löst einen Host auf und liefert eine geprüfte Adresse (alle müssen öffentlich sein)."""
+    try:
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise UpstreamError("Der Zielhost ist nicht auflösbar.") from exc
+    addresses = [ipaddress.ip_address(info[4][0]) for info in infos]
+    if not addresses:
+        raise UpstreamError("Der Zielhost ist nicht auflösbar.")
+    if not settings.FUNCTIONS_HTTP_ALLOW_PRIVATE and not all(_is_public(a) for a in addresses):
+        raise BlockedTargetError("Das Ziel löst auf eine nicht öffentliche Adresse auf.")
+    return str(addresses[0])
+
+
+def check_target(url: str) -> tuple[str, str, int | None, str]:
+    """Prüft eine URL. Liefert (Schema, Host, Port, Pfad mit Query)."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme not in {"http", "https"} or not host:
+        raise BlockedTargetError("Nur http- und https-Ziele sind erlaubt.")
+    if parts.username or parts.password:
+        raise BlockedTargetError("Zugangsdaten in der URL sind nicht erlaubt.")
+    allowed = {h.lower() for h in settings.FUNCTIONS_HTTP_ALLOWED_HOSTS}
+    if host not in allowed:
+        raise BlockedTargetError(f"Der Host '{host}' ist nicht freigegeben.")
+    if parts.port not in _ALLOWED_PORTS and not settings.FUNCTIONS_HTTP_ALLOW_PRIVATE:
+        raise BlockedTargetError("Nur die Standardports sind erlaubt.")
+    path = parts.path or "/"
+    if parts.query:
+        path += "?" + parts.query
+    return parts.scheme, host, parts.port, path
+
+
+class _Pinned(http.client.HTTPConnection):
+    """Verbindet zur geprüften IP-Adresse, spricht aber unter dem Hostnamen."""
+
+    def __init__(self, host: str, ip: str, port: int | None, timeout: float) -> None:
+        super().__init__(ip, port, timeout=timeout)
+        self._display_host = host
+
+
+class _PinnedTLS(http.client.HTTPSConnection):
+    def __init__(self, host: str, ip: str, port: int | None, timeout: float) -> None:
+        super().__init__(ip, port, timeout=timeout, context=ssl.create_default_context())
+        self._display_host = host
+
+    def connect(self) -> None:
+        http.client.HTTPConnection.connect(self)
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=self._display_host)  # type: ignore[attr-defined]
+
+
+def fetch(
+    url: str,
+    *,
+    params: dict[str, str] | None = None,
+    headers: dict[str, str] | None = None,
+    timeout: float = 5,
+    max_bytes: int = 100_000,
+) -> FetchResult:
+    """GET mit allen Schutzmaßnahmen. Wirft `BlockedTargetError` oder `UpstreamError`."""
+    if params:
+        url += ("&" if "?" in url else "?") + urlencode(params)
+    for _hop in range(settings.FUNCTIONS_HTTP_MAX_REDIRECTS + 1):
+        scheme, host, port, path = check_target(url)
+        ip = resolve_public(host)
+        conn: http.client.HTTPConnection
+        conn = (
+            _PinnedTLS(host, ip, port, timeout)
+            if scheme == "https"
+            else _Pinned(host, ip, port, timeout)
+        )
+        try:
+            request_headers = {
+                "Host": host if port is None else f"{host}:{port}",
+                **(headers or {}),
+            }
+            request_headers.setdefault("User-Agent", "StaticHub-http_read/1")
+            request_headers.setdefault("Accept", "application/json")
+            conn.request("GET", path, headers=request_headers)
+            response = conn.getresponse()
+            if response.status in {301, 302, 303, 307, 308}:
+                location = response.getheader("Location")
+                if not location:
+                    raise UpstreamError("Weiterleitung ohne Ziel.")
+                url = urljoin(url, location)
+                headers = _strip_auth(headers, host, url)
+                continue
+            body = response.read(max_bytes + 1)
+        except (OSError, http.client.HTTPException) as exc:
+            raise UpstreamError(f"Das Ziel ist nicht erreichbar ({type(exc).__name__}).") from exc
+        finally:
+            conn.close()
+        if len(body) > max_bytes:
+            raise UpstreamError("Die Antwort des Ziels ist zu groß.")
+        return FetchResult(response.status, body)
+    raise UpstreamError("Zu viele Weiterleitungen.")
+
+
+def _strip_auth(
+    headers: dict[str, str] | None, old_host: str, new_url: str
+) -> dict[str, str] | None:
+    """Zugangsdaten gehen nie an einen anderen Host weiter."""
+    if not headers or (urlsplit(new_url).hostname or "").lower() == old_host:
+        return headers
+    return {k: v for k, v in headers.items() if k.lower() != "authorization"}

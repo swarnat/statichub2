@@ -31,6 +31,10 @@
                       hx-target="#domain-content"
                       hx-confirm="Revision {{ rev.number }} jetzt live schalten?">
                   {% csrf_token %}
+                  <label class="inline-check">
+                    <input type="checkbox" name="allow_missing" value="1">
+                    Fehlende Voraussetzungen ignorieren
+                  </label>
                   <button type="submit">Live schalten</button>
                 </form>
               {% endif %}

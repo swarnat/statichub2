@@ -262,3 +262,11 @@ def test_generated_caddyfile_is_valid_for_real_caddy(
     if "Unable to find image" in result.stderr and result.returncode != 0:
         pytest.skip("Caddy-Image nicht verfügbar")
     assert result.returncode == 0, result.stderr
+
+
+def test_dynamic_endpoints_are_proxied_with_server_set_headers(db: None) -> None:
+    Domain.objects.create(hostname="shop.example.de")
+    text = render_caddyfile()
+    assert "rewrite * /internal/functions{uri}" in text
+    assert "header_up X-StaticHub-Internal {$STATICHUB_INTERNAL_TOKEN}" in text
+    assert "header_up X-StaticHub-Domain " in text

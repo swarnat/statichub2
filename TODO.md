@@ -155,30 +155,30 @@ Qualitätsvorgaben für jede Etappe:
 
 ## Etappe 4 – Dynamische Funktionen
 
-- [ ] Versionierte Registry mit stabilen Namen
-- [ ] Funktionstyp: Kennung mit Version, Konfigurations-, Eingabeschema, Ausgabeformat, Ausführungsmodi, Preview-Verhalten
-- [ ] Endpunktmodell: Domain, Methode, Pfad unter `/api/`, Funktionstyp, Ziel, Zugriffsregel
-- [ ] Ausführungskontext mit Domain, Release-ID, Umgebung, Ausführungs-ID, Identität und erlaubten Secret-Referenzen
-- [ ] Gemeinsame Prüfung: Schema, Zugriff, Request-Größe, Rate-Limit, Timeout, HTTP-Fehler, Audit, Logs
-- [ ] Hintergrundjobs mit persistentem Zustand, Idempotenz und Wiederholungsregeln
-- [ ] Unterschiedliche Zustände für eindeutigen Fehler und unklaren Ausgang
-- [ ] Kurze Datenbanktransaktionen
-- [ ] Secrets pro Domain und Umgebung verschlüsselt, Schlüssel getrennt von DB und Repo
-- [ ] Klare Fehler bei fehlenden, fehlerhaften oder deaktivierten Secret-Referenzen, ohne Wertausgabe
-- [ ] Konfigurationsstand wird pro Revision gespeichert, ältere Revisionen behalten ihren Stand
-- [ ] Rollback meldet fehlende Laufzeitvoraussetzungen klar
-- [ ] Optionale `routes.yaml`: Import validiert und autorisiert, CI-Identität darf nichts davon ändern
-- [ ] Caddy leitet dynamische Endpunkte per Reverse Proxy weiter, Release-ID aus derselben Quelle wie statische Dateien
-- [ ] Preview-Modi: feste Antwort, Simulation, freigegebener Testdienst, keine schreibenden Produktionsaktionen
-- [ ] `send_mail.v1`: HTML-Formular und JSON, Absender und Empfänger aus Zustellprofil, validiertes Reply-To, keine blinde Wiederholung bei unklarem SMTP-Ausgang
-- [ ] `http_read.v1`: freigegebenes Ziel, feste Parameter, optionales Token aus Secret-Speicher, Begrenzung für Netz, Redirects, Timeout und Antwortgröße, nur vereinbarte Felder zurückgeben
-- [ ] SSRF-Schutz und Tests dafür
+- [x] Versionierte Registry mit stabilen Namen
+- [x] Funktionstyp: Kennung mit Version, Konfigurations-, Eingabeschema, Ausgabeformat, Ausführungsmodi, Preview-Verhalten
+- [x] Endpunktmodell: Domain, Methode, Pfad unter `/api/`, Funktionstyp, Ziel, Zugriffsregel
+- [x] Ausführungskontext mit Domain, Release-ID, Umgebung, Ausführungs-ID, Identität und erlaubten Secret-Referenzen
+- [x] Gemeinsame Prüfung: Schema, Zugriff, Request-Größe, Rate-Limit, Timeout, HTTP-Fehler, Audit, Logs
+- [x] Hintergrundjobs mit persistentem Zustand, Idempotenz und Wiederholungsregeln
+- [x] Unterschiedliche Zustände für eindeutigen Fehler und unklaren Ausgang
+- [x] Kurze Datenbanktransaktionen
+- [x] Secrets pro Domain und Umgebung verschlüsselt, Schlüssel getrennt von DB und Repo
+- [x] Klare Fehler bei fehlenden, fehlerhaften oder deaktivierten Secret-Referenzen, ohne Wertausgabe
+- [x] Konfigurationsstand wird pro Revision gespeichert, ältere Revisionen behalten ihren Stand
+- [x] Rollback meldet fehlende Laufzeitvoraussetzungen klar
+- [x] Optionale `routes.yaml`: Import validiert und autorisiert, CI-Identität darf nichts davon ändern
+- [x] Caddy leitet dynamische Endpunkte per Reverse Proxy weiter, Release-ID aus derselben Quelle wie statische Dateien
+- [x] Preview-Modi: feste Antwort, Simulation, freigegebener Testdienst, keine schreibenden Produktionsaktionen
+- [x] `send_mail.v1`: HTML-Formular und JSON, Absender und Empfänger aus Zustellprofil, validiertes Reply-To, keine blinde Wiederholung bei unklarem SMTP-Ausgang
+- [x] `http_read.v1`: freigegebenes Ziel, feste Parameter, optionales Token aus Secret-Speicher, Begrenzung für Netz, Redirects, Timeout und Antwortgröße, nur vereinbarte Felder zurückgeben
+- [x] SSRF-Schutz und Tests dafür
 
 ### Abnahme Etappe 4
-- [ ] Vorschau-Formulartest versendet keine Produktionsmail
-- [ ] Rechte-, Fehler- und Rollback-Verhalten getestet
-- [ ] Rollback stellt Dateien und passende Endpunktkonfiguration wieder her
-- [ ] Doku: Funktionen, Secrets, Zustellprofile
+- [x] Vorschau-Formulartest versendet keine Produktionsmail
+- [x] Rechte-, Fehler- und Rollback-Verhalten getestet
+- [x] Rollback stellt Dateien und passende Endpunktkonfiguration wieder her
+- [x] Doku: Funktionen, Secrets, Zustellprofile
 
 ## Etappe 5 – LogLynx und Betrieb
 

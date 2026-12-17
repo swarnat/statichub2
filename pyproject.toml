@@ -12,6 +12,8 @@ dependencies = [
     "django-stubs-ext>=5.1",
     "playwright>=1.66.0",
     "pillow>=13.0.0",
+    "cryptography>=51.0.1",
+    "pyyaml>=6.0.5",
 ]
 
 [dependency-groups]
@@ -55,9 +57,13 @@ ignore = [
 max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["E501", "S603", "S607", "SLF001", "S101", "S105", "S106", "PLR2004", "ARG001", "ARG002", "FBT", "INP001"]
+"tests/**" = ["E501", "S603", "S607", "SLF001", "S101", "S105", "S106", "PLR2004", "ARG001", "ARG002", "FBT", "INP001", "PLR0913", "PLR0917"]
 "manage.py" = ["INP001"]
 "examples/**" = ["T201", "INP001"]
+# Fixtures aus tests/functions/conftest.py werden importiert und als Argument genutzt.
+"tests/portal/test_functions_tab.py" = ["F811"]
+# Die Feldprüfer melden Wertfehler als ValueError (Text für die Eingabemeldung), kein API-Typfehler.
+"apps/functions/registry.py" = ["TRY004"]
 
 [tool.ruff.format]
 quote-style = "double"

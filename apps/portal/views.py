@@ -21,7 +21,7 @@ from apps.domains.models import DeployToken, Domain, DomainMembership
 from apps.domains.permissions import DomainPermission, has_domain_permission, visible_domains
 from apps.previews.models import ShareLink
 from apps.previews.services import create_link, preview_url, revoke_link
-from apps.releases.errors import ReleaseError
+from apps.releases.errors import MissingPrerequisitesError, ReleaseError
 from apps.releases.models import ReleaseEvent, Revision, RevisionReport
 from apps.releases.services import approve_draft, discard_draft, rollback_revision
 from apps.reviews import services as review_services
@@ -77,6 +77,7 @@ def _tab(
         "tab_template": template,
         "is_admin": user.is_superuser,
         "can_review": has_domain_permission(user, domain, DomainPermission.REVIEW),
+        "can_functions": has_domain_permission(user, domain, DomainPermission.FUNCTIONS),
     }
     page = template if is_htmx(request) else "portal/domain.html"
     response = render(request, page, context)
@@ -170,6 +171,7 @@ def _render_tab(request: HttpRequest, domain: Domain, tab: str, **extra: Any) ->
         "settings": lambda: {"form": DomainSettingsForm(instance=domain)},
         "preview": lambda: _preview_context(domain),
         "review": lambda: _review_context(request, domain),
+        "functions": lambda: _functions_context(domain),
     }
     context = {**builders[tab](), **extra}
     return _tab(request, domain, tab, f"portal/tabs/{tab}.html", context)
@@ -188,7 +190,18 @@ def rollback(
     domain = _domain_for(request, domain_uuid)
     revision = get_object_or_404(Revision, uuid=revision_uuid, domain=domain)
     try:
-        rollback_revision(request.user, domain, revision)  # type: ignore[arg-type]
+        rollback_revision(
+            request.user,  # type: ignore[arg-type]
+            domain,
+            revision,
+            allow_missing=request.POST.get("allow_missing") == "1",
+        )
+    except MissingPrerequisitesError as exc:
+        messages.error(
+            request,
+            f"{exc} Zum Aktivieren trotzdem die Option „Fehlende Voraussetzungen ignorieren“ "
+            "setzen und erneut ausführen.",
+        )
     except ReleaseError as exc:
         messages.error(request, str(exc))
     else:
@@ -595,3 +608,32 @@ def review_image(
     response = FileResponse(path.open("rb"), content_type="image/png")
     response["Cache-Control"] = "private, max-age=3600"
     return response
+
+
+def _functions_context(domain: Domain) -> dict[str, Any]:
+    from apps.functions.models import MailJob  # noqa: PLC0415 (nur für diesen Tab nötig)
+    from apps.functions.registry import all_types  # noqa: PLC0415
+
+    domain = Domain.objects.select_related("live_revision").get(pk=domain.pk)
+    live_snapshot = domain.live_revision.config_snapshot if domain.live_revision else {}
+    return {
+        "endpoints": domain.endpoints.order_by("path", "method"),
+        "profiles": domain.delivery_profiles.order_by("name"),
+        "secrets": domain.secrets.order_by("environment", "name"),
+        "types": all_types(),
+        "executions": domain.executions.order_by("-created_at")[:15],
+        "mail_jobs": MailJob.objects.filter(domain=domain).order_by("-created_at")[:10],
+        "audit": domain.function_audit.select_related("user")[:10],
+        "live_paths": sorted(
+            f"{e['method']} {e['path']}" for e in live_snapshot.get("endpoints", [])
+        ),
+        "no_store": True,
+    }
+
+
+@portal_view
+def functions(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    if not has_domain_permission(request.user, domain, DomainPermission.FUNCTIONS):
+        raise PermissionDenied
+    return _render_tab(request, domain, "functions")

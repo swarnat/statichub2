@@ -105,8 +105,10 @@ def _production_block(domain: Domain, opts: RenderOptions) -> str:
 	root * {settings.CADDY_RELEASE_ROOT}/domains/{domain.uuid}/live
 	header X-Content-Type-Options nosniff
 	handle /api/* {{
+		rewrite * /internal/functions{{uri}}
 		reverse_proxy {settings.DJANGO_UPSTREAM} {{
 			header_up X-StaticHub-Domain {domain.uuid}
+			header_up X-StaticHub-Internal {{$STATICHUB_INTERNAL_TOKEN}}
 			header_up Host {settings.ADMIN_HOST}
 		}}
 	}}

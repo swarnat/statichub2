@@ -17,6 +17,11 @@ class Command(BaseCommand):
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("hostname")
         parser.add_argument("revision", type=int, help="Revisionsnummer innerhalb der Domain")
+        parser.add_argument(
+            "--allow-missing",
+            action="store_true",
+            help="Rollback trotz fehlender Secrets, Profile oder Funktionstypen",
+        )
 
     def handle(self, *args: Any, **options: Any) -> None:  # noqa: ARG002
         try:
@@ -25,7 +30,7 @@ class Command(BaseCommand):
         except (Domain.DoesNotExist, Revision.DoesNotExist) as exc:
             raise CommandError("Domain oder Revision nicht gefunden.") from exc
         try:
-            rollback_revision_as_operator(domain, revision)
+            rollback_revision_as_operator(domain, revision, allow_missing=options["allow_missing"])
         except ReleaseError as exc:
             raise CommandError(str(exc)) from exc
         self.stdout.write(f"{domain.hostname}: Revision {revision.number} ist jetzt live.")

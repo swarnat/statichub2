@@ -5,7 +5,8 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
 from django.shortcuts import redirect, render
 from django.utils import timezone
-from django.views.decorators.http import require_safe
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_http_methods, require_safe
 
 from apps.domains.hosts import HostKind, classify_host
 from apps.domains.models import Domain
@@ -79,21 +80,29 @@ def enter(request: HttpRequest, token: str) -> HttpResponse:
     return _harden(response)
 
 
-@require_safe
-def serve(request: HttpRequest, path: str = "") -> HttpResponseBase:
-    domain = _domain_for_host(request)
-    draft = domain.draft_revision
-    if draft is None:
+def _gate(request: HttpRequest, domain: Domain) -> HttpResponse | None:
+    """Prüft Draft und Freigabelink. Liefert eine Hinweisseite, wenn der Zugriff nicht passt."""
+    if domain.draft_revision is None:
         return _notice(request, "no_draft")
     token = request.COOKIES.get(COOKIE, "")
-    if not token:
-        return _notice(request, "locked")
-    link = lookup_link(domain, token)
+    link = lookup_link(domain, token) if token else None
     if link is None:
         return _notice(request, "locked")
     status = link.status()
     if status != "ok":
         return _notice(request, status)
+    return None
+
+
+@require_safe
+def serve(request: HttpRequest, path: str = "") -> HttpResponseBase:
+    domain = _domain_for_host(request)
+    blocked = _gate(request, domain)
+    if blocked is not None:
+        return blocked
+    draft = domain.draft_revision
+    if draft is None:  # pragma: no cover - durch _gate ausgeschlossen
+        raise Http404
     root = storage.revision_path(domain.uuid, draft.uuid)
     response: HttpResponseBase
     try:
@@ -103,6 +112,33 @@ def serve(request: HttpRequest, path: str = "") -> HttpResponseBase:
             "Nicht gefunden", status=404, content_type="text/plain; charset=utf-8"
         )
     return _harden(response)
+
+
+@csrf_exempt  # Schutz: Freigabelink-Cookie (SameSite=Lax) und Herkunftsprüfung im Dispatcher
+@require_http_methods(["GET", "POST"])
+def api(request: HttpRequest, rest: str) -> HttpResponse:
+    """Funktionsaufrufe in der Vorschau: Konfiguration des Drafts, nie Produktionsaktionen."""
+    from apps.functions import dispatch  # noqa: PLC0415
+    from apps.functions.models import Environment  # noqa: PLC0415
+
+    domain = _domain_for_host(request)
+    blocked = _gate(request, domain)
+    if blocked is not None:
+        return blocked
+    draft = domain.draft_revision
+    if draft is None:  # pragma: no cover - durch _gate ausgeschlossen
+        raise Http404
+    call = dispatch.Call(
+        request=request,
+        domain=domain,
+        snapshot=draft.config_snapshot,
+        revision_uuid=draft.uuid,
+        environment=Environment.PREVIEW,
+        path="/" + rest,
+        allowed_hosts={request.get_host().split(":")[0].lower()},
+        identity="preview",
+    )
+    return _harden(dispatch.handle(call))
 
 
 def preview_scheme() -> str:

@@ -1,0 +1,224 @@
+"""Zustellung im Hintergrund: eindeutige Fehler, Wiederholung und unklarer Ausgang."""
+
+import smtplib
+from datetime import timedelta
+from typing import Any, ClassVar
+
+import pytest
+from django.core.management import call_command
+from django.utils import timezone
+
+from apps.domains.models import Domain
+from apps.functions.models import MailJob
+from apps.functions.worker import claim_next, recover_stale_jobs, run_next_job
+
+from .conftest import GOOD, call, deploy, mail_endpoint
+
+
+class FakeSMTP:
+    """Steuerbare SMTP-Attrappe. `plan` legt fest, wo ein Fehler auftritt."""
+
+    plan: ClassVar[dict[str, Any]] = {}
+    sent: ClassVar[list[bytes]] = []
+    log: ClassVar[list[str]] = []
+
+    def __init__(self, host: str, port: int, timeout: float = 0) -> None:
+        self.log.append(f"connect {host}:{port}")
+        if self.plan.get("connect"):
+            raise ConnectionRefusedError
+
+    def __enter__(self) -> "FakeSMTP":
+        return self
+
+    def __exit__(self, *_a: object) -> None:
+        return
+
+    def ehlo_or_helo_if_needed(self) -> None:
+        return
+
+    def mail(self, sender: str) -> tuple[int, bytes]:
+        self.log.append(f"mail {sender}")
+        return 250, b"ok"
+
+    def rcpt(self, recipient: str) -> tuple[int, bytes]:
+        self.log.append(f"rcpt {recipient}")
+        return self.plan.get("rcpt", 250), b"x"
+
+    def data(self, payload: bytes) -> tuple[int, bytes]:
+        error = self.plan.get("data")
+        if isinstance(error, Exception):
+            raise error
+        self.sent.append(payload)
+        return self.plan.get("data_code", 250), b"queued"
+
+
+@pytest.fixture
+def smtp(monkeypatch: pytest.MonkeyPatch) -> type[FakeSMTP]:
+    FakeSMTP.plan = {}
+    FakeSMTP.sent = []
+    FakeSMTP.log = []
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    return FakeSMTP
+
+
+@pytest.fixture
+def queued(domain: Domain, admin_user: Any) -> MailJob:
+    mail_endpoint(admin_user, domain)
+    deploy(domain)
+    assert call(domain=domain, data=GOOD).status_code == 202
+    return MailJob.objects.get()
+
+
+def test_successful_delivery_builds_a_safe_message(queued: MailJob, smtp: type[FakeSMTP]) -> None:
+    assert run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "sent"
+    assert queued.attempts == 1
+    assert queued.finished_at is not None
+    raw = smtp.sent[0].decode()
+    assert "To: info@shop.example.de" in raw
+    assert "From: noreply@shop.example.de" in raw
+    assert "Reply-To: ada@example.org" in raw
+    assert "Subject: Kontaktformular" in raw
+    assert "message: Hallo" in raw
+    assert "evil" not in raw
+    assert run_next_job() is False
+
+
+def test_definite_failure_is_final_and_not_retried(queued: MailJob, smtp: type[FakeSMTP]) -> None:
+    smtp.plan = {"rcpt": 550}
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "failed"
+    assert "abgelehnt" in queued.error
+    assert run_next_job() is False
+    assert smtp.sent == []
+
+
+def test_temporary_failure_is_retried_then_fails(
+    queued: MailJob, smtp: type[FakeSMTP], settings: Any
+) -> None:
+    settings.FUNCTIONS_MAIL_MAX_ATTEMPTS = 3
+    smtp.plan = {"connect": True}
+    for expected in ("queued", "queued", "failed"):
+        run_next_job()
+        queued.refresh_from_db()
+        assert queued.status == expected
+    assert queued.attempts == 3
+    assert "Keine Verbindung" in queued.error
+    smtp.plan = {}
+    assert run_next_job() is False  # keine Wiederholung nach dem endgültigen Fehler
+
+
+def test_retry_succeeds_when_the_server_comes_back(queued: MailJob, smtp: type[FakeSMTP]) -> None:
+    smtp.plan = {"rcpt": 451}
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "queued"
+    smtp.plan = {}
+    run_next_job()
+    queued.refresh_from_db()
+    assert (queued.status, queued.attempts) == ("sent", 2)
+    assert len(smtp.sent) == 1
+
+
+def test_connection_loss_during_data_is_unknown_and_never_resent(
+    queued: MailJob, smtp: type[FakeSMTP]
+) -> None:
+    smtp.plan = {"data": smtplib.SMTPServerDisconnected("weg")}
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "unknown"
+    assert "abgebrochen" in queued.error
+    smtp.plan = {}
+    assert run_next_job() is False
+    assert smtp.sent == []
+
+
+def test_data_rejections_and_odd_replies(queued: MailJob, smtp: type[FakeSMTP]) -> None:
+    smtp.plan = {"data": smtplib.SMTPDataError(554, b"nein")}
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "failed"
+    queued.status = "queued"
+    queued.attempts = 0
+    queued.save()
+    smtp.plan = {"data": smtplib.SMTPDataError(451, b"spaeter")}
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "queued"
+    smtp.plan = {"data_code": 252}
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "unknown"
+
+
+def test_smtp_exceptions_before_data_are_retryable(
+    queued: MailJob, smtp: type[FakeSMTP], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(self: FakeSMTP, recipient: str) -> tuple[int, bytes]:
+        raise smtplib.SMTPServerDisconnected("weg")
+
+    monkeypatch.setattr(FakeSMTP, "rcpt", broken)
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "queued"
+
+    def refused(self: FakeSMTP, recipient: str) -> tuple[int, bytes]:
+        raise smtplib.SMTPRecipientsRefused({recipient: (550, b"x")})
+
+    monkeypatch.setattr(FakeSMTP, "rcpt", refused)
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "queued"  # SMTPException ohne Code: vorübergehend behandelt
+
+
+def test_response_exception_with_permanent_code(
+    queued: MailJob, smtp: type[FakeSMTP], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(self: FakeSMTP, sender: str) -> tuple[int, bytes]:
+        raise smtplib.SMTPSenderRefused(553, b"nein", sender)
+
+    monkeypatch.setattr(FakeSMTP, "mail", refuse)
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "failed"
+
+
+def test_stale_running_job_becomes_unknown_not_resent(
+    queued: MailJob, smtp: type[FakeSMTP]
+) -> None:
+    claimed = claim_next()
+    assert claimed is not None
+    assert claim_next() is None
+    assert recover_stale_jobs() == 0
+    MailJob.objects.filter(pk=queued.pk).update(heartbeat_at=timezone.now() - timedelta(hours=1))
+    assert recover_stale_jobs() == 1
+    queued.refresh_from_db()
+    assert queued.status == "unknown"
+    assert "unklar" in queued.error
+    assert run_next_job() is False
+    assert smtp.sent == []
+
+
+def test_command_once(
+    queued: MailJob, smtp: type[FakeSMTP], capsys: pytest.CaptureFixture[str]
+) -> None:
+    call_command("run_function_worker", "--once")
+    assert "Job abgearbeitet." in capsys.readouterr().out
+    queued.refresh_from_db()
+    assert queued.status == "sent"
+    call_command("run_function_worker", "--once")
+
+
+def test_command_loop_stops_on_signal(db: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    import signal  # noqa: PLC0415
+    import time  # noqa: PLC0415
+
+    from apps.functions.management.commands import run_function_worker  # noqa: PLC0415
+
+    handlers: dict[str, Any] = {}
+    monkeypatch.setattr(run_function_worker, "run_next_job", lambda: False)
+    monkeypatch.setattr(signal, "signal", lambda _n, h: handlers.setdefault("h", h))
+    monkeypatch.setattr(time, "sleep", lambda _s: handlers["h"](15, None))
+    call_command("run_function_worker", "--interval", "0.1")

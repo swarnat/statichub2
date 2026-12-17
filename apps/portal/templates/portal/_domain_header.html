@@ -18,6 +18,12 @@
        hx-target="#domain-content"
        hx-push-url="true"{% if tab == "review" %} aria-current="page"{% endif %}>Visueller Review</a>
   {% endif %}
+  {% if can_functions %}
+    <a href="{% url 'portal:functions' domain.uuid %}"
+       hx-get="{% url 'portal:functions' domain.uuid %}"
+       hx-target="#domain-content"
+       hx-push-url="true"{% if tab == "functions" %} aria-current="page"{% endif %}>Funktionen</a>
+  {% endif %}
   {% if is_admin %}
     <a href="{% url 'portal:tokens' domain.uuid %}"
        hx-get="{% url 'portal:tokens' domain.uuid %}"

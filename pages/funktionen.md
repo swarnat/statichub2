@@ -1,0 +1,146 @@
+# Dynamische Funktionen
+
+Statische Websites brauchen manchmal ein Kontaktformular oder einen Preis aus einer fremden Quelle. StaticHub stellt dafür **Endpunkte unter `/api/`** bereit. Jeder Endpunkt gehört zu einem **Funktionstyp** mit fester Version.
+
+| Funktionstyp | Aufgabe | Ausführung |
+|---|---|---|
+| `send_mail.v1` | Formular (HTML oder JSON) per E-Mail zustellen | im Hintergrund |
+| `http_read.v1` | Ein freigegebenes Ziel lesen und nur vereinbarte Felder zurückgeben | direkt |
+
+Die Konfiguration pflegen Mitglieder mit dem Recht **Funktionen konfigurieren** im Portal unter **Funktionen**. Die CI-Identität (Deploy-Token) kann nichts davon ändern.
+
+## Konfiguration gehört zur Revision
+
+Beim Upload speichert StaticHub den aktuellen Konfigurationsstand (Endpunkte und Zustellprofile, **keine Secret-Werte**) in der neuen Revision.
+
+- Eine Änderung im Portal wirkt mit dem **nächsten Upload**.
+- Ältere Revisionen behalten ihren Stand.
+- Ein **Rollback** stellt Dateien und die passende Endpunktkonfiguration gemeinsam wieder her.
+- Im Freigabemodus sperrt eine Konfigurationsänderung nach dem Upload die Freigabe des Drafts, bis neu hochgeladen wurde.
+
+Fehlen einer Revision heute Voraussetzungen (gelöschtes oder deaktiviertes Secret, fehlendes Zustellprofil, nicht mehr vorhandener Funktionstyp), lehnt der Rollback ab und nennt die Gründe. Mit „Fehlende Voraussetzungen ignorieren“ (Portal) oder `--allow-missing` (Kommandozeile) wird er trotzdem ausgeführt. Dasselbe gilt vor der Freigabe eines Drafts.
+
+## Gemeinsame Prüfungen jedes Aufrufs
+
+1. Endpunkt und Methode (`404`, `405` mit `Allow`)
+2. Funktionstyp verfügbar (`503`)
+3. Größe der Anfrage (`413`)
+4. Zugriffsregel: *nur von der eigenen Website* (Origin oder Referer muss zur Domain passen, `403`) oder *öffentlich*
+5. Rate-Limit je Besucher und Endpunkt (`429`, `Retry-After`)
+6. Eingabeschema, unbekannte Felder werden abgelehnt (`422`)
+7. Ausführung, Audit-Eintrag mit Ergebnis (ohne Eingabedaten und ohne Secrets)
+
+Absender, Empfänger und Ziel stehen **nie** im Request, sondern in Zustellprofil und Endpunktkonfiguration.
+
+## E-Mail (`send_mail.v1`)
+
+```json
+{
+  "profile": "kontakt",
+  "subject": "Kontaktformular",
+  "fields": ["name", "email", "message"],
+  "required_fields": ["email", "message"],
+  "reply_to_field": "email",
+  "redirect_to": "/danke/"
+}
+```
+
+Der Aufruf liefert `202` mit einer Ausführungs-ID, die Zustellung übernimmt der Worker (`manage.py run_function_worker`). HTML-Formulare (`application/x-www-form-urlencoded`, `Accept: text/html`) werden nach `redirect_to` weitergeleitet.
+
+Zustände eines Mail-Jobs:
+
+| Zustand | Bedeutung | Wiederholung |
+|---|---|---|
+| Wartet / Läuft | in Bearbeitung | – |
+| Gesendet | der Mailserver hat die Nachricht angenommen | – |
+| Eindeutig fehlgeschlagen | z. B. Empfänger abgelehnt (5xx) | nein |
+| Ausgang unklar | Verbindung brach während der Übergabe ab, oder der Worker stürzte ab | **nie automatisch**, manuell prüfen |
+| Simuliert | Vorschau, nichts versendet | – |
+
+Vorübergehende Fehler **vor** der Übergabe (Verbindung, 4xx) werden bis `STATICHUB_FUNCTIONS_MAIL_MAX_ATTEMPTS` wiederholt. Eine `Idempotency-Key`-Kopfzeile verhindert Doppelversand bei Wiederholung durch den Client.
+
+## Daten lesen (`http_read.v1`)
+
+```json
+{
+  "url": "https://api.example.org/preise",
+  "params": {"lang": "de"},
+  "fields": ["preis"],
+  "token_secret": "API_TOKEN",
+  "timeout_seconds": 5,
+  "max_bytes": 100000,
+  "preview_response": {"preis": 0}
+}
+```
+
+Der Host muss von Plattform-Admins freigegeben sein (`STATICHUB_HTTP_ALLOWED_HOSTS`). Nur die Felder aus `fields` werden zurückgegeben.
+
+### SSRF-Schutz
+
+- nur `http` und `https` auf Standardports, keine Zugangsdaten in der URL
+- nur freigegebene Hostnamen, DNS-Antworten müssen **alle** öffentlich sein (kein Loopback, privat, Link-Local, Multicast)
+- die Verbindung geht an die geprüfte Adresse, es gibt kein zweites Auflösen
+- jede Weiterleitung wird erneut geprüft (höchstens 2), `Authorization` wird nie an einen anderen Host weitergegeben
+- Zeitlimit und Antwortgröße sind begrenzt
+
+`STATICHUB_HTTP_ALLOW_PRIVATE` hebt das Adressverbot auf. Es ist **nur für lokale Entwicklung und Tests** gedacht und darf in Produktion nicht gesetzt sein.
+
+## Secrets
+
+Secrets gelten **pro Domain und Umgebung** (Produktion, Vorschau). Sie werden mit Fernet verschlüsselt. Der Schlüssel `STATICHUB_SECRETS_KEY` liegt nur in der Laufzeitumgebung, getrennt von Datenbank und Repository.
+
+```bash
+uv run python -c "from apps.functions.crypto import generate_key; print(generate_key())"
+```
+
+- Werte werden nie angezeigt, protokolliert oder in Fehlern genannt.
+- Eine Funktion kann nur Secrets lesen, die ihre Konfiguration ausdrücklich nennt.
+- Fehlt ein Secret, ist es deaktiviert oder nicht entschlüsselbar (falscher Schlüssel), antwortet der Endpunkt mit `503` und dem Code `secret_missing`, `secret_disabled` oder `secret_unreadable`.
+- **Schlüsselverlust macht alle Secrets unbrauchbar.** Der Schlüssel gehört in die Sicherung (siehe Betrieb).
+
+## Vorschau
+
+In der Draft-Vorschau gelten die Konfiguration des Drafts und die Umgebung „Vorschau“. Es passiert nichts Schreibendes in Produktion:
+
+| Funktionstyp | Verhalten in der Vorschau |
+|---|---|
+| `send_mail.v1` | Simulation: Nachricht wird gespeichert und angezeigt, nie versendet |
+| `http_read.v1` | feste Antwort (`preview_response`) oder freigegebener Testdienst (`preview_url`), nie mit dem Produktions-Token |
+
+## routes.yaml (optional)
+
+Statt im Portal zu klicken, kann ein Mensch mit dem Recht „Funktionen konfigurieren“ eine `routes.yaml` unter **Funktionen → routes.yaml importieren** einfügen. Der Import validiert alles zuerst und übernimmt es ganz oder gar nicht. Secrets sind nicht importierbar. Eine `routes.yaml` im Deploy-Archiv wird **ignoriert**.
+
+```yaml
+version: 1
+profiles:
+  kontakt:
+    sender: noreply@example.net
+    recipients: [info@example.net]
+endpoints:
+  - path: /api/contact
+    method: POST
+    function: send_mail.v1
+    rate_limit_per_minute: 5
+    config:
+      profile: kontakt
+      subject: Kontaktformular
+      fields: [name, email, message]
+      required_fields: [email, message]
+      reply_to_field: email
+```
+
+## Betrieb
+
+| Variable | Bedeutung |
+|---|---|
+| `STATICHUB_SECRETS_KEY` | Fernet-Schlüssel für Secrets |
+| `STATICHUB_SMTP_HOST`, `STATICHUB_SMTP_PORT`, `STATICHUB_SMTP_TIMEOUT` | Mailserver des Workers (lokal: Mailpit auf 1025) |
+| `STATICHUB_HTTP_ALLOWED_HOSTS` | freigegebene Ziele für `http_read.v1` |
+| `STATICHUB_FUNCTIONS_RATE_LIMIT`, `..._MAX_BODY_BYTES` | Standardwerte |
+| `STATICHUB_FUNCTIONS_MAIL_MAX_ATTEMPTS` | Versuche bei vorübergehenden Fehlern |
+| `STATICHUB_FUNCTIONS_JOB_STALE_SECONDS` | ab wann ein hängender Job als „Ausgang unklar“ gilt |
+
+Der Worker läuft als eigener Dienst: `uv run python manage.py run_function_worker`.
+
+Caddy leitet `/api/*` jeder Produktions-Domain an Django weiter, schreibt dabei Domain und internes Token selbst in die Kopfzeilen (Angaben des Besuchers werden überschrieben) und nimmt die Revision aus demselben Live-Zeiger wie die statischen Dateien.

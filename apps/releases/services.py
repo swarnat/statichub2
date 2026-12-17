@@ -28,6 +28,7 @@ from .archive import ExtractResult, extract_archive
 from .errors import (
     ChecksumMismatchError,
     IdempotencyConflictError,
+    MissingPrerequisitesError,
     NoDraftError,
     RollbackError,
     StaleReviewError,
@@ -140,6 +141,7 @@ def _register_revision(
             idempotency_key=meta.idempotency_key or None,
             file_count=extracted.file_count,
             total_bytes=extracted.total_bytes,
+            config_snapshot=current_config_snapshot(domain),
             uploaded_by_token=token,
         )
         RevisionReport.objects.create(revision=revision, data=report)
@@ -204,7 +206,9 @@ def _switch_live(
         raise
 
 
-def _rollback(domain_id: int, revision_id: int, actor_user: User | None) -> Revision:
+def _rollback(
+    domain_id: int, revision_id: int, actor_user: User | None, *, allow_missing: bool = False
+) -> Revision:
     with transaction.atomic():
         domain = Domain.objects.select_for_update().get(pk=domain_id)
         revision = Revision.objects.filter(pk=revision_id, domain=domain).first()
@@ -212,21 +216,35 @@ def _rollback(domain_id: int, revision_id: int, actor_user: User | None) -> Revi
             raise RollbackError("Die Revision gehört nicht zu dieser Domain.")
         if domain.live_revision_id == revision.pk:
             raise RollbackError("Diese Revision ist bereits live.")
+        if not allow_missing:
+            from apps.functions.snapshot import runtime_problems  # noqa: PLC0415
+
+            problems = runtime_problems(domain, revision.config_snapshot)
+            if problems:
+                raise MissingPrerequisitesError(problems)
         storage.link_revision(domain.uuid, revision.uuid, revision.artifact_hash)
         _switch_live(domain, revision, ReleaseEvent.Action.ROLLBACK, actor_user=actor_user)
         return revision
 
 
-def rollback_revision(user: User, domain: Domain, revision: Revision) -> Revision:
-    """Aktiviert eine vorhandene Revision ohne Neubau. Erfordert das Prüfrecht."""
+def rollback_revision(
+    user: User, domain: Domain, revision: Revision, *, allow_missing: bool = False
+) -> Revision:
+    """Aktiviert eine vorhandene Revision ohne Neubau. Erfordert das Prüfrecht.
+
+    Fehlen Laufzeitvoraussetzungen der Revision (Secrets, Profile, Funktionstypen),
+    wird der Rollback abgelehnt, bis er ausdrücklich mit `allow_missing` bestätigt wird.
+    """
     if not has_domain_permission(user, domain, DomainPermission.REVIEW):
         raise PermissionDenied
-    return _rollback(domain.pk, revision.pk, user)
+    return _rollback(domain.pk, revision.pk, user, allow_missing=allow_missing)
 
 
-def rollback_revision_as_operator(domain: Domain, revision: Revision) -> Revision:
+def rollback_revision_as_operator(
+    domain: Domain, revision: Revision, *, allow_missing: bool = False
+) -> Revision:
     """Rollback für den Betrieb auf dem Server (Kommandozeile)."""
-    return _rollback(domain.pk, revision.pk, None)
+    return _rollback(domain.pk, revision.pk, None, allow_missing=allow_missing)
 
 
 def reconcile(domain: Domain) -> str:
@@ -276,9 +294,10 @@ def reconcile_all(report: Callable[[str, str], None] | None = None) -> None:
 
 
 def current_config_snapshot(domain: Domain) -> dict[str, object]:
-    """Aktueller Stand der Funktionskonfiguration (wird in Etappe 4 befüllt)."""
-    _ = domain
-    return {}
+    """Aktueller Stand der Funktionskonfiguration der Domain (ohne Secret-Werte)."""
+    from apps.functions.snapshot import build_snapshot  # noqa: PLC0415 (vermeidet Importzyklus)
+
+    return build_snapshot(domain)
 
 
 def review_blockers(domain: Domain, draft: Revision, baseline: Revision | None) -> list[str]:

@@ -46,3 +46,15 @@ class StaleReviewError(ReleaseError):
 class NoDraftError(ReleaseError):
     status = 409
     code = "no_draft"
+
+
+class MissingPrerequisitesError(RollbackError):
+    """Die Revision braucht Funktionen, Secrets oder Profile, die heute fehlen."""
+
+    code = "rollback_prerequisites_missing"
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__(
+            "Der Rollback ist möglich, aber es fehlen Voraussetzungen: " + "; ".join(problems)
+        )
+        self.problems = problems

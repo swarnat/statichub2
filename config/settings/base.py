@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.ops",
     "apps.previews",
     "apps.reviews",
+    "apps.functions",
 ]
 
 MIDDLEWARE = [
@@ -122,6 +123,22 @@ for _host in (ADMIN_HOST, API_HOST, REVIEW_HOST, "." + PREVIEW_BASE_DOMAIN):
 # Draft-Vorschau: so baut das Portal die Links auf die feste Draft-Domain
 PREVIEW_SCHEME = env.str("STATICHUB_PREVIEW_SCHEME", default="https")
 PREVIEW_PORT = env.str("STATICHUB_PREVIEW_PORT", default="")
+
+# Dynamische Funktionen
+# Schlüssel für Secrets (Fernet, 32 Byte url-safe base64). Bewusst getrennt von DB und Repo.
+SECRETS_KEY = env.str("STATICHUB_SECRETS_KEY", default="")
+FUNCTIONS_DEFAULT_RATE_LIMIT = env.int("STATICHUB_FUNCTIONS_RATE_LIMIT", default=10)
+FUNCTIONS_MAX_BODY_BYTES = env.int("STATICHUB_FUNCTIONS_MAX_BODY_BYTES", default=64 * 1024)
+FUNCTIONS_MAIL_MAX_ATTEMPTS = env.int("STATICHUB_FUNCTIONS_MAIL_MAX_ATTEMPTS", default=3)
+FUNCTIONS_JOB_STALE_SECONDS = env.int("STATICHUB_FUNCTIONS_JOB_STALE_SECONDS", default=300)
+FUNCTIONS_SMTP_HOST = env.str("STATICHUB_SMTP_HOST", default="127.0.0.1")
+FUNCTIONS_SMTP_PORT = env.int("STATICHUB_SMTP_PORT", default=1025)
+FUNCTIONS_SMTP_TIMEOUT = env.int("STATICHUB_SMTP_TIMEOUT", default=15)
+# Freigegebene Ziele für http_read (Hostnamen). Leer: keine Abfragen erlaubt.
+FUNCTIONS_HTTP_ALLOWED_HOSTS: list[str] = env.list("STATICHUB_HTTP_ALLOWED_HOSTS", default=[])
+# Nur für Tests und lokale Entwicklung: private Zieladressen erlauben.
+FUNCTIONS_HTTP_ALLOW_PRIVATE = env.bool("STATICHUB_HTTP_ALLOW_PRIVATE", default=False)
+FUNCTIONS_HTTP_MAX_REDIRECTS = 2
 
 # Visueller Review
 REVIEW_ROOT = Path(env.str("STATICHUB_REVIEW_ROOT", default=str(BASE_DIR / "var" / "reviews")))

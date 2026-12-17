@@ -13,5 +13,6 @@ nav:
   - Deployment und Rollback: deployment.md
   - Freigabemodus und Vorschau: freigabe.md
   - Visueller Review: review.md
+  - Dynamische Funktionen: funktionen.md
   - Caddy, TLS und DNS: caddy.md
   - Qualitätssicherung: qualitaet.md

@@ -3,7 +3,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import views
+from . import function_views, views
 
 app_name = "portal"
 
@@ -52,6 +52,47 @@ urlpatterns = [
     ),
     path("domains/<uuid:domain_uuid>/settings/", views.settings_view, name="settings"),
     path("domains/<uuid:domain_uuid>/preview/", views.preview, name="preview"),
+    path("domains/<uuid:domain_uuid>/functions/", views.functions, name="functions"),
+    path(
+        "domains/<uuid:domain_uuid>/functions/endpoints/",
+        function_views.endpoint_save,
+        name="fn_endpoint_save",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/functions/endpoints/<int:pk>/delete/",
+        function_views.endpoint_delete,
+        name="fn_endpoint_delete",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/functions/profiles/",
+        function_views.profile_save,
+        name="fn_profile_save",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/functions/profiles/<int:pk>/delete/",
+        function_views.profile_delete,
+        name="fn_profile_delete",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/functions/secrets/",
+        function_views.secret_set,
+        name="fn_secret_set",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/functions/secrets/<int:pk>/toggle/",
+        function_views.secret_toggle,
+        name="fn_secret_toggle",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/functions/secrets/<int:pk>/delete/",
+        function_views.secret_delete,
+        name="fn_secret_delete",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/functions/routes/",
+        function_views.routes_import,
+        name="fn_routes_import",
+    ),
     path("domains/<uuid:domain_uuid>/review/", views.review, name="review"),
     path("domains/<uuid:domain_uuid>/review/start/", views.review_start, name="review_start"),
     path("domains/<uuid:domain_uuid>/review/status/", views.review_status, name="review_status"),
