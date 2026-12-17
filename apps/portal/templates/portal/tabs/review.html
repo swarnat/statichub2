@@ -1,0 +1,126 @@
+<div id="domain-content">
+  {% include "portal/_domain_header.html" %}
+  <h2>Visueller Review</h2>
+  {% if not job %}
+    {% if domain.draft_revision %}
+      <p>Für den aktuellen Draft (Revision {{ domain.draft_revision.number }}) und den aktuellen Live-Stand liegt noch kein Review vor.</p>
+      <form method="post"
+            action="{% url 'portal:review_start' domain.uuid %}"
+            hx-post="{% url 'portal:review_start' domain.uuid %}"
+            hx-target="#domain-content">
+        {% csrf_token %}
+        <button type="submit">Review starten</button>
+      </form>
+    {% else %}
+      <p class="muted">Es gibt keinen aktiven Draft, der geprüft werden könnte.</p>
+    {% endif %}
+  {% else %}
+    <p>
+      Vergleich: Revision <strong>{{ job.draft.number }}</strong> (Draft) gegen
+      {% if job.baseline %}Revision <strong>{{ job.baseline.number }}</strong> (live){% else %}<em>keinen Live-Stand</em> – alle Seiten gelten als neu{% endif %}.
+    </p>
+    {% include "portal/_review_progress.html" %}
+    {% if job.status == "done" or job.status == "failed" %}
+      <form method="post"
+            class="inline"
+            action="{% url 'portal:review_rerun' domain.uuid %}"
+            hx-post="{% url 'portal:review_rerun' domain.uuid %}"
+            hx-target="#domain-content"
+            hx-confirm="Review neu starten? Bestätigungen gehen verloren.">
+        {% csrf_token %}<button type="submit">Erneut prüfen</button>
+      </form>
+    {% endif %}
+    {% if job.status == "done" %}
+      <h3>Zusammenfassung</h3>
+      <ul class="summary">
+        {% for type, count in summary.items %}<li><strong>{{ count }}</strong> {{ type }}</li>{% empty %}<li class="msg msg-error">Keine Seite wurde geprüft. Die Freigabe ist gesperrt.</li>{% endfor %}
+      </ul>
+      <h3>Erwartete Pfade</h3>
+      <p class="muted">Ein Pfad pro Zeile, <code>*</code> am Ende steht für ein Präfix. Änderungen außerhalb der Liste gelten als unerwartet.</p>
+      <form method="post"
+            class="stack"
+            action="{% url 'portal:review_expected' domain.uuid %}"
+            hx-post="{% url 'portal:review_expected' domain.uuid %}"
+            hx-target="#domain-content">
+        {% csrf_token %}
+        <label for="expected-paths" class="sr">Erwartete Pfade</label>
+        <textarea id="expected-paths" name="paths" rows="4" cols="50">{{ expected_text }}</textarea>
+        <p>
+          <button type="submit">Speichern</button>
+        </p>
+      </form>
+      {% if job.baseline %}
+        {% if unexpected %}
+          <div class="msg msg-error" role="alert">
+            <p><strong>{{ unexpected|length }} unerwartete Änderung(en):</strong> {{ unexpected|join:", " }}</p>
+            {% if pending %}
+              <p>Davon noch nicht bestätigt: {{ pending|join:", " }}</p>
+              <form method="post"
+                    action="{% url 'portal:review_confirm' domain.uuid %}"
+                    hx-post="{% url 'portal:review_confirm' domain.uuid %}"
+                    hx-target="#domain-content"
+                    hx-confirm="Alle unerwarteten Änderungen für diesen Vergleich bestätigen?">
+                {% csrf_token %}<button type="submit" class="danger">Unerwartete Änderungen bestätigen</button>
+              </form>
+            {% else %}
+              <p>Alle bestätigt{% if job.confirmed_by %} von {{ job.confirmed_by }}{% endif %}. Die Bestätigung gilt nur für diesen Vergleich.</p>
+            {% endif %}
+          </div>
+        {% else %}
+          <p class="msg msg-success">Keine unerwarteten Änderungen.</p>
+        {% endif %}
+      {% endif %}
+      <h3>Seiten</h3>
+      <form method="get"
+            class="inline-filter"
+            action="{% url 'portal:review' domain.uuid %}"
+            hx-get="{% url 'portal:review' domain.uuid %}"
+            hx-target="#domain-content"
+            hx-push-url="true">
+        <label for="f-type">Änderung</label>
+        <select id="f-type" name="type">
+          {% for t in types %}<option value="{{ t }}"{% if t == filter_type %} selected{% endif %}>{{ t }}</option>{% endfor %}
+        </select>
+        <label for="f-device">Gerät</label>
+        <select id="f-device" name="device">
+          <option value="desktop"{% if filter_device == "desktop" %} selected{% endif %}>Desktop</option>
+          <option value="mobile"{% if filter_device == "mobile" %} selected{% endif %}>Mobil</option>
+        </select>
+        <button type="submit">Filtern</button>
+      </form>
+      <table>
+        <caption class="sr">Geprüfte Seiten</caption>
+        <thead>
+          <tr>
+            <th scope="col">URL</th>
+            <th scope="col">Änderung</th>
+            <th scope="col">Pixel</th>
+            <th scope="col">Hinweis</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <th scope="row"><a href="{% url 'portal:review_page' domain.uuid row.page.pk %}?device={{ filter_device }}"
+                                 hx-get="{% url 'portal:review_page' domain.uuid row.page.pk %}?device={{ filter_device }}"
+                                 hx-target="#domain-content"
+                                 hx-push-url="true">{{ row.page.url }}</a></th>
+              <td><span class="badge badge-{{ row.page.change_type }}">{{ row.page.get_change_type_display }}</span></td>
+              <td>{% if row.shot and row.shot.status == "ok" %}{{ row.shot.diff_pixels }}{% elif row.shot %}{{ row.shot.get_status_display }}{% endif %}</td>
+              <td>
+                {% if row.unexpected %}<strong>unerwartet</strong>{% if row.confirmed %} (bestätigt){% endif %}{% endif %}
+                {% if row.page.redirect_to %}Weiterleitung nach {{ row.page.redirect_to }}{% endif %}
+                {% if row.page.error %}{{ row.page.error }}{% endif %}
+                {% if row.page.struct.css_only %}nur CSS/Layout{% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="4" class="muted">Keine Seiten für diesen Filter.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  {% endif %}
+</div>

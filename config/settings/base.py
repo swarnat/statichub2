@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "apps.portal",
     "apps.ops",
     "apps.previews",
+    "apps.reviews",
 ]
 
 MIDDLEWARE = [
@@ -121,3 +122,15 @@ for _host in (ADMIN_HOST, API_HOST, REVIEW_HOST, "." + PREVIEW_BASE_DOMAIN):
 # Draft-Vorschau: so baut das Portal die Links auf die feste Draft-Domain
 PREVIEW_SCHEME = env.str("STATICHUB_PREVIEW_SCHEME", default="https")
 PREVIEW_PORT = env.str("STATICHUB_PREVIEW_PORT", default="")
+
+# Visueller Review
+REVIEW_ROOT = Path(env.str("STATICHUB_REVIEW_ROOT", default=str(BASE_DIR / "var" / "reviews")))
+REVIEW_GATE_ENABLED = env.bool("STATICHUB_REVIEW_GATE", default=True)
+REVIEW_MAX_PAGES = env.int("STATICHUB_REVIEW_MAX_PAGES", default=200)
+REVIEW_MIN_DIFF_PIXELS = env.int("STATICHUB_REVIEW_MIN_DIFF_PIXELS", default=50)
+REVIEW_PIXEL_TOLERANCE = env.int("STATICHUB_REVIEW_PIXEL_TOLERANCE", default=8)
+REVIEW_PAGE_TIMEOUT_MS = env.int("STATICHUB_REVIEW_PAGE_TIMEOUT_MS", default=20000)
+REVIEW_MAX_SHOT_HEIGHT = env.int("STATICHUB_REVIEW_MAX_SHOT_HEIGHT", default=16000)
+# Externe Hosts, die der Review-Browser laden darf (Standard: keine, alles Externe wird blockiert)
+REVIEW_ALLOWED_EXTERNAL_HOSTS: list[str] = env.list("STATICHUB_REVIEW_ALLOWED_HOSTS", default=[])
+REVIEW_STALE_AFTER_SECONDS = env.int("STATICHUB_REVIEW_STALE_SECONDS", default=600)

@@ -122,36 +122,36 @@ Qualitätsvorgaben für jede Etappe:
 ## Etappe 3 – Visueller Review
 
 ### Inventar und Rendering
-- [ ] URL-Inventar aus allen HTML-Dateien beider Revisionen (`index.html` → `/`, `kontakt/index.html` → `/kontakt/`, `impressum.html` → `/impressum.html`)
-- [ ] Redirects und Kollisionen explizit behandeln
-- [ ] Review-Jobs mit persistentem Status und Fortschritt, außerhalb des HTTP-Requests
-- [ ] Playwright-Worker als dauerhafter Dienst, zunächst ein Browser-Job gleichzeitig
-- [ ] Beide Revisionen per ID an den internen Review-Zugriff binden
-- [ ] Reproduzierbare Umgebung: Browser-Version, Viewport, Fonts, Locale, Zeitzone
-- [ ] Animationen und Ladeverhalten stabilisieren
-- [ ] Desktop- und Mobil-Screenshots in voller Seitenhöhe
-- [ ] Browser isoliert von Admin, Secrets und internen Diensten, erlaubte externe Ressourcen explizit festlegen
-- [ ] Interner Review-Host, damit Aufrufe keine Besucherstatistik erzeugen
-- [ ] Erneuter Prüflauf, idempotente Wiederholung
+- [x] URL-Inventar aus allen HTML-Dateien beider Revisionen (`index.html` → `/`, `kontakt/index.html` → `/kontakt/`, `impressum.html` → `/impressum.html`)
+- [x] Redirects und Kollisionen explizit behandeln
+- [x] Review-Jobs mit persistentem Status und Fortschritt, außerhalb des HTTP-Requests
+- [x] Playwright-Worker als dauerhafter Dienst, zunächst ein Browser-Job gleichzeitig
+- [x] Beide Revisionen per ID an den internen Review-Zugriff binden
+- [x] Reproduzierbare Umgebung: Browser-Version, Viewport, Fonts, Locale, Zeitzone
+- [x] Animationen und Ladeverhalten stabilisieren
+- [x] Desktop- und Mobil-Screenshots in voller Seitenhöhe
+- [x] Browser isoliert von Admin, Secrets und internen Diensten, erlaubte externe Ressourcen explizit festlegen
+- [x] Interner Review-Host, damit Aufrufe keine Besucherstatistik erzeugen
+- [x] Erneuter Prüflauf, idempotente Wiederholung
 
 ### Vergleich und Oberfläche
-- [ ] Pixelvergleich
-- [ ] Strukturvergleich: Titel, sichtbarer Text, Links, Formularziele
-- [ ] CSS-only-Änderungen fallen auf
-- [ ] Ansicht `Live | Draft | Differenz` mit Text- und Linkänderungen
-- [ ] Sortierung: geändert, neu, entfernt, fehlgeschlagen zuerst
-- [ ] Filter nach Änderungsart und Gerät
-- [ ] Leere, unvollständige oder fehlgeschlagene Prüfung sperrt die Freigabe
-- [ ] Erster Release ohne Live-Stand: alle Seiten als neu
-- [ ] Erwartete URL-Pfade pro Review durch berechtigten Menschen hinterlegen
-- [ ] Änderungen außerhalb der Liste als unerwartet markieren und explizit bestätigen, Bestätigung gilt nur für das Revisionspaar
-- [ ] Optional: gezielte Browser-Szenarien für interaktive Zustände
+- [x] Pixelvergleich
+- [x] Strukturvergleich: Titel, sichtbarer Text, Links, Formularziele
+- [x] CSS-only-Änderungen fallen auf
+- [x] Ansicht `Live | Draft | Differenz` mit Text- und Linkänderungen
+- [x] Sortierung: geändert, neu, entfernt, fehlgeschlagen zuerst
+- [x] Filter nach Änderungsart und Gerät
+- [x] Leere, unvollständige oder fehlgeschlagene Prüfung sperrt die Freigabe
+- [x] Erster Release ohne Live-Stand: alle Seiten als neu
+- [x] Erwartete URL-Pfade pro Review durch berechtigten Menschen hinterlegen
+- [x] Änderungen außerhalb der Liste als unerwartet markieren und explizit bestätigen, Bestätigung gilt nur für das Revisionspaar
+- [ ] Optional (bewusst offen): gezielte Browser-Szenarien für interaktive Zustände
 
 ### Abnahme Etappe 3
-- [ ] Erwartete Änderung an `/kontakt/` zeigt zusätzliche globale Änderungen als unerwartet
-- [ ] Absichtlich geänderte globale Navigation lässt zusätzliche Seiten erscheinen
-- [ ] Neue und entfernte Seiten, CSS-only-Änderungen, geänderte Linkziele und fehlgeschlagene Screenshots sichtbar
-- [ ] Doku: Review-Workflow und Worker-Betrieb
+- [x] Erwartete Änderung an `/kontakt/` zeigt zusätzliche globale Änderungen als unerwartet
+- [x] Absichtlich geänderte globale Navigation lässt zusätzliche Seiten erscheinen
+- [x] Neue und entfernte Seiten, CSS-only-Änderungen, geänderte Linkziele und fehlgeschlagene Screenshots sichtbar
+- [x] Doku: Review-Workflow und Worker-Betrieb
 
 ## Etappe 4 – Dynamische Funktionen
 

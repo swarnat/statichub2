@@ -17,59 +17,78 @@
     </p>
     <p class="muted">Feste Adresse: <code>{{ domain.draft_hostname }}</code> – erreichbar nur mit Freigabelink.</p>
     <div class="row-actions">
-      <form method="post" class="inline" action="{% url 'portal:draft_approve' domain.uuid %}"
-            hx-post="{% url 'portal:draft_approve' domain.uuid %}" hx-target="#domain-content"
+      <form method="post"
+            class="inline"
+            action="{% url 'portal:draft_approve' domain.uuid %}"
+            hx-post="{% url 'portal:draft_approve' domain.uuid %}"
+            hx-target="#domain-content"
             hx-confirm="Revision {{ draft.number }} freigeben und live schalten?">
         {% csrf_token %}
         <input type="hidden" name="draft" value="{{ draft.uuid }}">
-        <input type="hidden" name="baseline" value="{% if baseline %}{{ baseline.uuid }}{% endif %}">
+        <input type="hidden"
+               name="baseline"
+               value="{% if baseline %}{{ baseline.uuid }}{% endif %}">
         <button type="submit">Freigeben</button>
       </form>
-      <form method="post" class="inline" action="{% url 'portal:draft_discard' domain.uuid %}"
-            hx-post="{% url 'portal:draft_discard' domain.uuid %}" hx-target="#domain-content"
+      <form method="post"
+            class="inline"
+            action="{% url 'portal:draft_discard' domain.uuid %}"
+            hx-post="{% url 'portal:draft_discard' domain.uuid %}"
+            hx-target="#domain-content"
             hx-confirm="Revision {{ draft.number }} verwerfen?">
         {% csrf_token %}
         <input type="hidden" name="draft" value="{{ draft.uuid }}">
         <button type="submit" class="danger">Verwerfen</button>
       </form>
     </div>
-
     <h3>Hinweise zur Revision</h3>
     {% if report %}
       <h4>Canonical-URLs</h4>
       {% if report.canonical %}
         <ul>{% for c in report.canonical %}<li><code>{{ c.page }}</code> → {{ c.url }}</li>{% endfor %}</ul>
-      {% else %}<p class="muted">Keine absoluten Canonical-URLs.</p>{% endif %}
-      <h4>Absolute Links auf die eigene Domain</h4>
-      {% if report.production_links %}
-        <p class="msg msg-error">Diese Links führen aus der Vorschau auf die Live-Site.</p>
-        <ul>{% for l in report.production_links %}<li><code>{{ l.page }}</code> ({{ l.tag }}) → {{ l.url }}</li>{% endfor %}</ul>
-      {% else %}<p class="muted">Keine.</p>{% endif %}
-      <h4>Externe Abhängigkeiten</h4>
-      {% if report.external %}
-        <ul>{% for e in report.external %}<li><code>{{ e.host }}</code>: {{ e.count }} Verweis{{ e.count|pluralize:"e" }}</li>{% endfor %}</ul>
-      {% else %}<p class="muted">Keine.</p>{% endif %}
+    {% else %}<p class="muted">Keine absoluten Canonical-URLs.</p>{% endif %}
+    <h4>Absolute Links auf die eigene Domain</h4>
+    {% if report.production_links %}
+      <p class="msg msg-error">Diese Links führen aus der Vorschau auf die Live-Site.</p>
+      <ul>{% for l in report.production_links %}<li><code>{{ l.page }}</code> ({{ l.tag }}) → {{ l.url }}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">Keine.</p>{% endif %}
+    <h4>Externe Abhängigkeiten</h4>
+    {% if report.external %}
+      <ul>{% for e in report.external %}<li><code>{{ e.host }}</code>: {{ e.count }} Verweis{{ e.count|pluralize:"e" }}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">Keine.</p>{% endif %}
     {% else %}
       <p class="muted">Für diese Revision liegt kein Bericht vor.</p>
     {% endif %}
   {% else %}
     <p class="muted">Es gibt aktuell keinen Draft. Die Draft-Adresse <code>{{ domain.draft_hostname }}</code> zeigt einen Hinweis, bis ein neuer Upload im Freigabemodus eintrifft.</p>
   {% endif %}
-
   <h3>Freigabelinks</h3>
   {% if draft %}
-    <form method="post" class="stack narrow" action="{% url 'portal:share_create' domain.uuid %}"
-          hx-post="{% url 'portal:share_create' domain.uuid %}" hx-target="#domain-content">
+    <form method="post"
+          class="stack narrow"
+          action="{% url 'portal:share_create' domain.uuid %}"
+          hx-post="{% url 'portal:share_create' domain.uuid %}"
+          hx-target="#domain-content">
       {% csrf_token %}
       {% for field in link_form %}
-        <p><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }} {{ field.errors }}</p>
+        <p>
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }} {{ field.errors }}
+        </p>
       {% endfor %}
       <button type="submit">Link erzeugen</button>
     </form>
   {% endif %}
   <table>
     <caption class="sr">Freigabelinks dieser Domain</caption>
-    <thead><tr><th scope="col">Bezeichnung</th><th scope="col">Revision</th><th scope="col">Läuft ab</th><th scope="col">Status</th><th scope="col">Aktion</th></tr></thead>
+    <thead>
+      <tr>
+        <th scope="col">Bezeichnung</th>
+        <th scope="col">Revision</th>
+        <th scope="col">Läuft ab</th>
+        <th scope="col">Status</th>
+        <th scope="col">Aktion</th>
+      </tr>
+    </thead>
     <tbody>
       {% for link, status in links %}
         <tr>
@@ -79,8 +98,11 @@
           <td>{% if status == "ok" %}gültig{% elif status == "revoked" %}widerrufen{% elif status == "expired" %}abgelaufen{% else %}überholt{% endif %}</td>
           <td>
             {% if status == "ok" %}
-              <form method="post" class="inline" action="{% url 'portal:share_revoke' domain.uuid link.pk %}"
-                    hx-post="{% url 'portal:share_revoke' domain.uuid link.pk %}" hx-target="#domain-content"
+              <form method="post"
+                    class="inline"
+                    action="{% url 'portal:share_revoke' domain.uuid link.pk %}"
+                    hx-post="{% url 'portal:share_revoke' domain.uuid link.pk %}"
+                    hx-target="#domain-content"
                     hx-confirm="Link „{{ link.label }}“ widerrufen?">
                 {% csrf_token %}<button type="submit" class="danger">Widerrufen</button>
               </form>
@@ -88,7 +110,9 @@
           </td>
         </tr>
       {% empty %}
-        <tr><td colspan="5" class="muted">Noch keine Links.</td></tr>
+        <tr>
+          <td colspan="5" class="muted">Noch keine Links.</td>
+        </tr>
       {% endfor %}
     </tbody>
   </table>

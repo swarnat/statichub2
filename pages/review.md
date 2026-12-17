@@ -1,0 +1,70 @@
+# Visueller Review
+
+Im Freigabemodus erzeugt jeder Upload einen Draft. Bevor er live geht, vergleicht StaticHub ihn mit dem aktuellen Live-Stand: Ein Browser rendert alle HTML-Seiten beider Revisionen, und das Portal zeigt die Unterschiede. Die Freigabe bleibt gesperrt, bis der Review vollständig ist.
+
+## Ablauf
+
+1. Der Upload eines Drafts reiht automatisch einen Review-Job ein (Vergleich: Draft gegen den aktuellen Live-Stand).
+2. Der Review-Worker arbeitet Jobs nacheinander ab (ein Browser-Job gleichzeitig). Das Portal zeigt Status und Fortschritt unter **Visueller Review**.
+3. Ein Mensch mit dem Recht „Freigeben“ trägt die **erwarteten Pfade** ein, also die Seiten, die sich ändern sollen.
+4. Änderungen außerhalb dieser Liste gelten als **unerwartet**. Sie müssen ausdrücklich bestätigt werden. Die Bestätigung gilt nur für genau dieses Revisionspaar.
+5. Danach kann der Draft freigegeben werden.
+
+Der erste Release hat keinen Live-Stand zum Vergleichen: Alle Seiten erscheinen als „neu“, und es gibt keine unerwarteten Änderungen.
+
+## Was verglichen wird
+
+| Prüfung | Inhalt |
+|---|---|
+| Inventar | Alle HTML-Dateien beider Revisionen (`index.html` → `/`, `kontakt/index.html` → `/kontakt/`, `impressum.html` → `/impressum.html`) |
+| Pixelvergleich | Vollseiten-Screenshots für Desktop (1280 × 800) und Mobil (390 × 844) |
+| Strukturvergleich | Titel, sichtbarer Text, Links, Formularziele, Weiterleitungen |
+| CSS-only | Sind HTML-Inhalt und Texte gleich, aber die Pixel verschieden, wird „nur CSS/Layout“ angezeigt |
+
+Änderungsarten: **geändert**, **neu**, **entfernt**, **unverändert**, **fehlgeschlagen**, **Kollision**. Die Übersicht sortiert fehlgeschlagene, geänderte, neue und entfernte Seiten nach vorn und lässt sich nach Änderungsart und Gerät filtern. Die Detailansicht zeigt `Live | Draft | Differenz` sowie die Text-, Link- und Formularänderungen.
+
+Seiten mit Weiterleitung (`<meta http-equiv="refresh" content="0; …">`) werden nicht fotografiert, sondern mit Ziel angezeigt. Dateien, die sich nur durch Groß-/Kleinschreibung unterscheiden, gelten als Kollision und sperren die Freigabe.
+
+## Was die Freigabe sperrt
+
+- Es gibt keinen Review für genau dieses Paar aus Draft und Live-Stand.
+- Der Review läuft noch oder ist fehlgeschlagen.
+- Der Review ist leer (keine Seite geprüft) oder unvollständig.
+- Mindestens ein Screenshot ist fehlgeschlagen, oder eine Seite kollidiert.
+- Unerwartete Änderungen sind nicht bestätigt.
+
+Das Portal zeigt die Gründe an. „Erneut prüfen“ startet den Review neu und verwirft dabei die alten Ergebnisse und Bestätigungen.
+
+## Worker-Betrieb
+
+```bash
+uv run playwright install --with-deps chromium   # einmalig
+uv run python manage.py run_review_worker
+```
+
+Der Worker läuft als eigener Dienst. Mit `--once` beendet er sich, wenn keine Jobs warten. Hängengebliebene Jobs (Worker abgestürzt, Heartbeat älter als `STATICHUB_REVIEW_STALE_AFTER_SECONDS`) werden automatisch neu eingereiht. SIGTERM beendet den Worker nach dem laufenden Job.
+
+### Einstellungen
+
+| Variable | Bedeutung |
+|---|---|
+| `STATICHUB_REVIEW_GATE_ENABLED` | Sperre aktiv (Standard: an). Nur für Tests abschalten. |
+| `STATICHUB_REVIEW_ROOT` | Speicherort der Screenshots |
+| `STATICHUB_REVIEW_MAX_PAGES` | Maximale Seitenzahl je Review. Mehr Seiten lassen den Job fehlschlagen. |
+| `STATICHUB_REVIEW_MIN_DIFF_PIXELS` | Ab so vielen abweichenden Pixeln gilt eine Seite als geändert |
+| `STATICHUB_REVIEW_PIXEL_TOLERANCE` | Farbtoleranz je Kanal gegen Rauschen |
+| `STATICHUB_REVIEW_PAGE_TIMEOUT_MS` | Zeitlimit je Seite |
+| `STATICHUB_REVIEW_MAX_SHOT_HEIGHT` | Höhenlimit der Screenshots |
+| `STATICHUB_REVIEW_ALLOWED_EXTERNAL_HOSTS` | Externe Hosts, die der Browser erreichen darf (Standard: keine) |
+
+## Isolation und Reproduzierbarkeit
+
+- Der Browser lädt beide Revisionen von einem internen Server auf `127.0.0.1`, jede unter `<revisions-uuid>.localhost`. Er erreicht weder Caddy noch Django, hat keine Admin-Sitzung und erzeugt keine Besucherstatistik.
+- Externe Hosts sind gesperrt, außer sie stehen ausdrücklich in der Allowlist. Die Sperre gilt doppelt: per DNS-Regel des Browsers und per Request-Abfangung.
+- Feste Umgebung: Locale `de-DE`, Zeitzone `Europe/Berlin`, reduzierte Bewegung, abgeschaltete Animationen, feste Viewports. Gleicher Browser und gleiche Seite liefern byte-gleiche Screenshots.
+- Screenshots sind nur für Mitglieder mit dem Recht „Freigeben“ der jeweiligen Domain abrufbar.
+
+## Grenzen
+
+- Interaktive Zustände (Menüs, Dialoge, Formularfolgen) werden nicht erfasst. Gezielte Browser-Szenarien sind als optionale Erweiterung vorgesehen.
+- Dynamisch nachgeladene Inhalte von gesperrten externen Hosts fehlen in beiden Screenshots. Das ist gewollt, weil der Vergleich dadurch stabil bleibt.

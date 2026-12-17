@@ -1,4 +1,4 @@
-"""Sichere Auslieferung von Dateien aus einer Revision (Vorschau und Review)."""
+"""Sichere Auflösung und Auslieferung von Dateien aus einer Revision."""
 
 import mimetypes
 from pathlib import Path
@@ -6,27 +6,36 @@ from pathlib import Path
 from django.http import FileResponse, Http404, HttpResponsePermanentRedirect
 
 
-def serve_revision_file(root: Path, url_path: str) -> FileResponse | HttpResponsePermanentRedirect:
-    """Liefert `url_path` aus dem Webroot `root` wie ein statischer Webserver.
+def resolve_revision_path(root: Path, url_path: str) -> Path | str | None:
+    """Löst `url_path` im Webroot `root` auf, wie ein statischer Webserver.
 
-    Pfade außerhalb des Webroots (auch über Symlinks) ergeben 404. Verzeichnisse
-    liefern `index.html`, ein Verzeichnis ohne abschließenden Slash wird umgeleitet.
+    Liefert den Dateipfad, bei einem Verzeichnis ohne abschließenden Slash den
+    Weiterleitungs-Pfad (als `str`) und sonst `None`. Pfade außerhalb des Webroots
+    (auch über Symlinks) ergeben `None`.
     """
     if "\x00" in url_path:
-        raise Http404
+        return None
     base = root.resolve()
     target = (base / url_path.lstrip("/")).resolve()
     if not target.is_relative_to(base):
-        raise Http404
+        return None
     if target.is_dir():
         if url_path and not url_path.endswith("/"):
-            return HttpResponsePermanentRedirect("/" + url_path + "/")
+            return "/" + url_path + "/"
         target /= "index.html"
-    if not target.is_file():
+    return target if target.is_file() else None
+
+
+def serve_revision_file(root: Path, url_path: str) -> FileResponse | HttpResponsePermanentRedirect:
+    """Liefert eine Datei aus der Revision oder wirft `Http404`."""
+    resolved = resolve_revision_path(root, url_path)
+    if resolved is None:
         raise Http404
-    content_type, _enc = mimetypes.guess_type(target.name)
+    if isinstance(resolved, str):
+        return HttpResponsePermanentRedirect(resolved)
+    content_type, _enc = mimetypes.guess_type(resolved.name)
     response = FileResponse(
-        target.open("rb"), content_type=content_type or "application/octet-stream"
+        resolved.open("rb"), content_type=content_type or "application/octet-stream"
     )
     response["X-Content-Type-Options"] = "nosniff"
     return response

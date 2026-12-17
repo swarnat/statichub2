@@ -1,18 +1,18 @@
 <div id="domain-content">
-    {% include "portal/_domain_header.html" %}
-    <h2>Einstellungen</h2>
-    <form method="post"
-          class="stack narrow"
-          action="{% url 'portal:settings' domain.uuid %}"
-          hx-post="{% url 'portal:settings' domain.uuid %}"
-          hx-target="#domain-content">
-        {% csrf_token %}
-        {{ form.non_field_errors }}
-        <p>
-            <label for="{{ form.mode.id_for_label }}">{{ form.mode.label }}</label>
-            {{ form.mode }} {{ form.mode.errors }}
-            <small class="muted">Im Freigabemodus wird ein Upload zunächst nur zum Draft, im Direktmodus geht er sofort live.</small>
-        </p>
-        <button type="submit">Speichern</button>
-    </form>
+  {% include "portal/_domain_header.html" %}
+  <h2>Einstellungen</h2>
+  <form method="post"
+        class="stack narrow"
+        action="{% url 'portal:settings' domain.uuid %}"
+        hx-post="{% url 'portal:settings' domain.uuid %}"
+        hx-target="#domain-content">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <p>
+      <label for="{{ form.mode.id_for_label }}">{{ form.mode.label }}</label>
+      {{ form.mode }} {{ form.mode.errors }}
+      <small class="muted">Im Freigabemodus wird ein Upload zunächst nur zum Draft, im Direktmodus geht er sofort live.</small>
+    </p>
+    <button type="submit">Speichern</button>
+  </form>
 </div>

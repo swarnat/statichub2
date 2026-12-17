@@ -52,6 +52,24 @@ urlpatterns = [
     ),
     path("domains/<uuid:domain_uuid>/settings/", views.settings_view, name="settings"),
     path("domains/<uuid:domain_uuid>/preview/", views.preview, name="preview"),
+    path("domains/<uuid:domain_uuid>/review/", views.review, name="review"),
+    path("domains/<uuid:domain_uuid>/review/start/", views.review_start, name="review_start"),
+    path("domains/<uuid:domain_uuid>/review/status/", views.review_status, name="review_status"),
+    path(
+        "domains/<uuid:domain_uuid>/review/expected/", views.review_expected, name="review_expected"
+    ),
+    path("domains/<uuid:domain_uuid>/review/confirm/", views.review_confirm, name="review_confirm"),
+    path("domains/<uuid:domain_uuid>/review/rerun/", views.review_rerun, name="review_rerun"),
+    path(
+        "domains/<uuid:domain_uuid>/review/pages/<int:page_id>/",
+        views.review_page,
+        name="review_page",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/review/shots/<int:shot_id>/<str:kind>.png",
+        views.review_image,
+        name="review_image",
+    ),
     path("domains/<uuid:domain_uuid>/preview/links/", views.share_create, name="share_create"),
     path(
         "domains/<uuid:domain_uuid>/preview/links/<int:link_id>/revoke/",

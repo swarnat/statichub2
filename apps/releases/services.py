@@ -148,7 +148,15 @@ def _register_revision(
             _switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE, actor_token=token)
             return UploadResult(revision, created=True, live=True)
         _set_draft(domain, revision, actor_token=token)
+        transaction.on_commit(lambda: _enqueue_review(domain.pk, revision.pk))
         return UploadResult(revision, created=True, live=False)
+
+
+def _enqueue_review(domain_id: int, revision_id: int) -> None:
+    """Reiht nach dem Commit den Review-Job für den neuen Draft ein."""
+    from apps.reviews.services import enqueue_review  # noqa: PLC0415
+
+    enqueue_review(Domain.objects.get(pk=domain_id), Revision.objects.get(pk=revision_id))
 
 
 def _set_draft(domain: Domain, revision: Revision, actor_token: DeployToken | None) -> None:
@@ -282,10 +290,20 @@ def review_blockers(domain: Domain, draft: Revision, baseline: Revision | None) 
     return blockers
 
 
+_REVIEW_GATES: list[Callable[[Domain, Revision, Revision | None], list[str]]] = []
+
+
+def register_review_gate(gate: Callable[[Domain, Revision, Revision | None], list[str]]) -> None:
+    """Meldet eine Prüfung an, die eine Freigabe sperren kann (z. B. der visuelle Review)."""
+    if gate not in _REVIEW_GATES:
+        _REVIEW_GATES.append(gate)
+
+
 def _extra_blockers(domain: Domain, draft: Revision, baseline: Revision | None) -> list[str]:
-    """Erweiterungspunkt, wird vom Review-Modul überschrieben."""
-    _ = (domain, draft, baseline)
-    return []
+    blockers: list[str] = []
+    for gate in _REVIEW_GATES:
+        blockers.extend(gate(domain, draft, baseline))
+    return blockers
 
 
 def approve_draft(

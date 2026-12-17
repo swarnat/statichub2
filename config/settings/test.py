@@ -3,3 +3,6 @@
 from .base import *  # noqa: F403
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# Die Review-Sperre wird in den eigenen Review-Tests gezielt eingeschaltet.
+REVIEW_GATE_ENABLED = False

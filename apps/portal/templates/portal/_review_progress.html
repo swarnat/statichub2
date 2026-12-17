@@ -1,0 +1,17 @@
+<div id="review-progress"
+     {% if job and job.status == "queued" or job.status == "running" %}hx-get="{% url 'portal:review_status' domain.uuid %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}
+     aria-live="polite">
+  {% if job %}
+    <p>
+      Status: <strong>{{ job.get_status_display }}</strong>
+      {% if job.status == "running" or job.status == "done" %}
+        – {{ job.done_pages }} von {{ job.total_pages }} Seiten
+      {% endif %}
+      {% if job.status == "failed" %}– <span class="msg msg-error">{{ job.error }}</span>{% endif %}
+    </p>
+    {% if job.status == "running" %}
+      <progress max="{{ job.total_pages }}"
+                value="{{ job.done_pages }}">{{ job.done_pages }} von {{ job.total_pages }}</progress>
+    {% endif %}
+  {% endif %}
+</div>

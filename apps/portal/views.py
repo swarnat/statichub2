@@ -4,13 +4,15 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import QuerySet
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse
+from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
@@ -22,6 +24,8 @@ from apps.previews.services import create_link, preview_url, revoke_link
 from apps.releases.errors import ReleaseError
 from apps.releases.models import ReleaseEvent, Revision, RevisionReport
 from apps.releases.services import approve_draft, discard_draft, rollback_revision
+from apps.reviews import services as review_services
+from apps.reviews.models import ReviewJob, ReviewPage, ReviewShot
 
 from .forms import (
     DomainCreateForm,
@@ -35,7 +39,7 @@ from .forms import (
 _PAGE_SIZE = 25
 _LIVE_ACTIONS = (ReleaseEvent.Action.UPLOAD_LIVE, ReleaseEvent.Action.ROLLBACK)
 
-View = Callable[..., HttpResponse]
+View = Callable[..., HttpResponseBase]
 
 
 def portal_view(func: View) -> View:
@@ -165,6 +169,7 @@ def _render_tab(request: HttpRequest, domain: Domain, tab: str, **extra: Any) ->
         "members": lambda: _members_context(domain),
         "settings": lambda: {"form": DomainSettingsForm(instance=domain)},
         "preview": lambda: _preview_context(domain),
+        "review": lambda: _review_context(request, domain),
     }
     context = {**builders[tab](), **extra}
     return _tab(request, domain, tab, f"portal/tabs/{tab}.html", context)
@@ -401,3 +406,192 @@ def draft_discard(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     else:
         messages.success(request, f"Revision {draft.number} wurde verworfen.")
     return _done(request, domain, "preview")
+
+
+_CHANGE_ORDER = {"failed": 0, "collision": 0, "changed": 1, "new": 2, "removed": 3, "unchanged": 4}
+_FILTER_TYPES = {"all", "changed", "new", "removed", "failed", "unchanged"}
+
+
+def _current_job(domain: Domain) -> ReviewJob | None:
+    domain = Domain.objects.get(pk=domain.pk)
+    if domain.draft_revision_id is None:
+        return None
+    return (
+        ReviewJob.objects.select_related("draft", "baseline", "confirmed_by", "expected_set_by")
+        .filter(
+            domain=domain, draft_id=domain.draft_revision_id, baseline_id=domain.live_revision_id
+        )
+        .first()
+    )
+
+
+def _review_context(request: HttpRequest, domain: Domain) -> dict[str, Any]:
+    domain = Domain.objects.select_related("draft_revision", "live_revision").get(pk=domain.pk)
+    job = _current_job(domain)
+    ctx: dict[str, Any] = {"domain": domain, "job": job}
+    if job is None:
+        return ctx
+    kind = request.GET.get("type", "all")
+    device = request.GET.get("device", "desktop")
+    kind = kind if kind in _FILTER_TYPES else "all"
+    device = device if device in {"desktop", "mobile"} else "desktop"
+    unexpected = set(review_services.unexpected_urls(job))
+    confirmed = set(job.confirmed_unexpected)
+    rows: list[dict[str, Any]] = []
+    for page in job.pages.prefetch_related("shots"):
+        if kind not in {"all", page.change_type}:
+            continue
+        shots = {s.device: s for s in page.shots.all()}
+        shot = shots.get(device)
+        if device == "mobile" and kind == "changed" and shot is not None:
+            pixel = shot.diff_pixels >= settings.REVIEW_MIN_DIFF_PIXELS
+            if not pixel and not (page.struct and not page.struct.get("css_only")):
+                continue
+        rows.append(
+            {
+                "page": page,
+                "shot": shot,
+                "unexpected": page.url in unexpected,
+                "confirmed": page.url in confirmed,
+            }
+        )
+    rows.sort(
+        key=lambda r: (
+            _CHANGE_ORDER.get(r["page"].change_type, 9),
+            not r["unexpected"],
+            r["page"].url,
+        )
+    )
+    ctx.update(
+        {
+            "rows": rows,
+            "summary": review_services.summary(job),
+            "unexpected": sorted(unexpected),
+            "pending": review_services.pending_unexpected(job),
+            "filter_type": kind,
+            "filter_device": device,
+            "types": ["all", "changed", "new", "removed", "failed", "unchanged"],
+            "expected_text": "\n".join(job.expected_paths),
+        }
+    )
+    return ctx
+
+
+@portal_view
+def review(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    _require_review(request.user, domain)  # type: ignore[arg-type]
+    return _render_tab(request, domain, "review")
+
+
+@portal_view
+@require_POST
+def review_start(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    _require_review(request.user, domain)  # type: ignore[arg-type]
+    domain = Domain.objects.get(pk=domain.pk)
+    if domain.draft_revision is None:
+        messages.error(request, "Es gibt keinen aktiven Draft.")
+    else:
+        review_services.enqueue_review(domain, domain.draft_revision)
+        messages.success(request, "Der Review wurde eingereiht.")
+    return _done(request, domain, "review")
+
+
+@portal_view
+def review_status(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    _require_review(request.user, domain)  # type: ignore[arg-type]
+    job = _current_job(domain)
+    response = render(request, "portal/_review_progress.html", {"domain": domain, "job": job})
+    if job is None or job.status in {ReviewJob.Status.DONE, ReviewJob.Status.FAILED}:
+        response["HX-Refresh"] = "true"
+    return response
+
+
+def _job_for(domain: Domain) -> ReviewJob:
+    job = _current_job(domain)
+    if job is None:
+        raise Http404
+    return job
+
+
+@portal_view
+@require_POST
+def review_expected(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    job = _job_for(domain)
+    review_services.set_expected_paths(request.user, job, request.POST.get("paths", ""))  # type: ignore[arg-type]
+    messages.success(request, "Erwartete Pfade wurden gespeichert.")
+    return _done(request, domain, "review")
+
+
+@portal_view
+@require_POST
+def review_confirm(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    job = _job_for(domain)
+    try:
+        urls = review_services.confirm_unexpected(request.user, job)  # type: ignore[arg-type]
+    except ReleaseError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"{len(urls)} unerwartete Änderung(en) bestätigt.")
+    return _done(request, domain, "review")
+
+
+@portal_view
+@require_POST
+def review_rerun(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    job = _job_for(domain)
+    try:
+        review_services.rerun(request.user, job)  # type: ignore[arg-type]
+    except ReleaseError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Der Review wurde neu eingereiht.")
+    return _done(request, domain, "review")
+
+
+@portal_view
+def review_page(request: HttpRequest, domain_uuid: uuid.UUID, page_id: int) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    _require_review(request.user, domain)  # type: ignore[arg-type]
+    job = _job_for(domain)
+    page = get_object_or_404(ReviewPage, pk=page_id, job=job)
+    shots = {s.device: s for s in page.shots.all()}
+    device = request.GET.get("device", "desktop")
+    device = device if device in {"desktop", "mobile"} else "desktop"
+    context = {
+        "page": page,
+        "shot": shots.get(device),
+        "shots": shots,
+        "device": device,
+        "unexpected": page.url in review_services.unexpected_urls(job),
+        "min_pixels": settings.REVIEW_MIN_DIFF_PIXELS,
+    }
+    return _tab(request, domain, "review", "portal/tabs/review_page.html", {**context, "job": job})
+
+
+@portal_view
+def review_image(
+    request: HttpRequest, domain_uuid: uuid.UUID, shot_id: int, kind: str
+) -> HttpResponseBase:
+    domain = _domain_for(request, domain_uuid)
+    _require_review(request.user, domain)  # type: ignore[arg-type]
+    shot = get_object_or_404(ReviewShot, pk=shot_id, page__job__domain=domain)
+    relative = {
+        "baseline": shot.baseline_path,
+        "draft": shot.draft_path,
+        "diff": shot.diff_path,
+    }.get(kind)
+    if not relative:
+        raise Http404
+    base = settings.REVIEW_ROOT.resolve()
+    path = (base / relative).resolve()
+    if not path.is_relative_to(base) or not path.is_file():
+        raise Http404
+    response = FileResponse(path.open("rb"), content_type="image/png")
+    response["Cache-Control"] = "private, max-age=3600"
+    return response

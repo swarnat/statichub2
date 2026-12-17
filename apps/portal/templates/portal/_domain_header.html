@@ -1,32 +1,36 @@
 <h1>{{ domain.hostname }}</h1>
 <p class="muted">
-    {{ domain.get_mode_display }}
-    · Draft-Adresse: <code>{{ domain.draft_hostname }}</code>
+  {{ domain.get_mode_display }}
+  · Draft-Adresse: <code>{{ domain.draft_hostname }}</code>
 </p>
 <nav class="tabs" aria-label="Bereiche der Domain">
-    <a href="{% url 'portal:revisions' domain.uuid %}"
-       hx-get="{% url 'portal:revisions' domain.uuid %}"
+  <a href="{% url 'portal:revisions' domain.uuid %}"
+     hx-get="{% url 'portal:revisions' domain.uuid %}"
+     hx-target="#domain-content"
+     hx-push-url="true"{% if tab == "revisions" %} aria-current="page"{% endif %}>Revisionen</a>
+  {% if can_review %}
+    <a href="{% url 'portal:preview' domain.uuid %}"
+       hx-get="{% url 'portal:preview' domain.uuid %}"
        hx-target="#domain-content"
-       hx-push-url="true"{% if tab == "revisions" %} aria-current="page"{% endif %}>Revisionen</a>
-    {% if can_review %}
-        <a href="{% url 'portal:preview' domain.uuid %}"
-           hx-get="{% url 'portal:preview' domain.uuid %}"
-           hx-target="#domain-content"
-           hx-push-url="true"{% if tab == "preview" %} aria-current="page"{% endif %}>Vorschau und Freigabe</a>
-    {% endif %}
-    {% if is_admin %}
-        <a href="{% url 'portal:tokens' domain.uuid %}"
-           hx-get="{% url 'portal:tokens' domain.uuid %}"
-           hx-target="#domain-content"
-           hx-push-url="true"{% if tab == "tokens" %} aria-current="page"{% endif %}>Deploy-Tokens</a>
-        <a href="{% url 'portal:members' domain.uuid %}"
-           hx-get="{% url 'portal:members' domain.uuid %}"
-           hx-target="#domain-content"
-           hx-push-url="true"{% if tab == "members" %} aria-current="page"{% endif %}>Mitglieder</a>
-        <a href="{% url 'portal:settings' domain.uuid %}"
-           hx-get="{% url 'portal:settings' domain.uuid %}"
-           hx-target="#domain-content"
-           hx-push-url="true"{% if tab == "settings" %} aria-current="page"{% endif %}>Einstellungen</a>
-    {% endif %}
+       hx-push-url="true"{% if tab == "preview" %} aria-current="page"{% endif %}>Vorschau und Freigabe</a>
+    <a href="{% url 'portal:review' domain.uuid %}"
+       hx-get="{% url 'portal:review' domain.uuid %}"
+       hx-target="#domain-content"
+       hx-push-url="true"{% if tab == "review" %} aria-current="page"{% endif %}>Visueller Review</a>
+  {% endif %}
+  {% if is_admin %}
+    <a href="{% url 'portal:tokens' domain.uuid %}"
+       hx-get="{% url 'portal:tokens' domain.uuid %}"
+       hx-target="#domain-content"
+       hx-push-url="true"{% if tab == "tokens" %} aria-current="page"{% endif %}>Deploy-Tokens</a>
+    <a href="{% url 'portal:members' domain.uuid %}"
+       hx-get="{% url 'portal:members' domain.uuid %}"
+       hx-target="#domain-content"
+       hx-push-url="true"{% if tab == "members" %} aria-current="page"{% endif %}>Mitglieder</a>
+    <a href="{% url 'portal:settings' domain.uuid %}"
+       hx-get="{% url 'portal:settings' domain.uuid %}"
+       hx-target="#domain-content"
+       hx-push-url="true"{% if tab == "settings" %} aria-current="page"{% endif %}>Einstellungen</a>
+  {% endif %}
 </nav>
 {% include "portal/_messages.html" %}

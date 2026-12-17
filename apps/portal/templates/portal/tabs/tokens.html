@@ -1,74 +1,74 @@
 <div id="domain-content">
-    {% include "portal/_domain_header.html" %}
-    <h2>Deploy-Tokens</h2>
-    <p class="muted">Ein Token gilt nur für diese Domain und nur für den Upload. Der Wert wird einmalig angezeigt.</p>
-    {% if new_token %}
-        <div class="secret" role="alert">
-            <p><strong>Neues Token – jetzt kopieren, es wird nicht noch einmal angezeigt:</strong></p>
-            <p><code class="token">{{ new_token }}</code></p>
-        </div>
-    {% endif %}
-    <table>
-        <caption class="sr">Deploy-Tokens dieser Domain</caption>
-        <thead>
-            <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Kennung</th>
-                <th scope="col">Erstellt</th>
-                <th scope="col">Zuletzt benutzt</th>
-                <th scope="col">Status</th>
-                <th scope="col">Aktion</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for t in tokens %}
-                <tr>
-                    <th scope="row">{{ t.name }}</th>
-                    <td><code>{{ t.lookup_prefix }}…</code></td>
-                    <td>{{ t.created_at|date:"d.m.Y H:i" }}</td>
-                    <td>{{ t.last_used_at|date:"d.m.Y H:i"|default:"–" }}</td>
-                    <td>{% if t.is_active %}aktiv{% else %}widerrufen{% endif %}</td>
-                    <td>
-                        {% if t.is_active %}
-                            <form method="post"
-                                  class="inline"
-                                  action="{% url 'portal:token_rotate' domain.uuid t.pk %}"
-                                  hx-post="{% url 'portal:token_rotate' domain.uuid t.pk %}"
-                                  hx-target="#domain-content"
-                                  hx-confirm="Token „{{ t.name }}“ rotieren? Das alte Token wird sofort ungültig.">
-                                {% csrf_token %}<button type="submit">Rotieren</button>
-                            </form>
-                            <form method="post"
-                                  class="inline"
-                                  action="{% url 'portal:token_revoke' domain.uuid t.pk %}"
-                                  hx-post="{% url 'portal:token_revoke' domain.uuid t.pk %}"
-                                  hx-target="#domain-content"
-                                  hx-confirm="Token „{{ t.name }}“ widerrufen?">
-                                {% csrf_token %}<button type="submit" class="danger">Widerrufen</button>
-                            </form>
-                        {% endif %}
-                    </td>
-                </tr>
-            {% empty %}
-                <tr>
-                    <td colspan="6" class="muted">Noch kein Token.</td>
-                </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    <h3>Neues Token erzeugen</h3>
-    <form method="post"
-          class="stack narrow"
-          action="{% url 'portal:tokens' domain.uuid %}"
-          hx-post="{% url 'portal:tokens' domain.uuid %}"
-          hx-target="#domain-content">
-        {% csrf_token %}
-        {% for field in form %}
-            <p>
-                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                {{ field }} {{ field.errors }}
-            </p>
-        {% endfor %}
-        <button type="submit">Erzeugen</button>
-    </form>
+  {% include "portal/_domain_header.html" %}
+  <h2>Deploy-Tokens</h2>
+  <p class="muted">Ein Token gilt nur für diese Domain und nur für den Upload. Der Wert wird einmalig angezeigt.</p>
+  {% if new_token %}
+    <div class="secret" role="alert">
+      <p><strong>Neues Token – jetzt kopieren, es wird nicht noch einmal angezeigt:</strong></p>
+      <p><code class="token">{{ new_token }}</code></p>
+    </div>
+  {% endif %}
+  <table>
+    <caption class="sr">Deploy-Tokens dieser Domain</caption>
+    <thead>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Kennung</th>
+        <th scope="col">Erstellt</th>
+        <th scope="col">Zuletzt benutzt</th>
+        <th scope="col">Status</th>
+        <th scope="col">Aktion</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in tokens %}
+        <tr>
+          <th scope="row">{{ t.name }}</th>
+          <td><code>{{ t.lookup_prefix }}…</code></td>
+          <td>{{ t.created_at|date:"d.m.Y H:i" }}</td>
+          <td>{{ t.last_used_at|date:"d.m.Y H:i"|default:"–" }}</td>
+          <td>{% if t.is_active %}aktiv{% else %}widerrufen{% endif %}</td>
+          <td>
+            {% if t.is_active %}
+              <form method="post"
+                    class="inline"
+                    action="{% url 'portal:token_rotate' domain.uuid t.pk %}"
+                    hx-post="{% url 'portal:token_rotate' domain.uuid t.pk %}"
+                    hx-target="#domain-content"
+                    hx-confirm="Token „{{ t.name }}“ rotieren? Das alte Token wird sofort ungültig.">
+                {% csrf_token %}<button type="submit">Rotieren</button>
+              </form>
+              <form method="post"
+                    class="inline"
+                    action="{% url 'portal:token_revoke' domain.uuid t.pk %}"
+                    hx-post="{% url 'portal:token_revoke' domain.uuid t.pk %}"
+                    hx-target="#domain-content"
+                    hx-confirm="Token „{{ t.name }}“ widerrufen?">
+                {% csrf_token %}<button type="submit" class="danger">Widerrufen</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr>
+          <td colspan="6" class="muted">Noch kein Token.</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <h3>Neues Token erzeugen</h3>
+  <form method="post"
+        class="stack narrow"
+        action="{% url 'portal:tokens' domain.uuid %}"
+        hx-post="{% url 'portal:tokens' domain.uuid %}"
+        hx-target="#domain-content">
+    {% csrf_token %}
+    {% for field in form %}
+      <p>
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }} {{ field.errors }}
+      </p>
+    {% endfor %}
+    <button type="submit">Erzeugen</button>
+  </form>
 </div>

@@ -1,0 +1,69 @@
+<div id="domain-content">
+  {% include "portal/_domain_header.html" %}
+  <p><a href="{% url 'portal:review' domain.uuid %}"
+        hx-get="{% url 'portal:review' domain.uuid %}"
+        hx-target="#domain-content"
+        hx-push-url="true">← zurück zur Übersicht</a></p>
+  <h2>{{ page.url }}</h2>
+  <p>
+    <span class="badge badge-{{ page.change_type }}">{{ page.get_change_type_display }}</span>
+    {% if unexpected %}<strong>unerwartet</strong>{% endif %}
+    {% if page.redirect_to %}· Weiterleitung nach <code>{{ page.redirect_to }}</code>{% endif %}
+  </p>
+  {% if page.error %}<p class="msg msg-error">{{ page.error }}</p>{% endif %}
+  <nav class="tabs" aria-label="Gerät">
+    <a href="?device=desktop"{% if device == "desktop" %} aria-current="page"{% endif %}>Desktop</a>
+    <a href="?device=mobile"{% if device == "mobile" %} aria-current="page"{% endif %}>Mobil</a>
+  </nav>
+  {% if shot %}
+    {% if shot.status == "failed" %}
+      <p class="msg msg-error">Screenshot fehlgeschlagen: {{ shot.error }}</p>
+    {% elif shot.status == "skipped" %}
+      <p class="muted">{{ shot.error }}</p>
+    {% endif %}
+    <div class="triple">
+      <figure>
+        <figcaption>Live</figcaption>
+        {% if shot.baseline_path %}<img src="{% url 'portal:review_image' domain.uuid shot.pk 'baseline' %}"
+                                        alt="Live-Stand von {{ page.url }}">{% else %}<p class="muted">nicht vorhanden</p>{% endif %}
+      </figure>
+      <figure>
+        <figcaption>Draft</figcaption>
+        {% if shot.draft_path %}<img src="{% url 'portal:review_image' domain.uuid shot.pk 'draft' %}"
+                                     alt="Draft von {{ page.url }}">{% else %}<p class="muted">nicht vorhanden</p>{% endif %}
+      </figure>
+      <figure>
+        <figcaption>Differenz ({{ shot.diff_pixels }} Pixel)</figcaption>
+        {% if shot.diff_path %}<img src="{% url 'portal:review_image' domain.uuid shot.pk 'diff' %}"
+                                    alt="Differenz von {{ page.url }}">{% else %}<p class="muted">keine Differenz berechnet</p>{% endif %}
+      </figure>
+    </div>
+  {% endif %}
+  <h3>Strukturelle Änderungen</h3>
+  {% if page.struct.css_only %}
+    <p class="msg msg-error">Nur Darstellung geändert (HTML-Inhalt, Texte, Links gleich) – typisch für Änderungen an gemeinsamem CSS.</p>
+  {% endif %}
+  {% if page.struct.title %}<p>Titel: „{{ page.struct.title.old }}“ → „{{ page.struct.title.new }}“</p>{% endif %}
+  {% if page.struct.text %}
+    <h4>Text</h4>
+    <pre class="diff">{% for line in page.struct.text %}{{ line }}
+{% endfor %}
+</pre>
+  {% endif %}
+  {% if page.struct.links %}
+    <h4>Links</h4>
+    <ul>
+      {% for l in page.struct.links.added %}<li>+ <code>{{ l }}</code></li>{% endfor %}
+      {% for l in page.struct.links.removed %}<li>− <code>{{ l }}</code></li>{% endfor %}
+    </ul>
+  {% endif %}
+  {% if page.struct.forms %}
+    <h4>Formularziele</h4>
+    <ul>
+      {% for l in page.struct.forms.added %}<li>+ <code>{{ l }}</code></li>{% endfor %}
+      {% for l in page.struct.forms.removed %}<li>− <code>{{ l }}</code></li>{% endfor %}
+    </ul>
+  {% endif %}
+  {% if page.struct.redirect %}<p>Weiterleitung: <code>{{ page.struct.redirect.old }}</code> → <code>{{ page.struct.redirect.new }}</code></p>{% endif %}
+  {% if not page.struct %}<p class="muted">Keine strukturellen Änderungen.</p>{% endif %}
+</div>

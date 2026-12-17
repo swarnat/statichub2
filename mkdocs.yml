@@ -12,5 +12,6 @@ nav:
   - Benutzerportal: portal.md
   - Deployment und Rollback: deployment.md
   - Freigabemodus und Vorschau: freigabe.md
+  - Visueller Review: review.md
   - Caddy, TLS und DNS: caddy.md
   - Qualitätssicherung: qualitaet.md
