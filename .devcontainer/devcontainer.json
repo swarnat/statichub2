@@ -1,0 +1,42 @@
+{
+  "name": "StaticHub",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/statichub",
+  "shutdownAction": "stopCompose",
+  "remoteUser": "vscode",
+  "forwardPorts": [8000, 8025],
+  "portsAttributes": {
+    "8000": { "label": "Django" },
+    "8025": { "label": "Mailpit" }
+  },
+  "postCreateCommand": "uv sync --all-groups && uv run python manage.py migrate --noinput",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "ms-python.mypy-type-checker",
+        "batisteo.vscode-django",
+        "monosans.djlint",
+        "redhat.vscode-yaml",
+        "ms-azuretools.vscode-docker",
+        "timonwong.shellcheck",
+        "SonarSource.sonarlint-vscode",
+        "yzhang.markdown-all-in-one"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/home/vscode/.venv/bin/python",
+        "python.testing.pytestEnabled": true,
+        "python.testing.pytestArgs": ["tests"],
+        "[python]": {
+          "editor.defaultFormatter": "charliermarsh.ruff",
+          "editor.formatOnSave": true,
+          "editor.codeActionsOnSave": { "source.fixAll.ruff": "explicit" }
+        },
+        "files.associations": { "**/templates/**/*.html": "django-html" },
+        "terminal.integrated.defaultProfile.linux": "zsh"
+      }
+    }
+  }
+}

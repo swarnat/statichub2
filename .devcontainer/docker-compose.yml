@@ -1,0 +1,43 @@
+name: statichub-dev
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: sleep infinity
+    volumes:
+      - ..:/workspaces/statichub:cached
+    environment:
+      DJANGO_SECRET_KEY: dev-only-not-a-secret
+      DJANGO_DEBUG: "true"
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+      DATABASE_URL: postgres://statichub:statichub@postgres:5432/statichub
+      # Eigene venv im Container, damit sie die .venv des Hosts nicht überschreibt
+      UV_PROJECT_ENVIRONMENT: /home/vscode/.venv
+      UV_LINK_MODE: copy
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: statichub
+      POSTGRES_PASSWORD: statichub  # nur lokale Entwicklung
+      POSTGRES_DB: statichub
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U statichub"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+
+volumes:
+  pgdata:

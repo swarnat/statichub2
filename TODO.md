@@ -16,6 +16,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Django-Projekt mit getrennten Settings für Entwicklung, Test und Produktion
 - [x] Konfiguration und Zugangsdaten ausschließlich aus der Laufzeitumgebung
 - [x] Lokales PostgreSQL per Docker Compose, dazu lokale Testdienste für SMTP und HTTP-API
+- [x] Dev Container für VS Code mit PostgreSQL und Mailpit, Start und Stop mit dem VS-Code-Fenster
 - [ ] Eigene Datenbankrolle für Django dokumentieren
 
 ### Lint, Typen, Security
