@@ -2,7 +2,7 @@
 
 ## Ablauf
 
-Die CI baut die Website und lädt den fertigen Webroot als `zip` oder `tar.gz` hoch. Der Name des Ausgabeordners ist beliebig, die Wurzel des Archivs wird zur Wurzel der Website. Eine kopierbare GitLab-Konfiguration liegt in `examples/gitlab-ci.yml`.
+Die CI baut die Website und lädt den fertigen Webroot als `zip` oder `tar.gz` hoch. Der Name des Ausgabeordners ist beliebig, die Wurzel des Archivs wird zur Wurzel der Website. Eine kopierbare GitLab-Konfiguration liegt in `examples/gitlab-ci.yml`. Zum Ausprobieren ohne eigene Website liegt die fertig gepackte Beispielseite unter `examples/plain-site.zip` (Quellen in `examples/plain-site/`).
 
 ```bash
 curl --fail-with-body -X POST https://api.example.net/api/v1/deployments/ \
