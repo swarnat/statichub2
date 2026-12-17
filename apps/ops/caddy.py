@@ -1,0 +1,179 @@
+"""Erzeugt, prüft und aktiviert die Caddy-Konfiguration aus der Datenbank.
+
+Produktionsdomains zeigen auf `domains/<uuid>/live`. Ein normales Deployment
+ändert nur diesen Zeiger und braucht deshalb keinen Reload. Die Konfiguration
+ändert sich nur, wenn Domains oder der LogLynx-Schalter geändert werden.
+"""
+
+import logging
+import os
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from django.conf import settings
+
+from apps.domains.models import Domain
+
+logger = logging.getLogger(__name__)
+_TIMEOUT = 60
+
+
+class CaddyError(Exception):
+    """Konfiguration ungültig oder Caddy nicht erreichbar."""
+
+
+@dataclass(frozen=True)
+class RenderOptions:
+    """Optionen, vor allem für Tests ohne TLS."""
+
+    https: bool = True
+    http_port: int | None = None
+
+
+def _addr(host: str, opts: RenderOptions) -> str:
+    if opts.https:
+        return host
+    return f"http://{host}" + (f":{opts.http_port}" if opts.http_port else "")
+
+
+def _global(opts: RenderOptions) -> str:
+    lines = ["{"]
+    if opts.https:
+        lines += [
+            f"\temail {settings.ACME_EMAIL}",
+            "\ton_demand_tls {",
+            f"\t\task http://{settings.DJANGO_UPSTREAM}/internal/tls/ask?token={{$STATICHUB_INTERNAL_TOKEN}}",
+            "\t}",
+        ]
+    else:
+        lines += ["\tauto_https off", "\tadmin off"]
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def _admin_block(opts: RenderOptions) -> str:
+    return f"""{_addr(settings.ADMIN_HOST, opts)} {{
+	encode zstd gzip
+	@internal path /internal/*
+	respond @internal 404
+	handle_path /static/* {{
+		root * {settings.CADDY_STATIC_ROOT}
+		file_server
+	}}
+	handle {{
+		reverse_proxy {settings.DJANGO_UPSTREAM}
+	}}
+}}"""
+
+
+def _api_block(opts: RenderOptions) -> str:
+    return f"""{_addr(settings.API_HOST, opts)} {{
+	@deploy path /api/v1/deployments /api/v1/deployments/
+	handle @deploy {{
+		request_body {{
+			max_size {settings.UPLOAD_MAX_BYTES}
+		}}
+		reverse_proxy {settings.DJANGO_UPSTREAM}
+	}}
+	handle {{
+		respond 404
+	}}
+}}"""
+
+
+def _preview_block(opts: RenderOptions) -> str:
+    tls = "\ttls {\n\t\ton_demand\n\t}\n" if opts.https else ""
+    addr = _addr("*." + settings.PREVIEW_BASE_DOMAIN, opts)
+    return f"""{addr} {{
+{tls}	encode zstd gzip
+	@internal path /internal/*
+	respond @internal 404
+	reverse_proxy {settings.DJANGO_UPSTREAM}
+}}"""
+
+
+def _production_block(domain: Domain, opts: RenderOptions) -> str:
+    log = ""
+    if domain.loglynx_enabled:
+        log = f"\tlog {{\n\t\toutput file {settings.CADDY_ACCESS_LOG}\n\t\tformat json\n\t}}\n"
+    return f"""{_addr(domain.hostname, opts)} {{
+	encode zstd gzip
+	root * {settings.CADDY_RELEASE_ROOT}/domains/{domain.uuid}/live
+	header X-Content-Type-Options nosniff
+	handle /api/* {{
+		reverse_proxy {settings.DJANGO_UPSTREAM} {{
+			header_up X-StaticHub-Domain {domain.uuid}
+			header_up Host {settings.ADMIN_HOST}
+		}}
+	}}
+	handle {{
+		file_server
+	}}
+{log}}}"""
+
+
+def render_caddyfile(opts: RenderOptions | None = None) -> str:
+    """Erzeugt die vollständige Caddyfile aus den registrierten Domains."""
+    opts = opts or RenderOptions()
+    blocks = [
+        "# Automatisch erzeugt von StaticHub (manage.py sync_caddy). Nicht von Hand ändern.",
+        _global(opts),
+        _admin_block(opts),
+        _api_block(opts),
+        _preview_block(opts),
+    ]
+    blocks += [_production_block(d, opts) for d in Domain.objects.order_by("hostname")]
+    return "\n\n".join(blocks) + "\n"
+
+
+def _caddy_cmd(*args: str) -> list[str]:
+    if not settings.CADDY_BIN:
+        raise CaddyError("STATICHUB_CADDY_BIN ist nicht gesetzt.")
+    return [settings.CADDY_BIN, *args]
+
+
+def _run(cmd: list[str]) -> None:
+    env = {**os.environ, "STATICHUB_INTERNAL_TOKEN": settings.INTERNAL_TOKEN or "unset"}
+    try:
+        result = subprocess.run(  # noqa: S603
+            cmd, capture_output=True, text=True, timeout=_TIMEOUT, check=False, env=env
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise CaddyError(f"Caddy konnte nicht aufgerufen werden: {exc}") from exc
+    if result.returncode != 0:
+        raise CaddyError((result.stderr or result.stdout).strip()[-800:])
+
+
+def validate(config_text: str) -> None:
+    """Prüft die Konfiguration mit `caddy validate`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "Caddyfile"
+        path.write_text(config_text)
+        _run(_caddy_cmd("validate", "--adapter", "caddyfile", "--config", str(path)))
+
+
+def write_atomic(config_text: str, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".new")
+    tmp.write_text(config_text)
+    tmp.replace(target)
+
+
+def sync(*, reload: bool = True) -> bool:
+    """Rendert, prüft und aktiviert die Konfiguration.
+
+    Eine ungültige Konfiguration wird nie geschrieben, der laufende Stand bleibt.
+    Liefert `True`, wenn sich die Datei geändert hat.
+    """
+    text = render_caddyfile()
+    target = Path(settings.CADDY_CONFIG_PATH)
+    if target.exists() and target.read_text() == text:
+        return False
+    if settings.CADDY_BIN:
+        validate(text)
+    write_atomic(text, target)
+    if reload and settings.CADDY_BIN:
+        _run(_caddy_cmd("reload", "--adapter", "caddyfile", "--config", str(target)))
+    return True

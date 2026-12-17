@@ -83,16 +83,16 @@ Qualitätsvorgaben für jede Etappe:
 
 ### Beispiele und Auslieferung
 - [x] Kleine statische Beispielwebsite
-- [ ] Zweites Beispiel mit anderem Generator und anderem Ausgabeordner
+- [x] Zweites Beispiel mit anderem Generator und anderem Ausgabeordner
 - [x] Kopierbare GitLab-CI-Konfiguration mit frei wählbarem Ausgabeordner
-- [ ] Caddy-Grundkonfiguration: statische Auslieferung nach registriertem Hostnamen
-- [ ] Interner Freigabe-Endpunkt für On-Demand-TLS
+- [x] Caddy-Grundkonfiguration: statische Auslieferung nach registriertem Hostnamen
+- [x] Interner Freigabe-Endpunkt für On-Demand-TLS
 
 ### Abnahme Etappe 1
-- [ ] Zwei Repositories mit unterschiedlichen Artefakten deployen unabhängig auf denselben Caddy
-- [ ] Token von Domain A kann nichts für Domain B hochladen
-- [ ] Unvollständiges oder ungültiges Archiv verändert keinen aktiven Stand
-- [ ] Doku: Domains, Rollen, Tokens, Deployment und CI-Beispiel
+- [x] Zwei Repositories mit unterschiedlichen Artefakten deployen unabhängig auf denselben Caddy
+- [x] Token von Domain A kann nichts für Domain B hochladen
+- [x] Unvollständiges oder ungültiges Archiv verändert keinen aktiven Stand
+- [x] Doku: Domains, Rollen, Tokens, Deployment und CI-Beispiel
 
 ## Etappe 2 – Freigabe und Preview
 
@@ -104,7 +104,7 @@ Qualitätsvorgaben für jede Etappe:
 - [ ] Zugriffsschutz der Vorschau: Login oder befristeter, widerrufbarer Freigabelink
 - [ ] Freigabelinks an die konkrete Revision gebunden, ungültig beim Wechsel
 - [ ] Keine Admin-Sitzungen und keine Produktions-Secrets in der Preview
-- [ ] Wildcard-DNS und Zertifikat für Preview-Hosts dokumentieren
+- [x] Wildcard-DNS und Zertifikat für Preview-Hosts dokumentieren
 - [ ] Freigabe nennt explizit Draft und Vergleichsbasis
 - [ ] Neuer Review nötig, wenn sich Draft, Live-Stand oder geprüfte Konfiguration geändert hat
 - [ ] Veraltete Freigabe scheitert sauber

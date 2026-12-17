@@ -11,4 +11,5 @@ nav:
   - Lokales Setup: lokales-setup.md
   - Benutzerportal: portal.md
   - Deployment und Rollback: deployment.md
+  - Caddy, TLS und DNS: caddy.md
   - Qualitätssicherung: qualitaet.md

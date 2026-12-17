@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "apps.domains",
     "apps.releases",
     "apps.portal",
+    "apps.ops",
 ]
 
 MIDDLEWARE = [
@@ -96,3 +97,21 @@ MIN_FREE_BYTES = env.int("STATICHUB_MIN_FREE_BYTES", default=512 * 1024 * 1024)
 LOGIN_URL = "portal:login"
 LOGIN_REDIRECT_URL = "portal:dashboard"
 LOGOUT_REDIRECT_URL = "portal:login"
+
+# Betrieb: Caddy und interne Endpunkte
+INTERNAL_TOKEN = env.str("STATICHUB_INTERNAL_TOKEN", default="")
+DJANGO_UPSTREAM = env.str("STATICHUB_UPSTREAM", default="127.0.0.1:8000")
+CADDY_BIN = env.str("STATICHUB_CADDY_BIN", default="")
+CADDY_CONFIG_PATH = Path(
+    env.str("STATICHUB_CADDY_CONFIG", default=str(BASE_DIR / "var" / "caddy" / "Caddyfile"))
+)
+CADDY_AUTO_SYNC = env.bool("STATICHUB_CADDY_AUTO_SYNC", default=False)
+CADDY_RELEASE_ROOT = env.str("STATICHUB_CADDY_RELEASE_ROOT", default=str(RELEASE_ROOT))
+CADDY_STATIC_ROOT = env.str("STATICHUB_CADDY_STATIC_ROOT", default=str(STATIC_ROOT))
+CADDY_ACCESS_LOG = env.str("STATICHUB_ACCESS_LOG", default="/var/log/statichub/access.log")
+ACME_EMAIL = env.str("STATICHUB_ACME_EMAIL", default="admin@example.net")
+
+# Plattform-Hosts und alle Draft-Subdomains sind immer erlaubt.
+for _host in (ADMIN_HOST, API_HOST, REVIEW_HOST, "." + PREVIEW_BASE_DOMAIN):
+    if _host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_host)

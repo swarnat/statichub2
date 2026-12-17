@@ -1,0 +1,11 @@
+# Variante für ein Projekt mit eigenem Generator und anderem Ausgabeordner (_site).
+# Gleicher Deploy-Job wie in examples/gitlab-ci.yml, nur OUTPUT_DIR und Build unterscheiden sich.
+include:
+  - local: examples/gitlab-ci.yml
+
+variables:
+  OUTPUT_DIR: _site
+
+build:
+  script:
+    - python3 build.py "$OUTPUT_DIR"

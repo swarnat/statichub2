@@ -1,0 +1,20 @@
+"""Interne Endpunkte (nur für Caddy auf demselben Host, zusätzlich mit Token)."""
+
+import hmac
+
+from django.conf import settings
+from django.http import HttpRequest, HttpResponse
+from django.views.decorators.http import require_GET
+
+from apps.domains.hosts import classify_host
+
+
+@require_GET
+def tls_ask(request: HttpRequest) -> HttpResponse:
+    """Antwort für Caddys On-Demand-TLS: 200 nur für registrierte Hosts."""
+    expected = settings.INTERNAL_TOKEN
+    given = request.GET.get("token", "")
+    if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
+        return HttpResponse(status=403)
+    host = request.GET.get("domain", "")
+    return HttpResponse(status=200 if classify_host(host) else 404)

@@ -1,0 +1,264 @@
+"""Tests der Caddy-Konfiguration, des TLS-Freigabe-Endpunkts und des Syncs."""
+
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import Client
+
+from apps.domains.hosts import HostKind, classify_host
+from apps.domains.models import Domain
+from apps.ops import caddy
+from apps.ops.caddy import RenderOptions, render_caddyfile
+
+
+@pytest.fixture
+def domains(db: None) -> tuple[Domain, Domain]:
+    return (
+        Domain.objects.create(hostname="a.example.de", loglynx_enabled=True),
+        Domain.objects.create(hostname="b.example.de"),
+    )
+
+
+def test_render_contains_domain_roots_by_uuid(domains: tuple[Domain, Domain]) -> None:
+    a, b = domains
+    text = render_caddyfile()
+    assert f"/domains/{a.uuid}/live" in text
+    assert f"/domains/{b.uuid}/live" in text
+    assert "a.example.de {" in text
+    assert "admin.example.net {" in text
+    assert "api.example.net {" in text
+    assert "*.preview.example.net {" in text
+    assert "ask http://127.0.0.1:8000/internal/tls/ask" in text
+    assert f"header_up X-StaticHub-Domain {a.uuid}" in text
+
+
+def test_access_log_only_for_enabled_domains(domains: tuple[Domain, Domain]) -> None:
+    text = render_caddyfile()
+    a_block = text.split("a.example.de {")[1].split("\n}\n")[0]
+    b_block = text.split("b.example.de {")[1].split("\n}\n")[0]
+    assert "format json" in a_block
+    assert "log {" not in b_block
+    assert text.count("format json") == 1
+    # Plattform- und Preview-Hosts loggen nie
+    admin_block = text.split("admin.example.net {")[1].split("\n}\n")[0]
+    assert "log" not in admin_block
+
+
+def test_internal_paths_blocked_on_public_hosts(db: None) -> None:
+    text = render_caddyfile()
+    assert text.count("@internal path /internal/*") == 2
+
+
+def test_http_only_render_for_tests(domains: tuple[Domain, Domain]) -> None:
+    text = render_caddyfile(RenderOptions(https=False, http_port=8081))
+    assert "http://a.example.de:8081 {" in text
+    assert "auto_https off" in text
+    assert "on_demand" not in text
+
+
+def test_hostname_change_does_not_change_root(domains: tuple[Domain, Domain]) -> None:
+    a, _ = domains
+    before = render_caddyfile()
+    a.hostname = "neu.example.de"
+    a.save()
+    after = render_caddyfile()
+    assert f"/domains/{a.uuid}/live" in after
+    assert "neu.example.de {" in after
+    assert "a.example.de {" in before
+
+
+# --- TLS-Freigabe ---------------------------------------------------------------
+
+
+def test_tls_ask(client: Client, domains: tuple[Domain, Domain], settings: Any) -> None:
+    settings.INTERNAL_TOKEN = "geheim"
+    a, _ = domains
+    ok = {"token": "geheim"}
+    assert client.get("/internal/tls/ask", {**ok, "domain": "a.example.de"}).status_code == 200
+    assert client.get("/internal/tls/ask", {**ok, "domain": "A.Example.DE"}).status_code == 200
+    assert client.get("/internal/tls/ask", {**ok, "domain": a.draft_hostname}).status_code == 200
+    assert client.get("/internal/tls/ask", {**ok, "domain": "admin.example.net"}).status_code == 200
+    assert client.get("/internal/tls/ask", {**ok, "domain": "fremd.example.org"}).status_code == 404
+    assert (
+        client.get(
+            "/internal/tls/ask", {**ok, "domain": "d-nope12.preview.example.net"}
+        ).status_code
+        == 404
+    )
+    assert client.get("/internal/tls/ask", {**ok, "domain": ""}).status_code == 404
+
+
+def test_tls_ask_requires_token(
+    client: Client, domains: tuple[Domain, Domain], settings: Any
+) -> None:
+    settings.INTERNAL_TOKEN = "geheim"
+    query = {"domain": "a.example.de"}
+    assert client.get("/internal/tls/ask", query).status_code == 403
+    assert client.get("/internal/tls/ask", {**query, "token": "falsch"}).status_code == 403
+    settings.INTERNAL_TOKEN = ""
+    assert client.get("/internal/tls/ask", {**query, "token": ""}).status_code == 403
+
+
+def test_classify_host(domains: tuple[Domain, Domain]) -> None:
+    a, _ = domains
+    match = classify_host("a.example.de:443")
+    assert match is not None
+    assert (match.kind, match.domain) == (HostKind.PRODUCTION, a)
+    draft = classify_host(a.draft_hostname)
+    assert draft is not None
+    assert draft.kind == HostKind.DRAFT
+    assert classify_host("review.example.net") == classify_host("REVIEW.example.net")
+    assert classify_host("api.example.net").kind == HostKind.API  # type: ignore[union-attr]
+    assert classify_host("a b") is None
+
+
+# --- Sync -----------------------------------------------------------------------
+
+
+def test_sync_writes_only_validated_config(
+    domains: tuple[Domain, Domain], tmp_path: Path, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.CADDY_CONFIG_PATH = tmp_path / "Caddyfile"
+    settings.CADDY_BIN = "caddy"
+    calls: list[list[str]] = []
+    monkeypatch.setattr(caddy, "_run", calls.append)
+    assert caddy.sync() is True
+    assert (tmp_path / "Caddyfile").read_text() == render_caddyfile()
+    assert [c[1] for c in calls] == ["validate", "reload"]
+    assert caddy.sync() is False  # unverändert, kein erneuter Reload
+    assert len(calls) == 2
+
+
+def test_invalid_config_is_never_written(
+    domains: tuple[Domain, Domain], tmp_path: Path, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.CADDY_CONFIG_PATH = tmp_path / "Caddyfile"
+    settings.CADDY_BIN = "caddy"
+    (tmp_path / "Caddyfile").write_text("alt")
+
+    def fail(cmd: list[str]) -> None:
+        raise caddy.CaddyError("kaputt")
+
+    monkeypatch.setattr(caddy, "_run", fail)
+    with pytest.raises(caddy.CaddyError):
+        caddy.sync()
+    assert (tmp_path / "Caddyfile").read_text() == "alt"
+
+
+def test_sync_without_binary_only_writes(
+    domains: tuple[Domain, Domain], tmp_path: Path, settings: Any
+) -> None:
+    settings.CADDY_CONFIG_PATH = tmp_path / "x" / "Caddyfile"
+    settings.CADDY_BIN = ""
+    assert caddy.sync() is True
+    assert (tmp_path / "x" / "Caddyfile").exists()
+    with pytest.raises(caddy.CaddyError, match="nicht gesetzt"):
+        caddy._caddy_cmd("validate")
+
+
+def test_sync_command(
+    domains: tuple[Domain, Domain],
+    tmp_path: Path,
+    settings: Any,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings.CADDY_CONFIG_PATH = tmp_path / "Caddyfile"
+    settings.CADDY_BIN = ""
+    call_command("sync_caddy", "--print")
+    assert "admin.example.net {" in capsys.readouterr().out
+    call_command("sync_caddy")
+    assert "aktualisiert" in capsys.readouterr().out
+    call_command("sync_caddy")
+    assert "Keine Änderung" in capsys.readouterr().out
+    settings.CADDY_BIN = "caddy"
+    settings.CADDY_CONFIG_PATH = tmp_path / "neu"
+    with pytest.raises(CommandError):
+        call_command("sync_caddy")  # caddy fehlt oder Konfiguration wird abgelehnt
+
+
+def test_run_reports_missing_binary(settings: Any) -> None:
+    with pytest.raises(caddy.CaddyError):
+        caddy._run(["/nicht/vorhanden/caddy"])
+
+
+def test_run_reports_failure(tmp_path: Path) -> None:
+    with pytest.raises(caddy.CaddyError):
+        caddy._run(["false"])
+
+
+def test_domain_changes_trigger_sync_only_when_enabled(
+    db: None,
+    tmp_path: Path,
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    calls: list[int] = []
+    monkeypatch.setattr(caddy, "sync", lambda **_k: calls.append(1))
+    settings.CADDY_AUTO_SYNC = False
+    with django_capture_on_commit_callbacks(execute=True):
+        Domain.objects.create(hostname="x.example.de")
+    assert calls == []
+    settings.CADDY_AUTO_SYNC = True
+    with django_capture_on_commit_callbacks(execute=True):
+        d = Domain.objects.create(hostname="y.example.de")
+    assert len(calls) == 1
+    with django_capture_on_commit_callbacks(execute=True):
+        d.delete()
+    assert len(calls) == 2
+
+
+def test_sync_failure_in_signal_is_logged_not_raised(
+    db: None,
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    def boom(**_k: object) -> None:
+        raise caddy.CaddyError("x")
+
+    monkeypatch.setattr(caddy, "sync", boom)
+    settings.CADDY_AUTO_SYNC = True
+    with django_capture_on_commit_callbacks(execute=True):
+        Domain.objects.create(hostname="z.example.de")
+    assert Domain.objects.filter(hostname="z.example.de").exists()
+
+
+# --- Echte Validierung mit Caddy (Docker) ---------------------------------------
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="Docker nicht verfügbar")
+def test_generated_caddyfile_is_valid_for_real_caddy(
+    domains: tuple[Domain, Domain], tmp_path: Path
+) -> None:
+    (tmp_path / "Caddyfile").write_text(render_caddyfile())
+    result = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "-e",
+            "STATICHUB_INTERNAL_TOKEN=x",
+            "-v",
+            f"{tmp_path}:/etc/caddy:ro",
+            "caddy:2",
+            "caddy",
+            "validate",
+            "--adapter",
+            "caddyfile",
+            "--config",
+            "/etc/caddy/Caddyfile",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    if "Unable to find image" in result.stderr and result.returncode != 0:
+        pytest.skip("Caddy-Image nicht verfügbar")
+    assert result.returncode == 0, result.stderr
