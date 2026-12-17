@@ -1,0 +1,20 @@
+"""Die Beispiel-Umgebungsdateien dürfen nur Variablen nennen, die die Einstellungen auch lesen."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+EXAMPLES = ["deploy/systemd/statichub.env.example", ".env.example"]
+
+
+def _declared(path: Path) -> set[str]:
+    return set(re.findall(r"^([A-Z][A-Z0-9_]+)=", path.read_text(), flags=re.MULTILINE))
+
+
+@pytest.mark.parametrize("example", EXAMPLES)
+def test_example_variables_are_read_by_settings(example: str) -> None:
+    settings_text = (ROOT / "config/settings/base.py").read_text()
+    unknown = {name for name in _declared(ROOT / example) if f'"{name}"' not in settings_text}
+    assert not unknown, f"{example} nennt Variablen, die keine Einstellung liest: {sorted(unknown)}"

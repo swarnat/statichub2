@@ -2,13 +2,22 @@
 
 StaticHub betreibt mehrere statische Websites auf einem gemeinsamen Server. Jedes Projekt veröffentlicht unabhängig aus seiner CI. Im Freigabemodus prüft ein Mensch jede Revision visuell, bevor sie live geht.
 
-Diese Dokumentation richtet sich an Plattform-Admins und wächst mit jeder Etappe der Umsetzung.
+Diese Dokumentation richtet sich an Plattform-Admins.
 
-| Bereich | Status |
+## Einstieg
+
+- **Neue Installation:** [Setup auf einem Server](setup.md)
+- **Entwicklung:** [Lokales Setup](lokales-setup.md)
+- **Laufender Betrieb:** [Betrieb](betrieb.md), [Caddy, TLS und DNS](caddy.md)
+
+## Funktionsumfang
+
+| Bereich | Seite |
 |---|---|
-| Fundament und Qualitätssicherung | in Arbeit |
-| Release-Verwaltung | geplant |
-| Freigabe und Preview | geplant |
-| Visueller Review | geplant |
-| Dynamische Funktionen | geplant |
-| LogLynx und Betrieb | geplant |
+| Domains, Rechte, Portal | [Benutzerportal](portal.md) |
+| Deployments, Revisionen, Rollback | [Deployment und Rollback](deployment.md) |
+| Freigabemodus und Draft-Vorschau | [Freigabemodus und Vorschau](freigabe.md) |
+| Visueller Review | [Visueller Review](review.md) |
+| Formular-Mail und HTTP-Lesen | [Dynamische Funktionen](funktionen.md) |
+| Zugriffsstatistik | [Statistik](statistik.md) |
+| Backup, Restore, Fehlersuche | [Betrieb](betrieb.md) |

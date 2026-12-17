@@ -16,6 +16,8 @@ Django und LogLynx lauschen nur auf `127.0.0.1`. Caddy liest die Release-Dateien
 
 ## Einrichtung
 
+Die vollständige Anleitung steht unter [Setup auf einem Server](setup.md). Hier die Kurzfassung:
+
 1. Benutzer `statichub` (und `loglynx`) anlegen, Verzeichnisse `/opt/statichub`, `/var/lib/statichub`, `/var/log/statichub`, `/etc/statichub` anlegen.
 2. Abhängigkeiten installieren: `uv sync --no-dev` und `uv run playwright install --with-deps chromium` (mit `PLAYWRIGHT_BROWSERS_PATH=/var/lib/statichub/browsers`).
 3. `deploy/systemd/statichub.env.example` nach `/etc/statichub/statichub.env` kopieren, Werte setzen, Modus `0640`, Gruppe `statichub`. **Die Datei gehört nie ins Repository.**

@@ -55,6 +55,9 @@ uv run mkdocs build --strict
 - Admin-Dokumentation liegt in `pages/` (MkDocs, Material-Theme, Deutsch) und wird über GitHub Pages veröffentlicht.
 - Jede Etappe ergänzt die zugehörigen Seiten. Zielgruppe sind Plattform-Admins, nicht Entwickler.
 - Dokumentation und Code ändern sich im selben Commit. `mkdocs build --strict` muss ohne Warnung durchlaufen.
+- **Bei jeder Änderung prüfst du `pages/` auf Aktualisierungsbedarf**, nicht nur bei neuen Funktionen. Das gilt für Code, Einstellungen und Umgebungsvariablen, Management-Befehle, Units und Skripte unter `deploy/`, Abhängigkeiten und Abläufe. Gehe die Seiten durch, die das Thema berühren, und passe sie an. Nenne im Abschlussbericht, welche Seiten du geprüft und geändert hast. Auch „keine Änderung nötig“ ist ein Ergebnis, das du bewusst feststellst.
+- Pflichtseite ist `pages/setup.md` („Setup auf einem Server“): Sie beschreibt die Installation von einer leeren VM bis zur Abnahme und bleibt zu Units, Beispiel-Umgebungsdatei, Verzeichnissen, Rechten und Befehlen in `deploy/` deckungsgleich. Ändert sich einer dieser Punkte, ändert sich die Seite im selben Commit.
+- Die Übersicht `pages/index.md` und die Navigation in `mkdocs.yml` müssen den tatsächlichen Stand zeigen. Veraltete Statusangaben („geplant“, „in Arbeit“) werden entfernt.
 
 ## Abschlussbericht je Umsetzung
 
@@ -63,3 +66,5 @@ Jede Antwort nach einer Umsetzung enthält:
 2. Automatische Prüfungen mit Ergebnis, getrennt aufgeführt.
 3. Die deutsche Testcheckliste für Stefan (siehe Regel 4).
 4. Offene Punkte und nicht ausgeführte Prüfungen.
+
+Im Bericht steht außerdem eine Zeile zur Dokumentation: welche Seiten unter `pages/` geprüft und welche geändert wurden.
