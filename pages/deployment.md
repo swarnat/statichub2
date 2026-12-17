@@ -1,0 +1,68 @@
+# Deployment und Rollback
+
+## Ablauf
+
+Die CI baut die Website und lädt den fertigen Webroot als `zip` oder `tar.gz` hoch. Der Name des Ausgabeordners ist beliebig, die Wurzel des Archivs wird zur Wurzel der Website. Eine kopierbare GitLab-Konfiguration liegt in `examples/gitlab-ci.yml`.
+
+```bash
+curl --fail-with-body -X POST https://api.example.net/api/v1/deployments/ \
+  -H "Authorization: Bearer $STATICHUB_TOKEN" \
+  -H "Idempotency-Key: $CI_PIPELINE_ID-$CI_JOB_ID" \
+  -H "X-StaticHub-Commit: $CI_COMMIT_SHA" \
+  --data-binary @site.tar.gz
+```
+
+Die Domain ergibt sich ausschließlich aus dem Token. Ein Token kann nur für seine eigene Domain hochladen und hat sonst keine Rechte.
+
+| Header | Bedeutung |
+|---|---|
+| `Authorization: Bearer …` | Deploy-Token der Domain (Pflicht) |
+| `Idempotency-Key` | Wiederholter Upload mit gleichen Daten liefert dieselbe Revision, andere Daten mit gleicher Kennung ergeben `409` |
+| `X-StaticHub-Commit`, `X-StaticHub-Pipeline` | Herkunft, wird mit der Revision gespeichert |
+| `X-StaticHub-SHA256` | Prüfsumme des Archivs, wird serverseitig geprüft |
+
+## Antworten
+
+| Status | Bedeutung |
+|---|---|
+| `201` / `200` | Revision angenommen / identische Wiederholung |
+| `400` | Archiv ungültig, unvollständig oder Prüfsumme falsch |
+| `401` | Token fehlt, ist ungültig oder widerrufen |
+| `409` | Idempotenzkennung mit anderen Daten verwendet |
+| `413` | Archiv zu groß |
+| `507` | Zu wenig freier Speicher, der bisherige Stand bleibt unverändert |
+
+## Archivprüfung
+
+Erlaubt sind nur reguläre Dateien und Verzeichnisse. Abgelehnt werden unter anderem Pfade mit `..`, absolute Pfade, Symlinks, Hardlinks, Gerätedateien, doppelte Einträge, verschlüsselte oder beschädigte Archive sowie Archive über den Größen- und Dateilimits. Entpackt wird zuerst in einen privaten Staging-Bereich. Erst nach erfolgreicher Prüfung wird der Stand in den Release-Speicher übernommen.
+
+Die Grenzen sind über Umgebungsvariablen einstellbar: `STATICHUB_UPLOAD_MAX_BYTES`, `STATICHUB_UNPACKED_MAX_BYTES`, `STATICHUB_UNPACKED_MAX_FILE_BYTES`, `STATICHUB_UNPACKED_MAX_FILES`, `STATICHUB_MIN_FREE_BYTES`.
+
+## Release-Speicher
+
+```text
+artifacts/<inhalts-hash>/   entpackter Webroot, identische Inhalte werden nur einmal gespeichert
+revisions/<id>              Verweis auf den Artefakt-Ordner
+live/<hostname>             Live-Zeiger, maßgeblicher Live-Stand (Caddy liefert diesen Ordner aus)
+.staging/                   private Zwischenablage laufender Uploads
+```
+
+Revisionen werden nie automatisch gelöscht, auch ersetzte nicht.
+
+## Rollback
+
+```bash
+uv run python manage.py rollback_domain verein.example.de 3
+```
+
+Aktiviert Revision 3 ohne Neubau und schreibt einen Audit-Eintrag (im Admin unter „Release events“). Die Revision muss zur Domain gehören.
+
+## Wiederherstellung nach einem Abbruch
+
+Dateisystem-Wechsel und Datenbank-Commit lassen sich nicht gemeinsam abschließen. Der Live-Zeiger ist deshalb maßgeblich. Nach einem Absturz oder Neustart gleicht dieser Befehl beides an:
+
+```bash
+uv run python manage.py reconcile_releases
+```
+
+Zeigt der Zeiger auf eine bekannte Revision, übernimmt die Datenbank ihn. Fehlt der Zeiger oder zeigt er auf eine unbekannte Revision, wird er aus der Datenbank neu gesetzt. Jede Korrektur steht im Audit.

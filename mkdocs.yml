@@ -9,4 +9,5 @@ nav:
   - Überblick: index.md
   - Architektur: architektur.md
   - Lokales Setup: lokales-setup.md
+  - Deployment und Rollback: deployment.md
   - Qualitätssicherung: qualitaet.md

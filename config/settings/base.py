@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "apps.core",
     "apps.domains",
+    "apps.releases",
 ]
 
 MIDDLEWARE = [
@@ -80,3 +81,11 @@ ADMIN_HOST = env.str("STATICHUB_ADMIN_HOST", default="admin.example.net")
 API_HOST = env.str("STATICHUB_API_HOST", default="api.example.net")
 REVIEW_HOST = env.str("STATICHUB_REVIEW_HOST", default="review.example.net")
 PREVIEW_BASE_DOMAIN = env.str("STATICHUB_PREVIEW_DOMAIN", default="preview.example.net")
+
+# Release-Speicher und Upload-Grenzen
+RELEASE_ROOT = Path(env.str("STATICHUB_RELEASE_ROOT", default=str(BASE_DIR / "var" / "releases")))
+UPLOAD_MAX_BYTES = env.int("STATICHUB_UPLOAD_MAX_BYTES", default=200 * 1024 * 1024)
+UNPACKED_MAX_BYTES = env.int("STATICHUB_UNPACKED_MAX_BYTES", default=1024 * 1024 * 1024)
+UNPACKED_MAX_FILE_BYTES = env.int("STATICHUB_UNPACKED_MAX_FILE_BYTES", default=200 * 1024 * 1024)
+UNPACKED_MAX_FILES = env.int("STATICHUB_UNPACKED_MAX_FILES", default=20000)
+MIN_FREE_BYTES = env.int("STATICHUB_MIN_FREE_BYTES", default=512 * 1024 * 1024)

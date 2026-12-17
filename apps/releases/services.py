@@ -1,0 +1,256 @@
+"""Upload-Annahme, Live-Schaltung, Rollback und Wiederherstellung.
+
+Serialisiert wird pro Domain über eine Zeilensperre auf der Domain. Der
+Live-Zeiger im Dateisystem (`live/<hostname>`) ist der maßgebliche Live-Stand.
+Datenbank und Dateisystem lassen sich nicht gemeinsam committen, daher gleicht
+`reconcile` beide nach einem Abbruch wieder an.
+"""
+
+import hashlib
+import logging
+from collections.abc import Callable
+from contextlib import suppress
+from dataclasses import dataclass
+from pathlib import Path
+from typing import IO
+
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Max
+
+from apps.domains.models import DeployToken, Domain
+from apps.domains.permissions import DomainPermission, has_domain_permission
+
+from . import storage
+from .archive import ExtractResult, extract_archive
+from .errors import (
+    ChecksumMismatchError,
+    IdempotencyConflictError,
+    RollbackError,
+    UploadTooLargeError,
+)
+from .models import ReleaseEvent, Revision
+
+logger = logging.getLogger(__name__)
+_CHUNK = 1024 * 1024
+
+
+@dataclass(frozen=True)
+class UploadMeta:
+    """Metadaten, die die CI zum Upload mitgibt."""
+
+    git_commit: str = ""
+    pipeline_ref: str = ""
+    idempotency_key: str | None = None
+    expected_sha256: str | None = None
+
+
+@dataclass(frozen=True)
+class UploadResult:
+    revision: Revision
+    created: bool
+    live: bool
+
+
+def _save_upload(stream: IO[bytes], destination: Path) -> tuple[str, int]:
+    digest = hashlib.sha256()
+    size = 0
+    with destination.open("wb") as out:
+        while chunk := stream.read(_CHUNK):
+            size += len(chunk)
+            if size > settings.UPLOAD_MAX_BYTES:
+                raise UploadTooLargeError("Das Archiv überschreitet die maximale Uploadgröße.")
+            digest.update(chunk)
+            out.write(chunk)
+    return digest.hexdigest(), size
+
+
+def _fingerprint(revision: Revision) -> tuple[str, str, str]:
+    return (revision.archive_sha256, revision.git_commit, revision.pipeline_ref)
+
+
+def _replay(domain: Domain, meta: UploadMeta, archive_sha256: str) -> Revision | None:
+    """Liefert die bereits angenommene Revision zur Idempotenzkennung oder `None`."""
+    if not meta.idempotency_key:
+        return None
+    existing = Revision.objects.filter(domain=domain, idempotency_key=meta.idempotency_key).first()
+    if existing is None:
+        return None
+    if _fingerprint(existing) != (archive_sha256, meta.git_commit, meta.pipeline_ref):
+        raise IdempotencyConflictError(
+            "Die Idempotenzkennung wurde bereits mit anderen Daten verwendet."
+        )
+    return existing
+
+
+def accept_upload(
+    token: DeployToken, stream: IO[bytes], meta: UploadMeta, content_length: int | None = None
+) -> UploadResult:
+    """Nimmt ein Archiv an. Bei jedem Fehler bleiben Live-Stand und Draft unverändert."""
+    domain = token.domain
+    if content_length is not None and content_length > settings.UPLOAD_MAX_BYTES:
+        raise UploadTooLargeError("Das Archiv überschreitet die maximale Uploadgröße.")
+    storage.check_free_space(content_length or 0)
+    with storage.staging_dir() as staging:
+        archive_file = staging / "upload.bin"
+        archive_sha256, _size = _save_upload(stream, archive_file)
+        if meta.expected_sha256 and meta.expected_sha256.lower() != archive_sha256:
+            raise ChecksumMismatchError("Die Prüfsumme des Archivs stimmt nicht überein.")
+        replayed = _replay(domain, meta, archive_sha256)
+        if replayed is not None:
+            return UploadResult(replayed, created=False, live=_is_live(replayed))
+        extracted_dir = staging / "content"
+        extracted_dir.mkdir(mode=0o755)
+        extracted = extract_archive(archive_file, extracted_dir)
+        storage.install_artifact(extracted_dir, extracted.content_hash)
+        return _register_revision(token, meta, archive_sha256, extracted)
+
+
+def _is_live(revision: Revision) -> bool:
+    return Domain.objects.filter(pk=revision.domain_id, live_revision=revision).exists()
+
+
+def _register_revision(
+    token: DeployToken, meta: UploadMeta, archive_sha256: str, extracted: ExtractResult
+) -> UploadResult:
+    with transaction.atomic():
+        domain = Domain.objects.select_for_update().get(pk=token.domain_id)
+        replayed = _replay(domain, meta, archive_sha256)
+        if replayed is not None:
+            return UploadResult(replayed, created=False, live=_is_live(replayed))
+        number = (domain.revisions.aggregate(m=Max("number"))["m"] or 0) + 1
+        revision = Revision.objects.create(
+            domain=domain,
+            number=number,
+            artifact_hash=extracted.content_hash,
+            archive_sha256=archive_sha256,
+            git_commit=meta.git_commit,
+            pipeline_ref=meta.pipeline_ref,
+            idempotency_key=meta.idempotency_key or None,
+            file_count=extracted.file_count,
+            total_bytes=extracted.total_bytes,
+            uploaded_by_token=token,
+        )
+        storage.link_revision(revision.pk, revision.artifact_hash)
+        if domain.mode == Domain.Mode.DIRECT:
+            _switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE, actor_token=token)
+            return UploadResult(revision, created=True, live=True)
+        _set_draft(domain, revision, actor_token=token)
+        return UploadResult(revision, created=True, live=False)
+
+
+def _set_draft(domain: Domain, revision: Revision, actor_token: DeployToken | None) -> None:
+    previous = domain.draft_revision
+    domain.draft_revision = revision
+    domain.save(update_fields=["draft_revision"])
+    ReleaseEvent.objects.create(
+        domain=domain,
+        action=ReleaseEvent.Action.UPLOAD_DRAFT,
+        revision=revision,
+        previous_revision=previous,
+        actor_token=actor_token,
+    )
+
+
+def _switch_live(
+    domain: Domain,
+    revision: Revision,
+    action: str,
+    actor_token: DeployToken | None = None,
+    actor_user: User | None = None,
+) -> None:
+    """Schaltet den Live-Zeiger um. Muss unter der Domain-Sperre laufen.
+
+    Scheitert danach die Transaktion, wird der Zeiger wieder zurückgesetzt.
+    """
+    previous = domain.live_revision
+    previous_pointer = storage.read_live_pointer(domain.hostname)
+    storage.set_live_pointer(domain.hostname, revision.pk)
+    try:
+        domain.live_revision = revision
+        domain.save(update_fields=["live_revision"])
+        ReleaseEvent.objects.create(
+            domain=domain,
+            action=action,
+            revision=revision,
+            previous_revision=previous,
+            actor_token=actor_token,
+            actor_user=actor_user,
+        )
+    except BaseException:
+        if previous_pointer is not None:
+            with suppress(OSError):
+                storage.set_live_pointer(domain.hostname, previous_pointer)
+        raise
+
+
+def _rollback(domain_id: int, revision_id: int, actor_user: User | None) -> Revision:
+    with transaction.atomic():
+        domain = Domain.objects.select_for_update().get(pk=domain_id)
+        revision = Revision.objects.filter(pk=revision_id, domain=domain).first()
+        if revision is None:
+            raise RollbackError("Die Revision gehört nicht zu dieser Domain.")
+        if domain.live_revision_id == revision.pk:
+            raise RollbackError("Diese Revision ist bereits live.")
+        storage.link_revision(revision.pk, revision.artifact_hash)
+        _switch_live(domain, revision, ReleaseEvent.Action.ROLLBACK, actor_user=actor_user)
+        return revision
+
+
+def rollback_revision(user: User, domain: Domain, revision: Revision) -> Revision:
+    """Aktiviert eine vorhandene Revision ohne Neubau. Erfordert das Prüfrecht."""
+    if not has_domain_permission(user, domain, DomainPermission.REVIEW):
+        raise PermissionDenied
+    return _rollback(domain.pk, revision.pk, user)
+
+
+def rollback_revision_as_operator(domain: Domain, revision: Revision) -> Revision:
+    """Rollback für den Betrieb auf dem Server (Kommandozeile)."""
+    return _rollback(domain.pk, revision.pk, None)
+
+
+def reconcile(domain: Domain) -> str:
+    """Gleicht Datenbank und Live-Zeiger nach einem Abbruch an.
+
+    Der Zeiger ist maßgeblich, solange er auf eine bekannte Revision der Domain
+    zeigt. Sonst wird er aus der Datenbank neu gesetzt.
+    Liefert `unchanged`, `recovered` (Datenbank angepasst) oder `repaired` (Zeiger gesetzt).
+    """
+    with transaction.atomic():
+        locked = Domain.objects.select_for_update().get(pk=domain.pk)
+        pointer_id = storage.read_live_pointer(locked.hostname)
+        pointed = (
+            Revision.objects.filter(pk=pointer_id, domain=locked).first() if pointer_id else None
+        )
+        if pointed is not None:
+            if locked.live_revision_id == pointed.pk:
+                return "unchanged"
+            previous = locked.live_revision
+            locked.live_revision = pointed
+            locked.save(update_fields=["live_revision"])
+            ReleaseEvent.objects.create(
+                domain=locked,
+                action=ReleaseEvent.Action.RECOVERED,
+                revision=pointed,
+                previous_revision=previous,
+            )
+            return "recovered"
+        if locked.live_revision is not None:
+            storage.link_revision(locked.live_revision.pk, locked.live_revision.artifact_hash)
+            storage.set_live_pointer(locked.hostname, locked.live_revision.pk)
+            ReleaseEvent.objects.create(
+                domain=locked,
+                action=ReleaseEvent.Action.REPAIRED,
+                revision=locked.live_revision,
+            )
+            return "repaired"
+        return "unchanged"
+
+
+def reconcile_all(report: Callable[[str, str], None] | None = None) -> None:
+    for domain in Domain.objects.all():
+        outcome = reconcile(domain)
+        if report:
+            report(domain.hostname, outcome)

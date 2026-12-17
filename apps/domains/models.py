@@ -41,6 +41,12 @@ class Domain(models.Model):
         max_length=16, unique=True, default=generate_draft_label, editable=False
     )
     loglynx_enabled = models.BooleanField(default=False)
+    live_revision = models.ForeignKey(
+        "releases.Revision", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    draft_revision = models.ForeignKey(
+        "releases.Revision", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

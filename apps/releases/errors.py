@@ -1,0 +1,38 @@
+"""Fehler der Upload- und Release-Verarbeitung mit HTTP-Status und Code."""
+
+
+class ReleaseError(Exception):
+    """Basisklasse. `code` ist maschinenlesbar, die Meldung verständlich."""
+
+    status = 400
+    code = "release_error"
+
+
+class InvalidArchiveError(ReleaseError):
+    status = 400
+    code = "invalid_archive"
+
+
+class UploadTooLargeError(ReleaseError):
+    status = 413
+    code = "upload_too_large"
+
+
+class ChecksumMismatchError(ReleaseError):
+    status = 400
+    code = "checksum_mismatch"
+
+
+class IdempotencyConflictError(ReleaseError):
+    status = 409
+    code = "idempotency_conflict"
+
+
+class InsufficientStorageError(ReleaseError):
+    status = 507
+    code = "insufficient_storage"
+
+
+class RollbackError(ReleaseError):
+    status = 409
+    code = "rollback_not_possible"

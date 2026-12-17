@@ -1,0 +1,184 @@
+"""Tests für Rollback, Wiederherstellung, Unveränderlichkeit und Konkurrenz."""
+
+import io
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.db import connection
+
+from apps.domains.models import DeployToken, Domain, DomainMembership
+from apps.releases import storage
+from apps.releases.errors import RollbackError
+from apps.releases.models import ImmutableRevisionError, ReleaseEvent, Revision
+from apps.releases.services import (
+    UploadMeta,
+    accept_upload,
+    reconcile,
+    rollback_revision,
+    rollback_revision_as_operator,
+)
+
+from .helpers import SITE, make_zip
+
+User = get_user_model()
+
+
+def upload(token: DeployToken, html: bytes, key: str | None = None) -> Revision:
+    data = make_zip({**SITE, "index.html": html})
+    return accept_upload(token, io.BytesIO(data), UploadMeta(idempotency_key=key)).revision
+
+
+@pytest.fixture
+def two_revisions(domain: Domain, token: tuple[DeployToken, str]) -> tuple[Revision, Revision]:
+    return upload(token[0], b"v1"), upload(token[0], b"v2")
+
+
+def test_revisions_are_immutable(two_revisions: tuple[Revision, Revision]) -> None:
+    first, _ = two_revisions
+    first.git_commit = "x"
+    with pytest.raises(ImmutableRevisionError):
+        first.save()
+    with pytest.raises(ImmutableRevisionError):
+        first.delete()
+    assert str(first).endswith("#1")
+
+
+def test_rollback_restores_files(
+    domain: Domain, two_revisions: tuple[Revision, Revision], release_root: Path
+) -> None:
+    first, second = two_revisions
+    admin = User.objects.create_superuser("root", password="x")
+    rollback_revision(admin, domain, first)
+    domain.refresh_from_db()
+    assert domain.live_revision == first
+    assert (release_root / "live" / domain.hostname / "index.html").read_bytes() == b"v1"
+    event = ReleaseEvent.objects.first()
+    assert event is not None
+    assert event.action == ReleaseEvent.Action.ROLLBACK
+    assert event.actor_user == admin
+    assert event.previous_revision == second
+    assert Revision.objects.count() == 2
+
+
+def test_rollback_requires_permission(
+    domain: Domain, two_revisions: tuple[Revision, Revision]
+) -> None:
+    plain = User.objects.create_user("u", password="x")
+    with pytest.raises(PermissionDenied):
+        rollback_revision(plain, domain, two_revisions[0])
+    DomainMembership.objects.create(user=plain, domain=domain, can_view_stats=True)
+    with pytest.raises(PermissionDenied):
+        rollback_revision(plain, domain, two_revisions[0])
+    DomainMembership.objects.filter(user=plain).update(can_review=True)
+    rollback_revision(plain, domain, two_revisions[0])
+
+
+def test_rollback_errors(domain: Domain, two_revisions: tuple[Revision, Revision]) -> None:
+    with pytest.raises(RollbackError, match="bereits live"):
+        rollback_revision_as_operator(domain, two_revisions[1])
+    other = Domain.objects.create(hostname="b.example.de")
+    other_token, _ = DeployToken.issue(other, "ci")
+    foreign = upload(other_token, b"x")
+    with pytest.raises(RollbackError, match="gehört nicht"):
+        rollback_revision_as_operator(domain, foreign)
+
+
+def test_rollback_command(domain: Domain, two_revisions: tuple[Revision, Revision]) -> None:
+    call_command("rollback_domain", "verein.example.de", "1")
+    domain.refresh_from_db()
+    assert domain.live_revision == two_revisions[0]
+    with pytest.raises(CommandError):
+        call_command("rollback_domain", "verein.example.de", "1")
+    with pytest.raises(CommandError):
+        call_command("rollback_domain", "nope.example.de", "1")
+
+
+def test_reconcile_unchanged(domain: Domain, two_revisions: tuple[Revision, Revision]) -> None:
+    assert reconcile(domain) == "unchanged"
+    fresh = Domain.objects.create(hostname="leer.example.de")
+    assert reconcile(fresh) == "unchanged"
+
+
+def test_reconcile_after_crash_between_switch_and_commit(
+    domain: Domain, two_revisions: tuple[Revision, Revision]
+) -> None:
+    """Zeiger zeigt schon auf Revision 1, die Datenbank kennt noch Revision 2."""
+    first, second = two_revisions
+    storage.set_live_pointer(domain.hostname, first.pk)
+    domain.refresh_from_db()
+    assert domain.live_revision == second
+    assert reconcile(domain) == "recovered"
+    domain.refresh_from_db()
+    assert domain.live_revision == first
+    assert ReleaseEvent.objects.first().action == ReleaseEvent.Action.RECOVERED  # type: ignore[union-attr]
+
+
+def test_reconcile_repairs_missing_or_unknown_pointer(
+    domain: Domain, two_revisions: tuple[Revision, Revision], release_root: Path
+) -> None:
+    _first, second = two_revisions
+    (release_root / "live" / domain.hostname).unlink()
+    assert reconcile(domain) == "repaired"
+    assert storage.read_live_pointer(domain.hostname) == second.pk
+    storage.set_live_pointer(domain.hostname, 999999)
+    assert reconcile(domain) == "repaired"
+    assert storage.read_live_pointer(domain.hostname) == second.pk
+
+
+def test_reconcile_command(
+    domain: Domain, two_revisions: tuple[Revision, Revision], capsys: pytest.CaptureFixture[str]
+) -> None:
+    call_command("reconcile_releases")
+    assert "verein.example.de: unchanged" in capsys.readouterr().out
+
+
+def test_failed_switch_restores_pointer(
+    domain: Domain,
+    token: tuple[DeployToken, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = upload(token[0], b"v1")
+
+    def boom(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("DB-Ausfall")
+
+    monkeypatch.setattr(ReleaseEvent.objects, "create", boom)
+    with pytest.raises(RuntimeError):
+        upload(token[0], b"v2")
+    assert storage.read_live_pointer(domain.hostname) == first.pk
+    domain.refresh_from_db()
+    assert domain.live_revision == first
+    assert Revision.objects.count() == 1
+
+
+def test_read_live_pointer_without_link(domain: Domain) -> None:
+    assert storage.read_live_pointer("keiner.example.de") is None
+
+
+def test_artifact_path_validates_hash() -> None:
+    with pytest.raises(ValueError, match="Hash"):
+        storage.artifact_path("../etc")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_uploads_are_serialized(domain: Domain) -> None:
+    tok, _ = DeployToken.issue(domain, "ci")
+
+    def run(i: int) -> int:
+        try:
+            return upload(tok, f"v{i}".encode()).number
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        numbers = sorted(pool.map(run, range(5)))
+    assert numbers == [1, 2, 3, 4, 5]
+    domain.refresh_from_db()
+    assert domain.live_revision is not None
+    assert domain.live_revision.number == 5
+    assert storage.read_live_pointer(domain.hostname) == domain.live_revision.pk

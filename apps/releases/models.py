@@ -1,0 +1,87 @@
+"""Revisionen und Audit-Ereignisse."""
+
+from typing import Any, ClassVar
+
+from django.conf import settings
+from django.db import models
+
+from apps.domains.models import DeployToken, Domain
+
+
+class ImmutableRevisionError(Exception):
+    """Revisionen werden nach dem Anlegen nie verändert."""
+
+
+class Revision(models.Model):
+    """Unveränderliche, angenommene Revision einer Domain."""
+
+    domain = models.ForeignKey(Domain, on_delete=models.PROTECT, related_name="revisions")
+    number = models.PositiveIntegerField()
+    artifact_hash = models.CharField(max_length=64, db_index=True)
+    archive_sha256 = models.CharField(max_length=64)
+    git_commit = models.CharField(max_length=64, blank=True)
+    pipeline_ref = models.CharField(max_length=255, blank=True)
+    idempotency_key = models.CharField(max_length=128, null=True, blank=True)  # noqa: DJ001
+    file_count = models.PositiveIntegerField()
+    total_bytes = models.PositiveBigIntegerField()
+    config_snapshot = models.JSONField(default=dict, blank=True)
+    uploaded_by_token = models.ForeignKey(
+        DeployToken, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ["domain", "-number"]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["domain", "number"], name="unique_revision_number"),
+            models.UniqueConstraint(
+                fields=["domain", "idempotency_key"],
+                condition=models.Q(idempotency_key__isnull=False),
+                name="unique_idempotency_key_per_domain",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.domain} #{self.number}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise ImmutableRevisionError("Revisionen sind unveränderlich.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *_args: Any, **_kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ImmutableRevisionError("Revisionen werden nie gelöscht.")
+
+
+class ReleaseEvent(models.Model):
+    """Audit-Eintrag zu Veröffentlichungen, Rollbacks und Wiederherstellungen."""
+
+    class Action(models.TextChoices):
+        UPLOAD_LIVE = "upload_live", "Upload live geschaltet"
+        UPLOAD_DRAFT = "upload_draft", "Upload als Draft bereitgestellt"
+        ROLLBACK = "rollback", "Rollback"
+        RECOVERED = "recovered", "Live-Stand aus Zeiger wiederhergestellt"
+        REPAIRED = "repaired", "Live-Zeiger aus Datenbank wiederhergestellt"
+
+    domain = models.ForeignKey(Domain, on_delete=models.PROTECT, related_name="release_events")
+    action = models.CharField(max_length=32, choices=Action.choices)
+    revision = models.ForeignKey(
+        Revision, null=True, on_delete=models.PROTECT, related_name="events"
+    )
+    previous_revision = models.ForeignKey(
+        Revision, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    actor_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    actor_token = models.ForeignKey(
+        DeployToken, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    detail = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.domain}: {self.action}"

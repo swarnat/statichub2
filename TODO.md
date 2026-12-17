@@ -62,28 +62,28 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Token-Widerruf und Rotation
 
 ### Upload und Revisionen
-- [ ] Upload-API mit Token-Authentifizierung
-- [ ] Archivprüfung: Typ, Datei- und Größengrenzen, nur reguläre Dateien und Verzeichnisse
-- [ ] Schutz vor Pfad-Traversal, Symlinks und Archivbomben
-- [ ] Entpacken in privaten Staging-Bereich, erst nach Validierung in den Release-Speicher
-- [ ] Unveränderliche Revision mit Domain, Artefakt-Hash, Git-Commit, Pipeline-Referenz, Zeit und Funktionskonfigurationsstand
-- [ ] Idempotenzkennung: gleicher Upload liefert dieselbe Revision, andere Daten mit gleicher Kennung sind ein Konflikt
-- [ ] Interne Deduplizierung identischer Daten, jede Referenz bleibt wiederherstellbar
-- [ ] Keine automatische Löschung von Revisionen
-- [ ] Speicherüberwachung, bei Platzmangel Ablehnung mit verständlicher Fehlermeldung
+- [x] Upload-API mit Token-Authentifizierung
+- [x] Archivprüfung: Typ, Datei- und Größengrenzen, nur reguläre Dateien und Verzeichnisse
+- [x] Schutz vor Pfad-Traversal, Symlinks und Archivbomben
+- [x] Entpacken in privaten Staging-Bereich, erst nach Validierung in den Release-Speicher
+- [x] Unveränderliche Revision mit Domain, Artefakt-Hash, Git-Commit, Pipeline-Referenz, Zeit und Funktionskonfigurationsstand
+- [x] Idempotenzkennung: gleicher Upload liefert dieselbe Revision, andere Daten mit gleicher Kennung sind ein Konflikt
+- [x] Interne Deduplizierung identischer Daten, jede Referenz bleibt wiederherstellbar
+- [x] Keine automatische Löschung von Revisionen
+- [x] Speicherüberwachung, bei Platzmangel Ablehnung mit verständlicher Fehlermeldung
 
 ### Live-Schaltung und Rollback
-- [ ] Direktmodus: nach technischen Prüfungen atomar live schalten
-- [ ] Release-Zeiger als maßgeblicher Live-Stand
-- [ ] Serialisierung von Upload-Veröffentlichung, Freigabe und Rollback pro Domain
-- [ ] Idempotente Wiederherstellung der Metadaten nach Abbruch zwischen Dateisystemwechsel und DB-Update
-- [ ] Rollback auf vorhandene Revision ohne Neubau, mit Audit-Eintrag
-- [ ] Audit-Log
+- [x] Direktmodus: nach technischen Prüfungen atomar live schalten
+- [x] Release-Zeiger als maßgeblicher Live-Stand
+- [x] Serialisierung von Upload-Veröffentlichung, Freigabe und Rollback pro Domain
+- [x] Idempotente Wiederherstellung der Metadaten nach Abbruch zwischen Dateisystemwechsel und DB-Update
+- [x] Rollback auf vorhandene Revision ohne Neubau, mit Audit-Eintrag
+- [x] Audit-Log
 
 ### Beispiele und Auslieferung
-- [ ] Kleine statische Beispielwebsite
+- [x] Kleine statische Beispielwebsite
 - [ ] Zweites Beispiel mit anderem Generator und anderem Ausgabeordner
-- [ ] Kopierbare GitLab-CI-Konfiguration mit frei wählbarem Ausgabeordner
+- [x] Kopierbare GitLab-CI-Konfiguration mit frei wählbarem Ausgabeordner
 - [ ] Caddy-Grundkonfiguration: statische Auslieferung nach registriertem Hostnamen
 - [ ] Interner Freigabe-Endpunkt für On-Demand-TLS
 
