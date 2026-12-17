@@ -1,0 +1,201 @@
+"""Portal: Vorschau, Freigabelinks, Freigabe und Verwerfen."""
+
+import io
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.test import Client
+
+from apps.domains.models import DeployToken, Domain, DomainMembership
+from apps.previews.models import ShareLink
+from apps.releases.models import ReleaseEvent, Revision
+from apps.releases.services import UploadMeta, accept_upload
+from tests.releases.helpers import SITE, make_zip
+
+User = get_user_model()
+HX = {"HX-Request": "true"}
+
+
+@pytest.fixture(autouse=True)
+def release_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "releases"
+    settings.RELEASE_ROOT = root
+    settings.MIN_FREE_BYTES = 0
+    return root
+
+
+@pytest.fixture
+def domain(db: None) -> Domain:
+    return Domain.objects.create(hostname="shop.example.de", mode=Domain.Mode.APPROVAL)
+
+
+def upload(domain: Domain, html: bytes, absolute: bool = False) -> Revision:
+    token, _ = DeployToken.issue(domain, "ci")
+    files = {**SITE, "index.html": html}
+    if absolute:
+        files["index.html"] = (
+            b'<link rel="canonical" href="https://shop.example.de/">'
+            b'<a href="https://shop.example.de/kontakt/">k</a>'
+            b'<script src="https://cdn.example.org/x.js"></script>'
+        )
+    return accept_upload(token, io.BytesIO(make_zip(files)), UploadMeta()).revision
+
+
+@pytest.fixture
+def reviewer_client(domain: Domain) -> tuple[Client, Any]:
+    user = User.objects.create_user("rev", password="x")
+    DomainMembership.objects.create(user=user, domain=domain, can_review=True)
+    client = Client()
+    client.force_login(user)
+    return client, user
+
+
+def url(domain: Domain, suffix: str = "") -> str:
+    return f"/domains/{domain.uuid}/preview/{suffix}"
+
+
+def test_preview_tab_visibility(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
+    client, _ = reviewer_client
+    assert "Vorschau und Freigabe" in client.get(f"/domains/{domain.uuid}/").content.decode()
+    stats = User.objects.create_user("stats", password="x")
+    DomainMembership.objects.create(user=stats, domain=domain, can_view_stats=True)
+    other = Client()
+    other.force_login(stats)
+    assert "Vorschau und Freigabe" not in other.get(f"/domains/{domain.uuid}/").content.decode()
+    assert other.get(url(domain)).status_code == 403
+    assert other.post(url(domain, "links/"), {"label": "x", "ttl": "1h"}).status_code == 403
+    assert other.post(url(domain, "approve/")).status_code == 403
+    assert other.post(url(domain, "discard/")).status_code == 403
+
+
+def test_no_draft_message(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
+    body = reviewer_client[0].get(url(domain)).content.decode()
+    assert "keinen Draft" in body
+    assert domain.draft_hostname in body
+
+
+def test_draft_panel_and_report(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
+    upload(domain, b"", absolute=True)
+    body = reviewer_client[0].get(url(domain)).content.decode()
+    assert "Revision 1" in body
+    assert "kein Live-Stand" in body
+    assert "führen aus der Vorschau auf die Live-Site" in body
+    assert "cdn.example.org" in body
+    assert "https://shop.example.de/" in body  # Canonical
+
+
+def test_share_link_flow(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
+    client, _ = reviewer_client
+    upload(domain, b"<h1>Draft</h1>")
+    response = client.post(url(domain, "links/"), {"label": "Kunde", "ttl": "7d"}, headers=HX)
+    body = response.content.decode()
+    assert response["Cache-Control"] == "no-store"
+    assert "nicht noch einmal angezeigt" in body
+    link_url = body.split('<code class="token">')[1].split("</code>")[0]
+    assert link_url.startswith(f"https://{domain.draft_hostname}/__share/pl_")
+    again = client.get(url(domain)).content.decode()
+    assert link_url not in again
+    assert "Kunde" in again
+    # Der Link funktioniert auf der Draft-Domain
+    token = link_url.rstrip("/").rsplit("/", 1)[1]
+    visitor = Client()
+    visitor.get(f"/__share/{token}/", headers={"Host": domain.draft_hostname})
+    shown = visitor.get("/", headers={"Host": domain.draft_hostname})
+    assert b"<h1>Draft</h1>" in b"".join(shown.streaming_content)  # type: ignore[attr-defined]
+    # Widerrufen
+    link = ShareLink.objects.get()
+    revoked = client.post(url(domain, f"links/{link.pk}/revoke/"), headers=HX)
+    assert "wurde widerrufen" in revoked.content.decode()
+    assert visitor.get("/", headers={"Host": domain.draft_hostname}).status_code == 410
+
+
+def test_share_link_validation_and_missing_draft(
+    domain: Domain, reviewer_client: tuple[Client, Any]
+) -> None:
+    client, _ = reviewer_client
+    no_draft = client.post(url(domain, "links/"), {"label": "x", "ttl": "1h"}, headers=HX)
+    assert "keinen aktiven Draft" in no_draft.content.decode()
+    upload(domain, b"x")
+    invalid = client.post(url(domain, "links/"), {"label": "", "ttl": "99"}, headers=HX)
+    assert "errorlist" in invalid.content.decode()
+    assert ShareLink.objects.count() == 0
+
+
+def test_revoke_foreign_link_not_found(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
+    client, user = reviewer_client
+    other = Domain.objects.create(hostname="b.example.de", mode=Domain.Mode.APPROVAL)
+    DomainMembership.objects.create(user=user, domain=other, can_review=True)
+    upload(other, b"x")
+    from datetime import timedelta  # noqa: PLC0415
+
+    from apps.previews.services import create_link  # noqa: PLC0415
+
+    link, _ = create_link(user, other, "x", timedelta(hours=1))
+    assert client.post(url(domain, f"links/{link.pk}/revoke/")).status_code == 404
+
+
+def test_approve_via_portal(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
+    client, _ = reviewer_client
+    draft = upload(domain, b"v1")
+    page = client.get(url(domain)).content.decode()
+    assert f'name="draft" value="{draft.uuid}"' in page
+    response = client.post(
+        url(domain, "approve/"), {"draft": str(draft.uuid), "baseline": ""}, headers=HX
+    )
+    assert "freigegeben und ist jetzt live" in response.content.decode()
+    domain.refresh_from_db()
+    assert domain.live_revision == draft
+    assert domain.draft_revision is None
+
+
+def test_approve_stale_draft_shows_error(
+    domain: Domain, reviewer_client: tuple[Client, Any]
+) -> None:
+    client, _ = reviewer_client
+    old = upload(domain, b"v1")
+    upload(domain, b"v2")
+    response = client.post(
+        url(domain, "approve/"), {"draft": str(old.uuid), "baseline": ""}, headers=HX
+    )
+    assert "ersetzt" in response.content.decode()
+    domain.refresh_from_db()
+    assert domain.live_revision is None
+
+
+def test_approve_bad_input(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
+    client, _ = reviewer_client
+    draft = upload(domain, b"v1")
+    for data in ({"draft": "kein-uuid"}, {}, {"draft": str(draft.uuid), "baseline": "xx"}):
+        response = client.post(url(domain, "approve/"), data, headers=HX)
+        assert "unbekannt" in response.content.decode()
+    other = Domain.objects.create(hostname="b.example.de")
+    foreign = upload(other, b"x") if False else None  # noqa: F841
+    domain.refresh_from_db()
+    assert domain.live_revision is None
+
+
+def test_discard_via_portal_and_state_label(
+    domain: Domain, reviewer_client: tuple[Client, Any]
+) -> None:
+    client, _ = reviewer_client
+    draft = upload(domain, b"v1")
+    response = client.post(url(domain, "discard/"), {"draft": str(draft.uuid)}, headers=HX)
+    assert "wurde verworfen" in response.content.decode()
+    history = client.get(f"/domains/{domain.uuid}/").content.decode()
+    assert "verworfen" in history
+    assert ReleaseEvent.objects.filter(action=ReleaseEvent.Action.DISCARDED).count() == 1
+    assert (
+        "unbekannt"
+        in client.post(url(domain, "discard/"), {"draft": "x"}, headers=HX).content.decode()
+    )
+    again = client.post(url(domain, "discard/"), {"draft": str(draft.uuid)}, headers=HX)
+    assert "keinen aktiven Draft" in again.content.decode()
+
+
+def test_plain_post_redirects(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
+    client, _ = reviewer_client
+    draft = upload(domain, b"v1")
+    response = client.post(url(domain, "discard/"), {"draft": str(draft.uuid)})
+    assert response.status_code == 302

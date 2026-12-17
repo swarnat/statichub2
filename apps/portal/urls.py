@@ -51,4 +51,13 @@ urlpatterns = [
         name="member_remove",
     ),
     path("domains/<uuid:domain_uuid>/settings/", views.settings_view, name="settings"),
+    path("domains/<uuid:domain_uuid>/preview/", views.preview, name="preview"),
+    path("domains/<uuid:domain_uuid>/preview/links/", views.share_create, name="share_create"),
+    path(
+        "domains/<uuid:domain_uuid>/preview/links/<int:link_id>/revoke/",
+        views.share_revoke,
+        name="share_revoke",
+    ),
+    path("domains/<uuid:domain_uuid>/preview/approve/", views.draft_approve, name="draft_approve"),
+    path("domains/<uuid:domain_uuid>/preview/discard/", views.draft_discard, name="draft_discard"),
 ]

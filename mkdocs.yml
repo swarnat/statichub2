@@ -11,5 +11,6 @@ nav:
   - Lokales Setup: lokales-setup.md
   - Benutzerportal: portal.md
   - Deployment und Rollback: deployment.md
+  - Freigabemodus und Vorschau: freigabe.md
   - Caddy, TLS und DNS: caddy.md
   - Qualitätssicherung: qualitaet.md

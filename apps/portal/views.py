@@ -17,15 +17,18 @@ from django.views.decorators.vary import vary_on_headers
 
 from apps.domains.models import DeployToken, Domain, DomainMembership
 from apps.domains.permissions import DomainPermission, has_domain_permission, visible_domains
+from apps.previews.models import ShareLink
+from apps.previews.services import create_link, preview_url, revoke_link
 from apps.releases.errors import ReleaseError
-from apps.releases.models import ReleaseEvent, Revision
-from apps.releases.services import rollback_revision
+from apps.releases.models import ReleaseEvent, Revision, RevisionReport
+from apps.releases.services import approve_draft, discard_draft, rollback_revision
 
 from .forms import (
     DomainCreateForm,
     DomainSettingsForm,
     MemberAddForm,
     MemberUpdateForm,
+    ShareLinkForm,
     TokenForm,
 )
 
@@ -118,6 +121,11 @@ def _revision_states(domain: Domain, revisions: list[Revision]) -> list[tuple[Re
             domain=domain, revision_id__in=ids, action__in=_LIVE_ACTIONS
         ).values_list("revision_id", flat=True)
     )
+    discarded = set(
+        ReleaseEvent.objects.filter(
+            domain=domain, revision_id__in=ids, action=ReleaseEvent.Action.DISCARDED
+        ).values_list("revision_id", flat=True)
+    )
     rows = []
     for rev in revisions:
         if rev.pk == domain.live_revision_id:
@@ -126,6 +134,8 @@ def _revision_states(domain: Domain, revisions: list[Revision]) -> list[tuple[Re
             state = "draft"
         elif rev.pk in was_live:
             state = "früher live"
+        elif rev.pk in discarded:
+            state = "verworfen"
         else:
             state = "ersetzt"
         rows.append((rev, state))
@@ -154,6 +164,7 @@ def _render_tab(request: HttpRequest, domain: Domain, tab: str, **extra: Any) ->
         "tokens": lambda: _tokens_context(domain),
         "members": lambda: _members_context(domain),
         "settings": lambda: {"form": DomainSettingsForm(instance=domain)},
+        "preview": lambda: _preview_context(domain),
     }
     context = {**builders[tab](), **extra}
     return _tab(request, domain, tab, f"portal/tabs/{tab}.html", context)
@@ -280,3 +291,113 @@ def settings_view(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     form.save()
     messages.success(request, "Einstellungen wurden gespeichert.")
     return _done(request, domain, "settings")
+
+
+def _require_review(user: User, domain: Domain) -> None:
+    if not has_domain_permission(user, domain, DomainPermission.REVIEW):
+        raise PermissionDenied
+
+
+def _preview_context(domain: Domain) -> dict[str, Any]:
+    domain = Domain.objects.select_related("draft_revision", "live_revision").get(pk=domain.pk)
+    report = None
+    if domain.draft_revision is not None:
+        stored = RevisionReport.objects.filter(revision=domain.draft_revision).first()
+        report = stored.data if stored else None
+    links = ShareLink.objects.filter(domain=domain).select_related("revision", "domain")[:20]
+    return {
+        "domain": domain,
+        "draft": domain.draft_revision,
+        "baseline": domain.live_revision,
+        "report": report,
+        "links": [(link, link.status()) for link in links],
+        "link_form": ShareLinkForm(),
+    }
+
+
+@portal_view
+def preview(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    _require_review(request.user, domain)  # type: ignore[arg-type]
+    return _render_tab(request, domain, "preview")
+
+
+@portal_view
+@require_POST
+def share_create(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    _require_review(request.user, domain)  # type: ignore[arg-type]
+    form = ShareLinkForm(request.POST)
+    if not form.is_valid():
+        return _render_tab(request, domain, "preview", link_form=form)
+    try:
+        _link, plaintext = create_link(
+            request.user,  # type: ignore[arg-type]
+            domain,
+            form.cleaned_data["label"],
+            form.ttl_delta(),
+        )
+    except ReleaseError as exc:
+        messages.error(request, str(exc))
+        return _done(request, domain, "preview")
+    # Der Link wird nur in dieser Antwort angezeigt.
+    return _render_tab(
+        request, domain, "preview", new_link=preview_url(domain, plaintext), no_store=True
+    )
+
+
+@portal_view
+@require_POST
+def share_revoke(request: HttpRequest, domain_uuid: uuid.UUID, link_id: int) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    link = get_object_or_404(ShareLink, pk=link_id, domain=domain)
+    revoke_link(request.user, domain, link)  # type: ignore[arg-type]
+    messages.success(request, f"Link „{link.label}“ wurde widerrufen.")
+    return _done(request, domain, "preview")
+
+
+def _revision_from_post(domain: Domain, key: str) -> Revision | None:
+    raw = ""
+    try:
+        raw = str(uuid.UUID(key))
+    except ValueError:
+        return None
+    return Revision.objects.filter(domain=domain, uuid=raw).first()
+
+
+@portal_view
+@require_POST
+def draft_approve(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    _require_review(request.user, domain)  # type: ignore[arg-type]
+    draft = _revision_from_post(domain, request.POST.get("draft", ""))
+    baseline_raw = request.POST.get("baseline", "")
+    baseline = _revision_from_post(domain, baseline_raw) if baseline_raw else None
+    if draft is None or (baseline_raw and baseline is None):
+        messages.error(request, "Draft oder Vergleichsbasis ist unbekannt.")
+        return _done(request, domain, "preview")
+    try:
+        approve_draft(request.user, domain, draft, baseline)  # type: ignore[arg-type]
+    except ReleaseError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Revision {draft.number} wurde freigegeben und ist jetzt live.")
+    return _done(request, domain, "preview")
+
+
+@portal_view
+@require_POST
+def draft_discard(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    _require_review(request.user, domain)  # type: ignore[arg-type]
+    draft = _revision_from_post(domain, request.POST.get("draft", ""))
+    if draft is None:
+        messages.error(request, "Draft ist unbekannt.")
+        return _done(request, domain, "preview")
+    try:
+        discard_draft(request.user, domain, draft)  # type: ignore[arg-type]
+    except ReleaseError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Revision {draft.number} wurde verworfen.")
+    return _done(request, domain, "preview")

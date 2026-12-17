@@ -28,12 +28,14 @@ INSTALLED_APPS = [
     "apps.releases",
     "apps.portal",
     "apps.ops",
+    "apps.previews",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "apps.previews.middleware.HostRoutingMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -115,3 +117,7 @@ ACME_EMAIL = env.str("STATICHUB_ACME_EMAIL", default="admin@example.net")
 for _host in (ADMIN_HOST, API_HOST, REVIEW_HOST, "." + PREVIEW_BASE_DOMAIN):
     if _host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(_host)
+
+# Draft-Vorschau: so baut das Portal die Links auf die feste Draft-Domain
+PREVIEW_SCHEME = env.str("STATICHUB_PREVIEW_SCHEME", default="https")
+PREVIEW_PORT = env.str("STATICHUB_PREVIEW_PORT", default="")

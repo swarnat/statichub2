@@ -36,3 +36,13 @@ class InsufficientStorageError(ReleaseError):
 class RollbackError(ReleaseError):
     status = 409
     code = "rollback_not_possible"
+
+
+class StaleReviewError(ReleaseError):
+    status = 409
+    code = "stale_review"
+
+
+class NoDraftError(ReleaseError):
+    status = 409
+    code = "no_draft"

@@ -8,6 +8,12 @@
        hx-get="{% url 'portal:revisions' domain.uuid %}"
        hx-target="#domain-content"
        hx-push-url="true"{% if tab == "revisions" %} aria-current="page"{% endif %}>Revisionen</a>
+    {% if can_review %}
+        <a href="{% url 'portal:preview' domain.uuid %}"
+           hx-get="{% url 'portal:preview' domain.uuid %}"
+           hx-target="#domain-content"
+           hx-push-url="true"{% if tab == "preview" %} aria-current="page"{% endif %}>Vorschau und Freigabe</a>
+    {% endif %}
     {% if is_admin %}
         <a href="{% url 'portal:tokens' domain.uuid %}"
            hx-get="{% url 'portal:tokens' domain.uuid %}"

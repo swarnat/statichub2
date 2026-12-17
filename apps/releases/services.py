@@ -28,10 +28,13 @@ from .archive import ExtractResult, extract_archive
 from .errors import (
     ChecksumMismatchError,
     IdempotencyConflictError,
+    NoDraftError,
     RollbackError,
+    StaleReviewError,
     UploadTooLargeError,
 )
-from .models import ReleaseEvent, Revision
+from .inventory import analyze_site
+from .models import ReleaseEvent, Revision, RevisionReport
 
 logger = logging.getLogger(__name__)
 _CHUNK = 1024 * 1024
@@ -104,8 +107,10 @@ def accept_upload(
         extracted_dir = staging / "content"
         extracted_dir.mkdir(mode=0o755)
         extracted = extract_archive(archive_file, extracted_dir)
-        storage.install_artifact(extracted_dir, extracted.content_hash)
-        return _register_revision(token, meta, archive_sha256, extracted)
+        artifact = storage.install_artifact(extracted_dir, extracted.content_hash)
+        hosts = {domain.hostname, domain.draft_hostname}
+        report = analyze_site(artifact, hosts)
+        return _register_revision(token, meta, archive_sha256, extracted, report)
 
 
 def _is_live(revision: Revision) -> bool:
@@ -113,7 +118,11 @@ def _is_live(revision: Revision) -> bool:
 
 
 def _register_revision(
-    token: DeployToken, meta: UploadMeta, archive_sha256: str, extracted: ExtractResult
+    token: DeployToken,
+    meta: UploadMeta,
+    archive_sha256: str,
+    extracted: ExtractResult,
+    report: dict[str, object],
 ) -> UploadResult:
     with transaction.atomic():
         domain = Domain.objects.select_for_update().get(pk=token.domain_id)
@@ -133,6 +142,7 @@ def _register_revision(
             total_bytes=extracted.total_bytes,
             uploaded_by_token=token,
         )
+        RevisionReport.objects.create(revision=revision, data=report)
         storage.link_revision(domain.uuid, revision.uuid, revision.artifact_hash)
         if domain.mode == Domain.Mode.DIRECT:
             _switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE, actor_token=token)
@@ -255,3 +265,72 @@ def reconcile_all(report: Callable[[str, str], None] | None = None) -> None:
         outcome = reconcile(domain)
         if report:
             report(domain.hostname, outcome)
+
+
+def current_config_snapshot(domain: Domain) -> dict[str, object]:
+    """Aktueller Stand der Funktionskonfiguration (wird in Etappe 4 befüllt)."""
+    _ = domain
+    return {}
+
+
+def review_blockers(domain: Domain, draft: Revision, baseline: Revision | None) -> list[str]:
+    """Gründe, die eine Freigabe sperren. Der visuelle Review ergänzt hier seine Prüfungen."""
+    blockers: list[str] = []
+    if draft.config_snapshot != current_config_snapshot(domain):
+        blockers.append("Die Funktionskonfiguration hat sich seit dem Upload geändert.")
+    blockers.extend(_extra_blockers(domain, draft, baseline))
+    return blockers
+
+
+def _extra_blockers(domain: Domain, draft: Revision, baseline: Revision | None) -> list[str]:
+    """Erweiterungspunkt, wird vom Review-Modul überschrieben."""
+    _ = (domain, draft, baseline)
+    return []
+
+
+def approve_draft(
+    user: User, domain: Domain, draft: Revision, baseline: Revision | None
+) -> Revision:
+    """Gibt genau den benannten Draft gegen genau die benannte Vergleichsbasis frei."""
+    if not has_domain_permission(user, domain, DomainPermission.REVIEW):
+        raise PermissionDenied
+    with transaction.atomic():
+        locked = Domain.objects.select_for_update().get(pk=domain.pk)
+        if locked.draft_revision_id is None:
+            raise NoDraftError("Es gibt keinen aktiven Draft.")
+        if locked.draft_revision_id != draft.pk:
+            raise StaleReviewError(
+                "Der Draft wurde inzwischen ersetzt. Bitte den neuen Stand prüfen."
+            )
+        if locked.live_revision_id != (baseline.pk if baseline else None):
+            raise StaleReviewError(
+                "Der Live-Stand hat sich seit dem Review geändert. Bitte erneut prüfen."
+            )
+        blockers = review_blockers(locked, draft, baseline)
+        if blockers:
+            raise StaleReviewError(" ".join(blockers))
+        _switch_live(locked, draft, ReleaseEvent.Action.APPROVED, actor_user=user)
+        locked.draft_revision = None
+        locked.save(update_fields=["draft_revision"])
+        return draft
+
+
+def discard_draft(user: User, domain: Domain, draft: Revision) -> Revision:
+    """Verwirft den aktiven Draft. Die Revision bleibt in der Historie."""
+    if not has_domain_permission(user, domain, DomainPermission.REVIEW):
+        raise PermissionDenied
+    with transaction.atomic():
+        locked = Domain.objects.select_for_update().get(pk=domain.pk)
+        if locked.draft_revision_id is None:
+            raise NoDraftError("Es gibt keinen aktiven Draft.")
+        if locked.draft_revision_id != draft.pk:
+            raise StaleReviewError("Der Draft wurde inzwischen ersetzt.")
+        locked.draft_revision = None
+        locked.save(update_fields=["draft_revision"])
+        ReleaseEvent.objects.create(
+            domain=locked,
+            action=ReleaseEvent.Action.DISCARDED,
+            revision=draft,
+            actor_user=user,
+        )
+        return draft

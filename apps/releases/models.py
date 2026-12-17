@@ -64,6 +64,8 @@ class ReleaseEvent(models.Model):
         ROLLBACK = "rollback", "Rollback"
         RECOVERED = "recovered", "Live-Stand aus Zeiger wiederhergestellt"
         REPAIRED = "repaired", "Live-Zeiger aus Datenbank wiederhergestellt"
+        APPROVED = "approved", "Draft freigegeben"
+        DISCARDED = "discarded", "Draft verworfen"
 
     domain = models.ForeignKey(Domain, on_delete=models.PROTECT, related_name="release_events")
     action = models.CharField(max_length=32, choices=Action.choices)
@@ -87,3 +89,14 @@ class ReleaseEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.domain}: {self.action}"
+
+
+class RevisionReport(models.Model):
+    """Beim Upload ermittelte Hinweise: Canonical-URLs, eigene Links, externe Abhängigkeiten."""
+
+    revision = models.OneToOneField(Revision, on_delete=models.PROTECT, related_name="report")
+    data = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"Bericht zu {self.revision}"

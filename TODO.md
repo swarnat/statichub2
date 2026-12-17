@@ -96,28 +96,28 @@ Qualitätsvorgaben für jede Etappe:
 
 ## Etappe 2 – Freigabe und Preview
 
-- [ ] Freigabemodus: validierter Stand wird aktiver Draft
-- [ ] Genau eine feste, zufällig benannte Draft-Subdomain pro Deployment-Ziel
-- [ ] Höchstens ein aktiver Draft, neuer Draft ersetzt den alten nur als Zeiger
-- [ ] Ersetzte und verworfene Drafts bleiben in der Historie
-- [ ] Hinweisseite der Draft-Domain, wenn kein Draft vorliegt
-- [ ] Zugriffsschutz der Vorschau: Login oder befristeter, widerrufbarer Freigabelink
-- [ ] Freigabelinks an die konkrete Revision gebunden, ungültig beim Wechsel
-- [ ] Keine Admin-Sitzungen und keine Produktions-Secrets in der Preview
+- [x] Freigabemodus: validierter Stand wird aktiver Draft
+- [x] Genau eine feste, zufällig benannte Draft-Subdomain pro Deployment-Ziel
+- [x] Höchstens ein aktiver Draft, neuer Draft ersetzt den alten nur als Zeiger
+- [x] Ersetzte und verworfene Drafts bleiben in der Historie
+- [x] Hinweisseite der Draft-Domain, wenn kein Draft vorliegt
+- [x] Zugriffsschutz der Vorschau: Login oder befristeter, widerrufbarer Freigabelink
+- [x] Freigabelinks an die konkrete Revision gebunden, ungültig beim Wechsel
+- [x] Keine Admin-Sitzungen und keine Produktions-Secrets in der Preview
 - [x] Wildcard-DNS und Zertifikat für Preview-Hosts dokumentieren
-- [ ] Freigabe nennt explizit Draft und Vergleichsbasis
-- [ ] Neuer Review nötig, wenn sich Draft, Live-Stand oder geprüfte Konfiguration geändert hat
-- [ ] Veraltete Freigabe scheitert sauber
-- [ ] Verwerfen eines Drafts
-- [ ] Tests für konkurrierende und wiederholte Uploads
-- [ ] Prüfung, dass interne Links und Assets innerhalb der Revision bleiben
-- [ ] Sichtbarmachen von Canonical-URLs, absoluten Produktionslinks und externen Abhängigkeiten
+- [x] Freigabe nennt explizit Draft und Vergleichsbasis
+- [x] Neuer Review nötig, wenn sich Draft, Live-Stand oder geprüfte Konfiguration geändert hat
+- [x] Veraltete Freigabe scheitert sauber
+- [x] Verwerfen eines Drafts
+- [x] Tests für konkurrierende und wiederholte Uploads
+- [x] Prüfung, dass interne Links und Assets innerhalb der Revision bleiben
+- [x] Sichtbarmachen von Canonical-URLs, absoluten Produktionslinks und externen Abhängigkeiten
 
 ### Abnahme Etappe 2
-- [ ] Draft erscheint unter fester Draft-Domain, zweiter Upload ersetzt ihn unter gleicher Adresse
-- [ ] Vorheriger Draft bleibt in der Historie
-- [ ] Nach Freigabe zeigt die Draft-Domain den Hinweis auf fehlenden Draft
-- [ ] Doku: Freigabemodus und Preview
+- [x] Draft erscheint unter fester Draft-Domain, zweiter Upload ersetzt ihn unter gleicher Adresse
+- [x] Vorheriger Draft bleibt in der Historie
+- [x] Nach Freigabe zeigt die Draft-Domain den Hinweis auf fehlenden Draft
+- [x] Doku: Freigabemodus und Preview
 
 ## Etappe 3 – Visueller Review
 

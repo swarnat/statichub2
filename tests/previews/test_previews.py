@@ -1,0 +1,225 @@
+"""Tests der Draft-Vorschau: Zugriffsschutz, Freigabelinks, Auslieferung."""
+
+import io
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
+from django.test import Client
+from django.utils import timezone
+
+from apps.domains.models import DeployToken, Domain, DomainMembership
+from apps.previews.models import ShareLink
+from apps.previews.services import (
+    create_link,
+    lookup_link,
+    preview_url,
+    revoke_link,
+)
+from apps.releases.errors import NoDraftError
+from apps.releases.models import Revision
+from apps.releases.services import UploadMeta, accept_upload, approve_draft, discard_draft
+from tests.releases.helpers import SITE, make_zip
+
+User = get_user_model()
+
+
+@pytest.fixture(autouse=True)
+def release_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "releases"
+    settings.RELEASE_ROOT = root
+    settings.MIN_FREE_BYTES = 0
+    return root
+
+
+@pytest.fixture
+def domain(db: None) -> Domain:
+    return Domain.objects.create(hostname="shop.example.de", mode=Domain.Mode.APPROVAL)
+
+
+@pytest.fixture
+def reviewer(domain: Domain) -> Any:
+    user = User.objects.create_user("rev", password="x")
+    DomainMembership.objects.create(user=user, domain=domain, can_review=True)
+    return user
+
+
+def upload(domain: Domain, html: bytes, extra: dict[str, bytes] | None = None) -> Revision:
+    token, _ = DeployToken.issue(domain, "ci")
+    data = make_zip({**SITE, **(extra or {}), "index.html": html})
+    return accept_upload(token, io.BytesIO(data), UploadMeta()).revision
+
+
+def get(client: Client, domain: Domain, path: str = "/") -> Any:
+    return client.get(path, headers={"Host": domain.draft_hostname})
+
+
+def open_link(client: Client, domain: Domain, plaintext: str) -> Any:
+    return client.get(f"/__share/{plaintext}/", headers={"Host": domain.draft_hostname})
+
+
+def test_no_draft_shows_notice_to_everyone(client: Client, domain: Domain) -> None:
+    response = get(client, domain)
+    assert response.status_code == 200
+    assert "keinen Draft" in response.content.decode()
+    assert response["X-Robots-Tag"] == "noindex, nofollow"
+    assert response["Cache-Control"] == "no-store"
+
+
+def test_draft_requires_link(client: Client, domain: Domain) -> None:
+    upload(domain, b"<h1>Draft</h1>")
+    response = get(client, domain)
+    assert response.status_code == 401
+    assert "Draft" not in response.content.decode()
+    assert get(client, domain, "/kontakt/").status_code == 401
+
+
+def test_link_grants_access_to_draft(client: Client, domain: Domain, reviewer: Any) -> None:
+    upload(domain, b"<h1>Draft</h1>")
+    _link, plaintext = create_link(reviewer, domain, "Review", timedelta(hours=1))
+    entered = open_link(client, domain, plaintext)
+    assert entered.status_code == 302
+    cookie = entered.cookies["statichub_preview"]
+    assert cookie["httponly"]
+    assert cookie["samesite"] == "Lax"
+    home = get(client, domain)
+    assert home.status_code == 200
+    assert b"<h1>Draft</h1>" in b"".join(home.streaming_content)
+    kontakt = get(client, domain, "/kontakt/")
+    assert b"Kontakt" in b"".join(kontakt.streaming_content)
+    assert get(client, domain, "/kontakt").status_code == 301
+    assert get(client, domain, "/gibtsnicht").status_code == 404
+    assert get(client, domain, "/../../etc/passwd").status_code == 404
+
+
+def test_second_upload_same_address_new_draft_old_link_invalid(
+    client: Client, domain: Domain, reviewer: Any
+) -> None:
+    upload(domain, b"<h1>Eins</h1>")
+    _l, old_plain = create_link(reviewer, domain, "alt", timedelta(hours=1))
+    open_link(client, domain, old_plain)
+    assert get(client, domain).status_code == 200
+    upload(domain, b"<h1>Zwei</h1>")
+    # gleiche Adresse, aber der alte Link ist an die alte Revision gebunden
+    stale = get(client, domain)
+    assert stale.status_code == 410
+    assert "neueren Stand" in stale.content.decode()
+    assert open_link(Client(), domain, old_plain).status_code == 410
+    _l2, new_plain = create_link(reviewer, domain, "neu", timedelta(hours=1))
+    fresh = Client()
+    open_link(fresh, domain, new_plain)
+    assert b"<h1>Zwei</h1>" in b"".join(get(fresh, domain).streaming_content)
+
+
+def test_link_expiry_and_revocation(client: Client, domain: Domain, reviewer: Any) -> None:
+    upload(domain, b"<h1>D</h1>")
+    link, plaintext = create_link(reviewer, domain, "x", timedelta(hours=1))
+    open_link(client, domain, plaintext)
+    assert get(client, domain).status_code == 200
+    ShareLink.objects.filter(pk=link.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+    assert get(client, domain).status_code == 410
+    assert open_link(Client(), domain, plaintext).status_code == 410
+
+    link2, plain2 = create_link(reviewer, domain, "y", timedelta(hours=1))
+    other = Client()
+    open_link(other, domain, plain2)
+    assert get(other, domain).status_code == 200
+    revoke_link(reviewer, domain, link2)
+    assert get(other, domain).status_code == 410
+    assert "widerrufen" in get(other, domain).content.decode()
+    revoke_link(reviewer, domain, link2)  # idempotent
+
+
+def test_unknown_link_and_wrong_host(client: Client, domain: Domain, reviewer: Any) -> None:
+    upload(domain, b"x")
+    assert open_link(client, domain, "pl_unbekannt").status_code == 404
+    _l, plain = create_link(reviewer, domain, "x", timedelta(hours=1))
+    other = Domain.objects.create(hostname="b.example.de", mode=Domain.Mode.APPROVAL)
+    upload(other, b"b")
+    # Ein Link der Domain A gilt nicht auf der Draft-Domain von B
+    assert open_link(client, other, plain).status_code == 404
+    unknown_host = client.get("/", headers={"Host": "d-zzzzzz.preview.example.net"})
+    assert unknown_host.status_code == 404
+
+
+def test_link_dies_with_approval_and_discard(client: Client, domain: Domain, reviewer: Any) -> None:
+    draft = upload(domain, b"<h1>D</h1>")
+    _l, plain = create_link(reviewer, domain, "x", timedelta(hours=1))
+    open_link(client, domain, plain)
+    approve_draft(reviewer, domain, draft, None)
+    # Nach der Freigabe: Hinweis auf fehlenden Draft, gleiche Adresse
+    after = get(client, domain)
+    assert after.status_code == 200
+    assert "keinen Draft" in after.content.decode()
+    assert open_link(Client(), domain, plain).status_code == 410
+
+    draft2 = upload(domain, b"<h1>E</h1>")
+    _l, plain2 = create_link(reviewer, domain, "y", timedelta(hours=1))
+    c2 = Client()
+    open_link(c2, domain, plain2)
+    discard_draft(reviewer, domain, draft2)
+    assert "keinen Draft" in get(c2, domain).content.decode()
+
+
+def test_create_link_rules(domain: Domain, reviewer: Any) -> None:
+    with pytest.raises(NoDraftError):
+        create_link(reviewer, domain, "x", timedelta(hours=1))
+    upload(domain, b"x")
+    nobody = User.objects.create_user("nobody", password="x")
+    with pytest.raises(PermissionDenied):
+        create_link(nobody, domain, "x", timedelta(hours=1))
+    link, _ = create_link(reviewer, domain, "x", timedelta(days=365))
+    assert link.expires_at - timezone.now() <= timedelta(days=30, seconds=5)
+    with pytest.raises(PermissionDenied):
+        revoke_link(nobody, domain, link)
+    other = Domain.objects.create(hostname="c.example.de")
+    with pytest.raises(PermissionDenied):
+        revoke_link(reviewer, other, link)
+    assert lookup_link(other, "egal") is None
+    assert "pl_" in preview_url(domain, "pl_abc")
+    assert str(link).startswith("x (")
+
+
+def test_link_token_is_hashed(domain: Domain, reviewer: Any) -> None:
+    upload(domain, b"x")
+    link, plaintext = create_link(reviewer, domain, "x", timedelta(hours=1))
+    assert plaintext not in {link.token_hash, link.lookup_prefix, link.label}
+    assert len(link.token_hash) == 64
+
+
+def test_preview_has_no_admin_or_portal_routes_and_ignores_sessions(
+    client: Client, domain: Domain, reviewer: Any
+) -> None:
+    upload(domain, b"x")
+    client.force_login(reviewer)
+    for path in ("/admin/", "/login/", "/healthz", f"/domains/{domain.uuid}/"):
+        assert get(client, domain, path).status_code == 401  # kein Portal, kein Admin
+    # Die angemeldete Sitzung gibt keinen Zugriff auf die Vorschau
+    assert get(client, domain).status_code == 401
+    # Antworten setzen keine Sitzungs- oder CSRF-Cookies
+    response = get(client, domain)
+    assert "sessionid" not in response.cookies
+    assert "csrftoken" not in response.cookies
+
+
+def test_preview_only_serves_get(client: Client, domain: Domain) -> None:
+    assert client.post("/", headers={"Host": domain.draft_hostname}).status_code == 405
+
+
+def test_preview_serves_assets_inside_revision_only(
+    client: Client, domain: Domain, reviewer: Any
+) -> None:
+    upload(domain, b"x", extra={"a.css": b"body{}"})
+    _l, plain = create_link(reviewer, domain, "x", timedelta(hours=1))
+    open_link(client, domain, plain)
+    css = get(client, domain, "/a.css")
+    assert css["Content-Type"].startswith("text/css")
+    assert css["X-Content-Type-Options"] == "nosniff"
+
+
+def test_portal_has_no_csp_on_preview_but_default_has(client: Client, domain: Domain) -> None:
+    assert "Content-Security-Policy" not in get(client, domain)
+    assert "Content-Security-Policy" in client.get("/login/")

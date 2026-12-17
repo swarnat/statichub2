@@ -18,6 +18,11 @@ class PortalSecurityHeadersMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         response = self.get_response(request)
-        if not request.path.startswith("/admin/") and "Content-Security-Policy" not in response:
+        portal_request = getattr(request, "urlconf", None) is None
+        if (
+            portal_request
+            and not request.path.startswith("/admin/")
+            and "Content-Security-Policy" not in response
+        ):
             response["Content-Security-Policy"] = _CSP
         return response

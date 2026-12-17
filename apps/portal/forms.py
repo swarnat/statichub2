@@ -1,5 +1,6 @@
 """Formulare des Portals."""
 
+from datetime import timedelta
 from typing import ClassVar
 
 from django import forms
@@ -57,3 +58,22 @@ class MemberUpdateForm(forms.ModelForm[DomainMembership]):
     class Meta:
         model = DomainMembership
         fields = ("can_review", "can_view_stats", "can_configure_functions")
+
+
+class ShareLinkForm(forms.Form):
+    label = forms.CharField(label="Bezeichnung", max_length=100, initial="Review")
+    ttl = forms.ChoiceField(
+        label="Gültig für",
+        choices=[("1h", "1 Stunde"), ("24h", "24 Stunden"), ("7d", "7 Tage"), ("30d", "30 Tage")],
+        initial="24h",
+    )
+
+    TTLS: ClassVar[dict[str, timedelta]] = {
+        "1h": timedelta(hours=1),
+        "24h": timedelta(hours=24),
+        "7d": timedelta(days=7),
+        "30d": timedelta(days=30),
+    }
+
+    def ttl_delta(self) -> timedelta:
+        return self.TTLS[self.cleaned_data["ttl"]]
