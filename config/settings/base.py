@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "apps.previews",
     "apps.reviews",
     "apps.functions",
+    "apps.stats",
 ]
 
 MIDDLEWARE = [
@@ -139,6 +140,11 @@ FUNCTIONS_HTTP_ALLOWED_HOSTS: list[str] = env.list("STATICHUB_HTTP_ALLOWED_HOSTS
 # Nur für Tests und lokale Entwicklung: private Zieladressen erlauben.
 FUNCTIONS_HTTP_ALLOW_PRIVATE = env.bool("STATICHUB_HTTP_ALLOW_PRIVATE", default=False)
 FUNCTIONS_HTTP_MAX_REDIRECTS = 2
+
+# Statistik (LogLynx, nur intern erreichbar)
+LOGLYNX_URL = env.str("STATICHUB_LOGLYNX_URL", default="http://127.0.0.1:8080/api/v1")
+LOGLYNX_TIMEOUT = env.float("STATICHUB_LOGLYNX_TIMEOUT", default=5.0)
+STATS_CACHE_SECONDS = env.int("STATICHUB_STATS_CACHE_SECONDS", default=60)
 
 # Visueller Review
 REVIEW_ROOT = Path(env.str("STATICHUB_REVIEW_ROOT", default=str(BASE_DIR / "var" / "reviews")))

@@ -1,0 +1,90 @@
+# Beispiel, so sieht die von StaticHub erzeugte Caddyfile aus (zwei Domains, eine mit Statistik).
+# Die echte Datei erzeugt und validiert `manage.py sync_caddy`. Nicht von Hand pflegen.
+# <domain-uuid> steht für die UUID der jeweiligen Domain.
+
+{
+	email admin@example.net
+	on_demand_tls {
+		ask http://127.0.0.1:8000/internal/tls/ask?token={$STATICHUB_INTERNAL_TOKEN}
+	}
+}
+
+admin.example.net {
+	encode zstd gzip
+	@internal path /internal/*
+	respond @internal 404
+	handle_path /static/* {
+		root * /opt/statichub/staticfiles
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8000
+	}
+}
+
+api.example.net {
+	@deploy path /api/v1/deployments /api/v1/deployments/
+	handle @deploy {
+		request_body {
+			max_size 209715200
+		}
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle {
+		respond 404
+	}
+}
+
+*.preview.example.net {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	@internal path /internal/*
+	respond @internal 404
+	reverse_proxy 127.0.0.1:8000
+}
+
+verein.example.org {
+	encode zstd gzip
+	root * /var/lib/statichub/releases/domains/<domain-uuid>/live
+	header X-Content-Type-Options nosniff
+	handle /api/* {
+		rewrite * /internal/functions{uri}
+		reverse_proxy 127.0.0.1:8000 {
+			header_up X-StaticHub-Domain <domain-uuid>
+			header_up X-StaticHub-Internal {$STATICHUB_INTERNAL_TOKEN}
+			header_up Host admin.example.net
+		}
+	}
+	handle {
+		file_server
+	}
+}
+
+www.example.org {
+	encode zstd gzip
+	root * /var/lib/statichub/releases/domains/<domain-uuid>/live
+	header X-Content-Type-Options nosniff
+	handle /api/* {
+		rewrite * /internal/functions{uri}
+		reverse_proxy 127.0.0.1:8000 {
+			header_up X-StaticHub-Domain <domain-uuid>
+			header_up X-StaticHub-Internal {$STATICHUB_INTERNAL_TOKEN}
+			header_up Host admin.example.net
+		}
+	}
+	handle {
+		file_server
+	}
+	log {
+		output file /var/log/statichub/access.log
+		format filter {
+			request>headers>Authorization delete
+			request>headers>Proxy-Authorization delete
+			request>headers>Cookie delete
+			resp_headers>Set-Cookie delete
+			wrap json
+		}
+	}
+}

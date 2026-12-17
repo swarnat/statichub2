@@ -41,9 +41,12 @@ def test_access_log_only_for_enabled_domains(domains: tuple[Domain, Domain]) -> 
     text = render_caddyfile()
     a_block = text.split("a.example.de {")[1].split("\n}\n")[0]
     b_block = text.split("b.example.de {")[1].split("\n}\n")[0]
-    assert "format json" in a_block
+    assert "wrap json" in a_block
+    assert "request>headers>Cookie delete" in a_block
+    assert "request>headers>Authorization delete" in a_block
+    assert "resp_headers>Set-Cookie delete" in a_block
     assert "log {" not in b_block
-    assert text.count("format json") == 1
+    assert text.count("wrap json") == 1
     # Plattform- und Preview-Hosts loggen nie
     admin_block = text.split("admin.example.net {")[1].split("\n}\n")[0]
     assert "log" not in admin_block

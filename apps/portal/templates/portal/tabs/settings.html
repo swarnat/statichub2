@@ -13,6 +13,11 @@
       {{ form.mode }} {{ form.mode.errors }}
       <small class="muted">Im Freigabemodus wird ein Upload zunächst nur zum Draft, im Direktmodus geht er sofort live.</small>
     </p>
+    <p>
+      <label class="check">{{ form.loglynx_enabled }} {{ form.loglynx_enabled.label }}</label>
+      {{ form.loglynx_enabled.errors }}
+      <small class="muted">Caddy schreibt dann die Zugriffe dieser Domain in das gemeinsame Log, das LogLynx liest. Beim Abschalten endet die Erfassung neuer Einträge. Bereits importierte Statistik folgt der Aufbewahrung von LogLynx.</small>
+    </p>
     <button type="submit">Speichern</button>
   </form>
 </div>

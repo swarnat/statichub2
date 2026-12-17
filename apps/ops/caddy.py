@@ -99,7 +99,17 @@ def _preview_block(opts: RenderOptions) -> str:
 def _production_block(domain: Domain, opts: RenderOptions) -> str:
     log = ""
     if domain.loglynx_enabled:
-        log = f"\tlog {{\n\t\toutput file {settings.CADDY_ACCESS_LOG}\n\t\tformat json\n\t}}\n"
+        # Zugangsdaten und Cookies gehören nicht ins Statistik-Log (LogLynx speichert Header 1:1).
+        log = (
+            f"\tlog {{\n\t\toutput file {settings.CADDY_ACCESS_LOG}\n"
+            "\t\tformat filter {\n"
+            "\t\t\trequest>headers>Authorization delete\n"
+            "\t\t\trequest>headers>Proxy-Authorization delete\n"
+            "\t\t\trequest>headers>Cookie delete\n"
+            "\t\t\tresp_headers>Set-Cookie delete\n"
+            "\t\t\twrap json\n"
+            "\t\t}\n\t}\n"
+        )
     return f"""{_addr(domain.hostname, opts)} {{
 	encode zstd gzip
 	root * {settings.CADDY_RELEASE_ROOT}/domains/{domain.uuid}/live

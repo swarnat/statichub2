@@ -78,6 +78,7 @@ def _tab(
         "is_admin": user.is_superuser,
         "can_review": has_domain_permission(user, domain, DomainPermission.REVIEW),
         "can_functions": has_domain_permission(user, domain, DomainPermission.FUNCTIONS),
+        "can_stats": has_domain_permission(user, domain, DomainPermission.STATS),
     }
     page = template if is_htmx(request) else "portal/domain.html"
     response = render(request, page, context)
@@ -172,6 +173,7 @@ def _render_tab(request: HttpRequest, domain: Domain, tab: str, **extra: Any) ->
         "preview": lambda: _preview_context(domain),
         "review": lambda: _review_context(request, domain),
         "functions": lambda: _functions_context(domain),
+        "stats": lambda: _stats_context(request, domain),
     }
     context = {**builders[tab](), **extra}
     return _tab(request, domain, tab, f"portal/tabs/{tab}.html", context)
@@ -637,3 +639,25 @@ def functions(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     if not has_domain_permission(request.user, domain, DomainPermission.FUNCTIONS):
         raise PermissionDenied
     return _render_tab(request, domain, "functions")
+
+
+def _stats_context(request: HttpRequest, domain: Domain) -> dict[str, Any]:
+    from apps.stats import client as stats_client  # noqa: PLC0415 (nur für diesen Tab nötig)
+    from apps.stats.services import domain_stats, normalize_period  # noqa: PLC0415
+
+    period = normalize_period(request.GET.get("period", ""))
+    result = domain_stats(request.user, domain, period)  # type: ignore[arg-type]
+    return {
+        "stats": result,
+        "period": period,
+        "periods": list(stats_client.PERIODS),
+        "no_store": True,
+    }
+
+
+@portal_view
+def stats(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    if not has_domain_permission(request.user, domain, DomainPermission.STATS):
+        raise PermissionDenied
+    return _render_tab(request, domain, "stats")

@@ -93,6 +93,7 @@ urlpatterns = [
         function_views.routes_import,
         name="fn_routes_import",
     ),
+    path("domains/<uuid:domain_uuid>/stats/", views.stats, name="stats"),
     path("domains/<uuid:domain_uuid>/review/", views.review, name="review"),
     path("domains/<uuid:domain_uuid>/review/start/", views.review_start, name="review_start"),
     path("domains/<uuid:domain_uuid>/review/status/", views.review_status, name="review_status"),

@@ -1,0 +1,101 @@
+<div id="domain-content">
+  {% include "portal/_domain_header.html" %}
+  <h2>Statistik</h2>
+  {% if stats.status == "disabled" %}
+    <p class="msg" role="status">
+      Für diese Domain ist die Erfassung abgeschaltet. Ein Plattform-Admin kann sie unter „Einstellungen“ aktivieren.
+      Es werden nur Zugriffe gezählt, die nach dem Einschalten stattfinden.
+    </p>
+  {% elif stats.status == "unavailable" %}
+    <p class="msg msg-error" role="status">
+      Die Statistik ist gerade nicht erreichbar. Alle anderen Funktionen des Portals sind davon nicht betroffen. Bitte später erneut versuchen.
+    </p>
+  {% else %}
+    <nav class="tabs" aria-label="Zeitraum">
+      {% for p in periods %}
+        <a href="?period={{ p }}"
+           hx-get="{% url 'portal:stats' domain.uuid %}?period={{ p }}"
+           hx-target="#domain-content"
+           hx-push-url="true"{% if p == period %} aria-current="page"{% endif %}>{{ p }}</a>
+      {% endfor %}
+    </nav>
+    <h3>Zusammenfassung ({{ period }})</h3>
+    <table>
+      <caption class="sr">Kennzahlen</caption>
+      <tbody>
+        <tr>
+          <th scope="row">Anfragen</th>
+          <td>{{ stats.summary.total_requests|floatformat:0 }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Besucher (eindeutige IP-Adressen)</th>
+          <td>{{ stats.summary.unique_visitors|floatformat:0 }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Fehlgeschlagene Anfragen (4xx, 5xx)</th>
+          <td>{{ stats.summary.failed_requests|floatformat:0 }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Erfolgsquote</th>
+          <td>{{ stats.summary.success_rate|floatformat:1 }} %</td>
+        </tr>
+        <tr>
+          <th scope="row">Datenvolumen</th>
+          <td>{{ stats.summary.total_bandwidth|filesizeformat }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Mittlere Antwortzeit</th>
+          <td>{{ stats.summary.avg_response_time|floatformat:0 }} ms</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>Verlauf</h3>
+    <table>
+      <caption class="sr">Anfragen im Zeitverlauf</caption>
+      <thead>
+        <tr>
+          <th scope="col">Zeitpunkt</th>
+          <th scope="col">Anfragen</th>
+          <th scope="col">Anteil am Maximum</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in stats.timeline %}
+          <tr>
+            <th scope="row">{{ row.label }}</th>
+            <td>{{ row.requests }}</td>
+            <td>
+              <meter min="0" max="{{ stats.peak_requests }}" value="{{ row.requests }}">{{ row.requests }}</meter>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="3" class="muted">Noch keine Daten im Zeitraum.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <h3>Häufigste Seiten</h3>
+    <table>
+      <caption class="sr">Häufigste Pfade</caption>
+      <thead>
+        <tr>
+          <th scope="col">Pfad</th>
+          <th scope="col">Aufrufe</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in stats.top_paths %}
+          <tr>
+            <th scope="row"><code>{{ row.path }}</code></th>
+            <td>{{ row.hits }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="2" class="muted">Noch keine Daten im Zeitraum.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</div>

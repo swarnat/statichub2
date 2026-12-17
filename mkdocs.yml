@@ -14,5 +14,11 @@ nav:
   - Freigabemodus und Vorschau: freigabe.md
   - Visueller Review: review.md
   - Dynamische Funktionen: funktionen.md
+  - Statistik: statistik.md
+  - Betrieb: betrieb.md
   - Caddy, TLS und DNS: caddy.md
   - Qualitätssicherung: qualitaet.md
+markdown_extensions:
+  - admonition
+  - pymdownx.superfences
+  - tables

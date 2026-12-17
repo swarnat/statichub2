@@ -25,8 +25,11 @@ class DomainCreateForm(forms.ModelForm[Domain]):
 class DomainSettingsForm(forms.ModelForm[Domain]):
     class Meta:
         model = Domain
-        fields = ("mode",)
-        labels: ClassVar[dict[str, str]] = {"mode": "Veröffentlichung"}
+        fields = ("mode", "loglynx_enabled")
+        labels: ClassVar[dict[str, str]] = {
+            "mode": "Veröffentlichung",
+            "loglynx_enabled": "Zugriffe für die Statistik erfassen",
+        }
 
 
 class TokenForm(forms.Form):

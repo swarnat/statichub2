@@ -1,0 +1,24 @@
+[Unit]
+Description=LogLynx (liest das gemeinsame Caddy-Access-Log, interne Statistik-API)
+After=network-online.target caddy.service
+
+[Service]
+Type=simple
+User=loglynx
+Group=loglynx
+WorkingDirectory=/var/lib/loglynx
+EnvironmentFile=/etc/statichub/loglynx.env
+# Das Binary wird nach der Anleitung des LogLynx-Projekts gebaut oder installiert.
+ExecStart=/usr/local/bin/loglynx
+Restart=on-failure
+RestartSec=5
+# LogLynx liest das Log nur und lauscht ausschließlich lokal (siehe loglynx.env).
+ReadOnlyPaths=/var/log/statichub
+ReadWritePaths=/var/lib/loglynx
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

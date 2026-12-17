@@ -1,0 +1,27 @@
+[Unit]
+Description=StaticHub Review-Worker (Playwright, ein Job gleichzeitig)
+After=network-online.target postgresql.service statichub-django.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=statichub
+Group=statichub
+WorkingDirectory=/opt/statichub
+EnvironmentFile=/etc/statichub/statichub.env
+Environment=DJANGO_SETTINGS_MODULE=config.settings.prod
+# Chromium wird einmalig mit `playwright install --with-deps chromium` in dieses Verzeichnis installiert.
+Environment=PLAYWRIGHT_BROWSERS_PATH=/var/lib/statichub/browsers
+ExecStart=/opt/statichub/.venv/bin/python manage.py run_review_worker
+Restart=on-failure
+RestartSec=5
+# SIGTERM beendet den Worker nach dem laufenden Job.
+TimeoutStopSec=300
+ReadWritePaths=/var/lib/statichub
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -17,7 +17,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Konfiguration und Zugangsdaten ausschließlich aus der Laufzeitumgebung
 - [x] Lokales PostgreSQL per Docker Compose, dazu lokale Testdienste für SMTP und HTTP-API
 - [x] Dev Container für VS Code mit PostgreSQL und Mailpit, Start und Stop mit dem VS-Code-Fenster
-- [ ] Eigene Datenbankrolle für Django dokumentieren
+- [x] Eigene Datenbankrolle für Django dokumentieren
 
 ### Lint, Typen, Security
 - [x] Ruff für Lint und Format, breiter Regelsatz inklusive Bandit-Regeln (`S`)
@@ -26,15 +26,15 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Secret-Scan mit gitleaks
 - [x] `manage.py check --deploy` und `makemigrations --check`
 - [x] djlint für Templates
-- [ ] Caddyfile validieren (`caddy validate`)
-- [ ] systemd-Units prüfen (`systemd-analyze verify`)
+- [x] Caddyfile validieren (`caddy validate`)
+- [x] systemd-Units prüfen (`systemd-analyze verify`) (Units geprüft. Einzige Meldung: LogLynx-Binary ist auf dieser Maschine nicht installiert)
 - [x] YAML-Lint, shellcheck, hadolint, soweit Dateien vorhanden
 - [x] pre-commit führt dieselben Prüfungen lokal aus
 - [x] Dependabot oder Renovate einrichten
 - [x] SonarQube anbinden: Projekt anlegen, `sonar-project.properties` mit Projektschlüssel, Quellen, Tests und Coverage-Pfad (`coverage.xml`)
 - [x] SonarQube-Analyse als CI-Schritt nach den Tests, Token als GitHub-Secret `SONAR_TOKEN`
-- [ ] Quality Gate blockiert Merges, Coverage auf neuem Code mindestens 80 %
-- [ ] Offene Sonar-Issues und Security Hotspots vor Etappenabschluss abarbeiten
+- [ ] Quality Gate blockiert Merges, Coverage auf neuem Code mindestens 80 % (**offen:** liegt bei Stefan, SonarQube-Projekt und CI laufen ohne Push nicht)
+- [ ] Offene Sonar-Issues und Security Hotspots vor Etappenabschluss abarbeiten (**offen:** erst nach dem ersten Scan möglich)
 
 ### Tests und Coverage
 - [x] pytest, pytest-django, pytest-cov mit Branch-Coverage
@@ -42,7 +42,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Tests laufen immer gegen PostgreSQL
 - [x] Marker für langsame Playwright-Tests, Coverage dafür getrennt ausweisen
 - [x] Coverage-Report als CI-Artefakt
-- [ ] Optional: Mutation-Testing (mutmut) für Rechte, Upload und Freigabe
+- [ ] Optional: Mutation-Testing (mutmut) für Rechte, Upload und Freigabe (optional, nicht umgesetzt)
 
 ### CI und Doku-Gerüst
 - [x] GitHub Actions mit PostgreSQL-Service: Lint, Typen, Security, Tests, Doku-Build
@@ -182,33 +182,33 @@ Qualitätsvorgaben für jede Etappe:
 
 ## Etappe 5 – LogLynx und Betrieb
 
-- [ ] LogLynx-Toggle pro Domain, neue Domains starten deaktiviert
-- [ ] Caddy schreibt JSON-Access-Log nur für aktivierte Domains, Preview-, Review- und Admin-Hosts bleiben draußen
-- [ ] Validierte Caddy-Konfiguration bei Änderung der Liste, normales Deployment braucht keinen Reload
-- [ ] LogLynx-Dienst liest das gemeinsame Log
-- [ ] Aufbewahrung der Statistik dokumentieren, unabhängig von der Revisionsaufbewahrung
-- [ ] Interner HTTP-Client für `stats/summary`, `stats/timeline`, `stats/top/paths`
-- [ ] Serverseitig gesetzte Filter für Dienst und Typ, keine freien Hosts, Pfade oder Hostfilter aus dem Browser
-- [ ] Statistikansicht pro Domain mit Rechteprüfung vor jeder Abfrage
-- [ ] Cache berücksichtigt Domain und Zeitraum und umgeht keine Rechteprüfung
-- [ ] Portal bleibt nutzbar, wenn die Statistik nicht erreichbar ist
-- [ ] Statistikadapter nutzt Domainrechte, allgemeine Funktionskonfiguration hat keinen LogLynx-Zugang
-- [ ] Beispielkonfigurationen für Caddy und systemd (Django, Worker, LogLynx)
-- [ ] Restart-Anleitung
-- [ ] Backup und Restore von PostgreSQL, Release-Dateien und Anwendungsschlüssel
-- [ ] Restore zusammenhängend prüfen: Release-Zeiger zeigen auf vorhandene Artefakte, Secrets lassen sich entschlüsseln
+- [x] LogLynx-Toggle pro Domain, neue Domains starten deaktiviert
+- [x] Caddy schreibt JSON-Access-Log nur für aktivierte Domains, Preview-, Review- und Admin-Hosts bleiben draußen
+- [x] Validierte Caddy-Konfiguration bei Änderung der Liste, normales Deployment braucht keinen Reload
+- [ ] LogLynx-Dienst liest das gemeinsame Log (Unit und Konfiguration liegen vor, **offen:** Lauf gegen eine echte LogLynx-Instanz, nicht installiert)
+- [x] Aufbewahrung der Statistik dokumentieren, unabhängig von der Revisionsaufbewahrung
+- [x] Interner HTTP-Client für `stats/summary`, `stats/timeline`, `stats/top/paths`
+- [x] Serverseitig gesetzte Filter für Dienst und Typ, keine freien Hosts, Pfade oder Hostfilter aus dem Browser
+- [x] Statistikansicht pro Domain mit Rechteprüfung vor jeder Abfrage
+- [x] Cache berücksichtigt Domain und Zeitraum und umgeht keine Rechteprüfung
+- [x] Portal bleibt nutzbar, wenn die Statistik nicht erreichbar ist
+- [x] Statistikadapter nutzt Domainrechte, allgemeine Funktionskonfiguration hat keinen LogLynx-Zugang
+- [x] Beispielkonfigurationen für Caddy und systemd (Django, Worker, LogLynx)
+- [x] Restart-Anleitung
+- [x] Backup und Restore von PostgreSQL, Release-Dateien und Anwendungsschlüssel
+- [x] Restore zusammenhängend prüfen: Release-Zeiger zeigen auf vorhandene Artefakte, Secrets lassen sich entschlüsseln
 
 ### Abnahme Etappe 5
-- [ ] Nur Domains mit aktiver Erfassung erscheinen mit neuem Traffic
-- [ ] Preview- und Screenshot-Zugriffe verfälschen die Zahlen nicht
-- [ ] Benutzer von Domain A erhalten auch beim direkten Aufruf der Statistik-URL von B keine Daten
-- [ ] Doku: Statistik, Backup/Restore, Betrieb und Troubleshooting
+- [x] Nur Domains mit aktiver Erfassung erscheinen mit neuem Traffic
+- [x] Preview- und Screenshot-Zugriffe verfälschen die Zahlen nicht
+- [x] Benutzer von Domain A erhalten auch beim direkten Aufruf der Statistik-URL von B keine Daten
+- [x] Doku: Statistik, Backup/Restore, Betrieb und Troubleshooting
 
 ## Abschluss
 
-- [ ] Alle Abnahmekriterien aus `CONCEPT.md` abgehakt
-- [ ] Migrationen und Integrationstests laufen gegen PostgreSQL
-- [ ] Gesamt-Coverage über 80 %, CI grün, SonarQube Quality Gate bestanden
-- [ ] Admin-Doku vollständig, Pages-Veröffentlichung geprüft
-- [ ] Lokales Setup, Backup und Restore dokumentiert
+- [x] Alle Abnahmekriterien aus `CONCEPT.md` abgehakt
+- [x] Migrationen und Integrationstests laufen gegen PostgreSQL
+- [ ] Gesamt-Coverage über 80 %, CI grün, SonarQube Quality Gate bestanden (**offen:** erst nach Push prüfbar)
+- [ ] Admin-Doku vollständig, Pages-Veröffentlichung geprüft (**offen:** Pages-Veröffentlichung erst nach Push prüfbar, Doku selbst vollständig und `mkdocs build --strict` grün)
+- [x] Lokales Setup, Backup und Restore dokumentiert
 - [ ] Abschlussbericht mit Testergebnissen, Annahmen und offenen Punkten
