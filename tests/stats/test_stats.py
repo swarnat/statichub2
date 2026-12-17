@@ -34,6 +34,7 @@ class FakeLogLynx(BaseHTTPRequestHandler):
         special = {
             "garbage": b"<html>nein</html>",
             "wrongtype": b'"text"',
+            "null": b"null",
             "huge": b'{"a": "' + b"x" * (3 * 1024 * 1024) + b'"}',
         }
         if self.mode in special:
@@ -249,6 +250,15 @@ def test_bad_loglynx_answers_are_treated_as_unavailable(
 ) -> None:
     FakeLogLynx.mode = mode
     assert services.domain_stats(viewer, domain, "7d").status == "unavailable"
+
+
+def test_null_lists_from_loglynx_mean_no_data(loglynx: Any, domain: Domain, viewer: Any) -> None:
+    """Die echte LogLynx-API liefert für Zeiträume ohne Zugriffe `null` statt `[]`."""
+    FakeLogLynx.mode = "null"
+    assert client.timeline("x", 1) == []
+    assert client.top_paths("x", 1) == []
+    with pytest.raises(client.StatsUnavailableError):
+        client.summary("x", 1)  # die Zusammenfassung ist immer ein Objekt
 
 
 def test_invalid_loglynx_url_is_unavailable(domain: Domain, viewer: Any, settings: Any) -> None:

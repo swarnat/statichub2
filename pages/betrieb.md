@@ -106,4 +106,4 @@ Das Ergebnis ist ein Exit-Code ungleich 0 bei Problemen. Führe die Prüfung nac
 | Caddy lädt nicht | `manage.py sync_caddy --print > /tmp/Caddyfile && caddy validate --config /tmp/Caddyfile --adapter caddyfile` |
 
 !!! note "Nicht auf der Ziel-VM geprüft"
-    Die Units wurden mit `systemd-analyze verify` geprüft und Backup/Restore wurde gegen eine lokale PostgreSQL-16-Instanz durchgespielt. Ein Betrieb unter systemd mit echten Benutzern, die Chromium-Sandbox des Review-Workers unter den Schutzeinstellungen der Unit und ein echter LogLynx-Lauf sind auf der Ziel-VM noch abzunehmen.
+    Die Units wurden mit `systemd-analyze verify` geprüft und Backup/Restore wurde gegen eine lokale PostgreSQL-16-Instanz durchgespielt. Ein Betrieb unter systemd mit echten Benutzern, die Chromium-Sandbox des Review-Workers unter den Schutzeinstellungen der Unit sind auf der Ziel-VM noch abzunehmen. LogLynx selbst wurde lokal im Docker-Image mit echtem Caddy geprüft (siehe [Statistik](statistik.md)).

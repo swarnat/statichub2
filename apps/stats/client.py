@@ -52,6 +52,8 @@ def summary(host: str, hours: int) -> dict[str, Any]:
 
 def timeline(host: str, hours: int) -> list[dict[str, Any]]:
     data = _get("/stats/timeline", host, hours)
+    if data is None:  # LogLynx liefert für Zeiträume ohne Zugriffe `null` statt `[]`
+        return []
     if not isinstance(data, list):
         raise StatsUnavailableError("Unerwartete Antwort von LogLynx.")
     return [row for row in data if isinstance(row, dict)]
@@ -59,6 +61,8 @@ def timeline(host: str, hours: int) -> list[dict[str, Any]]:
 
 def top_paths(host: str, hours: int) -> list[dict[str, Any]]:
     data = _get("/stats/top/paths", host, hours)
+    if data is None:  # siehe timeline
+        return []
     if not isinstance(data, list):
         raise StatsUnavailableError("Unerwartete Antwort von LogLynx.")
     return [row for row in data if isinstance(row, dict)]

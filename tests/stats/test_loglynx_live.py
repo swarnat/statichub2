@@ -1,0 +1,40 @@
+"""Integration gegen eine echte LogLynx-Instanz.
+
+Läuft nur, wenn `STATICHUB_TEST_LOGLYNX_URL` gesetzt ist (zum Beispiel
+`http://127.0.0.1:18080/api/v1`) und LogLynx Zugriffe für `STATICHUB_TEST_LOGLYNX_HOST`
+importiert hat. Ablauf siehe `pages/statistik.md`. Ohne die Variable wird der Test übersprungen.
+"""
+
+import os
+from typing import Any
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+
+from apps.domains.models import Domain
+from apps.stats import services
+
+URL = os.environ.get("STATICHUB_TEST_LOGLYNX_URL", "")
+HOST = os.environ.get("STATICHUB_TEST_LOGLYNX_HOST", "www.example.org")
+
+pytestmark = pytest.mark.skipif(not URL, reason="STATICHUB_TEST_LOGLYNX_URL nicht gesetzt")
+
+
+def test_real_loglynx_returns_only_the_requested_host(db: None, settings: Any) -> None:
+    settings.LOGLYNX_URL = URL
+    cache.clear()
+    admin = get_user_model().objects.create_user("admin", password="x", is_superuser=True)
+    own = Domain.objects.create(hostname=HOST, loglynx_enabled=True)
+    foreign = Domain.objects.create(hostname="fremd.example.org", loglynx_enabled=True)
+
+    result = services.domain_stats(admin, own, "24h")
+    assert result.status == "ok"
+    assert result.summary["total_requests"] >= 1
+    assert result.top_paths
+    assert result.timeline
+
+    other = services.domain_stats(admin, foreign, "24h")
+    assert other.status == "ok"
+    assert other.summary["total_requests"] == 0
+    assert other.top_paths == []

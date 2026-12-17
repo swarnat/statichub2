@@ -185,8 +185,8 @@ Qualitätsvorgaben für jede Etappe:
 - [x] LogLynx-Toggle pro Domain, neue Domains starten deaktiviert
 - [x] Caddy schreibt JSON-Access-Log nur für aktivierte Domains, Preview-, Review- und Admin-Hosts bleiben draußen
 - [x] Validierte Caddy-Konfiguration bei Änderung der Liste, normales Deployment braucht keinen Reload
-- [ ] LogLynx-Dienst liest das gemeinsame Log (Unit und Konfiguration liegen vor, **offen:** Lauf gegen eine echte LogLynx-Instanz, nicht installiert)
-- [x] Aufbewahrung der Statistik dokumentieren, unabhängig von der Revisionsaufbewahrung
+- [x] LogLynx-Dienst liest das gemeinsame Log (lokal mit dem Image `k0lin/loglynx` und echtem Caddy geprüft: Import, Hostfilter, Redaktion. Unit auf der Ziel-VM noch abzunehmen)
+- [x] Aufbewahrung der Statistik dokumentieren, unabhängig von der Revisionsaufbewahrung (`DB_RETENTION_DAYS`, geprüft im LogLynx-Binary)
 - [x] Interner HTTP-Client für `stats/summary`, `stats/timeline`, `stats/top/paths`
 - [x] Serverseitig gesetzte Filter für Dienst und Typ, keine freien Hosts, Pfade oder Hostfilter aus dem Browser
 - [x] Statistikansicht pro Domain mit Rechteprüfung vor jeder Abfrage

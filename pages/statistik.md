@@ -33,7 +33,17 @@ LogLynx läuft als eigener Dienst (`deploy/systemd/statichub-loglynx.service`) u
 Caddy läuft als eigener Benutzer und schreibt das Log. Der LogLynx-Benutzer braucht Leserechte auf `/var/log/statichub`. Eine Rotation (logrotate oder Caddy-eigene `roll_size`) ist nötig, damit das Log nicht unbegrenzt wächst. LogLynx beschreibt in seiner Dokumentation den Umgang mit Log-Rotation.
 
 !!! warning "Aufbewahrung"
-    Die Aufbewahrung der Statistik ist eine Einstellung von LogLynx und **unabhängig** von der dauerhaften Aufbewahrung der Revisionen. Sie ist in der LogLynx-Dokumentation beschrieben und muss auf der Ziel-VM festgelegt werden. Dieses Repository hat sie nicht gegen eine laufende LogLynx-Instanz geprüft.
+    Die Aufbewahrung der Statistik ist eine Einstellung von LogLynx und **unabhängig** von der dauerhaften Aufbewahrung der Revisionen. LogLynx löscht Einträge automatisch nach `DB_RETENTION_DAYS` (Standard **60 Tage**, `0` schaltet das Löschen ab und lässt die Datenbank unbegrenzt wachsen). Der Zeitpunkt der Bereinigung folgt `DB_CLEANUP_TIME` und `DB_CLEANUP_INTERVAL`. `deploy/systemd/loglynx.env.example` setzt 365 Tage. Wähle den Wert nach Datenschutzvorgaben. Die Statistik-Ansicht von StaticHub bietet höchstens 30 Tage an.
+
+## Lokal gegen eine echte LogLynx-Instanz prüfen
+
+Der Test `tests/stats/test_loglynx_live.py` läuft nur mit einer echten Instanz (Docker genügt, nichts davon ist Produktion):
+
+1. Caddy mit der erzeugten `log`-Konfiguration (siehe `deploy/caddy/Caddyfile.example`) ein paar Anfragen mit `Host: www.example.org` beantworten lassen. Das JSON-Log liegt in einem Verzeichnis.
+2. LogLynx mit `k0lin/loglynx` starten: `CADDY_LOG_PATH=/logs/access.log`, `LOG_AUTO_DISCOVER=false`, `DB_PATH=/data/loglynx.db`, `GEOIP_ENABLED=false`, Port 8080 lokal, Verzeichnis des Logs nur lesend einhängen.
+3. `STATICHUB_TEST_LOGLYNX_URL=http://127.0.0.1:8080/api/v1 uv run pytest tests/stats/test_loglynx_live.py`
+
+Der Test prüft, dass die Zahlen genau zum angefragten Hostnamen gehören und eine Domain ohne Zugriffe leere Ergebnisse statt eines Fehlers liefert. LogLynx antwortet in diesem Fall mit `null` statt `[]`, was der Client als „keine Daten“ behandelt.
 
 ## Fehlersuche
 
