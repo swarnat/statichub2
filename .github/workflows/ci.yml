@@ -48,7 +48,7 @@ jobs:
       # Dependabot- und Fork-PRs bekommen kein OIDC-Token, die Sonar-Schritte laufen dort nicht.
       - uses: SonarSource/sonarqube-auth-action@v1
         if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
-      - uses: SonarSource/sonarqube-scan-action@v8
+      - uses: SonarSource/sonarqube-scan-action@v9
         if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
       - uses: SonarSource/sonarqube-quality-gate-action@v1
         if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
