@@ -53,12 +53,12 @@ Qualitätsvorgaben für jede Etappe:
 ## Etappe 1 – Release-Verwaltung
 
 ### Modelle und Rechte
-- [ ] Domainmodell: normalisierter Hostname, Direkt-/Freigabemodus, Live-Stand, feste Draft-Domain, LogLynx-Schalter
-- [ ] Reservierte Hosts für Admin, API und Preview sperren
-- [ ] Rechte pro Domain (Release-Prüfung und Freigabe, Statistik, Funktionskonfiguration), serverseitig am konkreten Objekt geprüft
+- [x] Domainmodell: normalisierter Hostname, Direkt-/Freigabemodus, Live-Stand, feste Draft-Domain, LogLynx-Schalter
+- [x] Reservierte Hosts für Admin, API und Preview sperren
+- [x] Rechte pro Domain (Release-Prüfung und Freigabe, Statistik, Funktionskonfiguration), serverseitig am konkreten Objekt geprüft
 - [ ] Benutzerportal, das auch ohne Django-Admin-Zugang funktioniert
-- [ ] Deploy-Tokens: pro Domain, nur Upload, zufällig erzeugt, einmalig angezeigt, gehasht gespeichert
-- [ ] Token-Widerruf und Rotation
+- [x] Deploy-Tokens: pro Domain, nur Upload, zufällig erzeugt, einmalig angezeigt, gehasht gespeichert
+- [x] Token-Widerruf und Rotation
 
 ### Upload und Revisionen
 - [ ] Upload-API mit Token-Authentifizierung

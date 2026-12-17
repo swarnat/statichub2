@@ -2,7 +2,10 @@
 
 from pathlib import Path
 
+import django_stubs_ext
 from environs import Env
+
+django_stubs_ext.monkeypatch()
 
 env = Env()
 env.read_env()
@@ -21,6 +24,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "apps.core",
+    "apps.domains",
 ]
 
 MIDDLEWARE = [
@@ -70,3 +74,9 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "var" / "static"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Eigene Hosts der Plattform (Platzhalter, echte Werte aus der Umgebung)
+ADMIN_HOST = env.str("STATICHUB_ADMIN_HOST", default="admin.example.net")
+API_HOST = env.str("STATICHUB_API_HOST", default="api.example.net")
+REVIEW_HOST = env.str("STATICHUB_REVIEW_HOST", default="review.example.net")
+PREVIEW_BASE_DOMAIN = env.str("STATICHUB_PREVIEW_DOMAIN", default="preview.example.net")
