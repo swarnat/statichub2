@@ -26,3 +26,9 @@ def test_example_variables_are_read_by_settings(example: str) -> None:
         if f'"{name}"' not in settings_text
     }
     assert not unknown, f"{example} nennt Variablen, die keine Einstellung liest: {sorted(unknown)}"
+
+
+def test_dockerignore_excludes_env_files_in_every_directory() -> None:
+    """`deploy/.env` enthält alle Geheimnisse und darf nie in das (veröffentlichte) Image gelangen."""
+    lines = (ROOT / ".dockerignore").read_text().splitlines()
+    assert "**/.env" in lines

@@ -59,6 +59,17 @@ Die Datenbank wird vor den Dateien gesichert. Artefakte sind unveränderlich und
 
 Das Ergebnis ist ein Exit-Code ungleich 0 bei Problemen. Führe die Prüfung nach jedem Restore und regelmäßig im Betrieb aus.
 
+## Image veröffentlichen
+
+Das Image heißt `swarnat/statichub:latest`. Es gibt nur diesen einen Tag. Wer ein Image veröffentlichen darf, meldet sich vorher mit `docker login` an und führt im Wurzelverzeichnis des Repositorys aus:
+
+```bash
+make push      # baut das Image und lädt es auf Docker Hub
+make build     # nur bauen
+```
+
+Auf dem Server holt `docker compose pull django` das veröffentlichte Image anstelle von `docker compose build`. Danach `docker compose up -d`. Caddy, PostgreSQL und LogLynx sind fremde Images und werden nicht von StaticHub veröffentlicht.
+
 ## Fehlersuche
 
 | Symptom | Prüfen |
