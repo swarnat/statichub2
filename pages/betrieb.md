@@ -27,6 +27,25 @@ Außer Caddy veröffentlicht kein Container einen Port. Die Dienste erreichen si
 
 Die Container starten nach einem Neustart der VM von selbst (`restart: unless-stopped`). Die Reihenfolge regeln die Abhängigkeiten: PostgreSQL, Django, Worker und Caddy.
 
+## Automatische Veröffentlichung des Images
+
+Die GitHub Action `Docker Image veröffentlichen` (`.github/workflows/docker-publish.yml`) baut das Image und lädt es auf Docker Hub:
+
+| Auslöser | Ergebnis auf Docker Hub |
+|---|---|
+| Merge in `main` | `swarnat/statichub:latest` |
+| Git-Tag, zum Beispiel `v1.2.0` | `swarnat/statichub:v1.2.0` (derselbe Name wie der Tag) |
+
+Pull Requests lösen nichts aus. Voraussetzung sind zwei Secrets im GitHub-Repository (Settings → Secrets and variables → Actions): `DOCKERHUB_USERNAME` und `DOCKERHUB_TOKEN`. Das Token ist ein Docker-Hub-Zugriffstoken mit Schreibrechten nur für `swarnat/statichub`. Es steht nie im Repository.
+
+Einen Release erstellst du mit einem Tag auf einem Stand von `main`:
+
+```bash
+git tag v1.2.0 && git push origin v1.2.0
+```
+
+Auf dem Server legst du die Version in `deploy/.env` nicht fest: `docker compose pull django` holt `latest`. Für eine bestimmte Version setzt du das Image in `deploy/compose.yaml` auf den Tag.
+
 ## Backup und Restore
 
 Gesichert werden drei Dinge: die PostgreSQL-Datenbank, das Volume `releases` und der **Anwendungsschlüssel** (die Datei `deploy/.env` mit `DJANGO_SECRET_KEY` und `STATICHUB_SECRETS_KEY`).
