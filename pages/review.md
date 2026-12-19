@@ -37,12 +37,14 @@ Das Portal zeigt die Gründe an. „Erneut prüfen“ startet den Review neu und
 
 ## Worker-Betrieb
 
+Compose startet den Dienst `review-worker` automatisch. Das gemeinsame StaticHub-Image enthält die Chromium Headless Shell und alle benötigten Schriftarten. Auf dem Server ist keine Browserinstallation erforderlich.
+
 ```bash
-uv run playwright install --with-deps chromium   # einmalig
-uv run python manage.py run_review_worker
+docker compose ps review-worker
+docker compose logs --tail 100 review-worker
 ```
 
-Der Worker läuft als eigener Dienst. Mit `--once` beendet er sich, wenn keine Jobs warten. Hängengebliebene Jobs (Worker abgestürzt, Heartbeat älter als `STATICHUB_REVIEW_STALE_AFTER_SECONDS`) werden automatisch neu eingereiht. SIGTERM beendet den Worker nach dem laufenden Job.
+Hängengebliebene Jobs (Worker abgestürzt, Heartbeat älter als `STATICHUB_REVIEW_STALE_AFTER_SECONDS`) werden automatisch neu eingereiht. SIGTERM beendet den Worker nach dem laufenden Job.
 
 ### Einstellungen
 

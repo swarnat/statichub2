@@ -86,3 +86,15 @@ jobs:
             "SELECT rolsuper FROM pg_roles WHERE rolname = current_user" | grep -qx f
       - name: Image bauen
         run: docker build -t statichub:ci .
+      - name: Screenshots im Produktionsimage prüfen
+        run: |
+          docker run --rm -i --network none --env-file deploy/env.example \
+            -e DATABASE_URL=postgres://localhost/statichub statichub:ci python - <<'PY'
+          from pathlib import Path
+          from apps.reviews.render import PlaywrightRenderer
+
+          with PlaywrightRenderer({"test": Path("/app/examples/plain-site")}) as renderer:
+              for device in ("desktop", "mobile"):
+                  result = renderer.render("test", "/", device)
+                  assert result.png, (device, result.error)
+          PY

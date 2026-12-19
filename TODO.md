@@ -214,3 +214,4 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Lokales Setup, Backup und Restore dokumentiert
 - [x] Abschlussbericht mit Testergebnissen, Annahmen und offenen Punkten (in der letzten Antwort der Umsetzung)
 - [x] Setup mit fertigem Docker-Image und zwei Dateien, DNS und alle Werte der Produktionsvorlage erklärt
+- [x] Produktionsimage ohne uv-Cache und zweiten Chromium-Browser bauen, Screenshots im Image prüfen

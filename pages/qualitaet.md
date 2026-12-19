@@ -8,7 +8,7 @@ Alle Prüfungen laufen lokal über pre-commit und in GitHub Actions.
 - pytest mit Branch-Coverage, Schwelle 80 %
 - SonarQube mit Quality Gate
 - Doku-Build mit `mkdocs build --strict`
-- hadolint für das `Dockerfile`, Compose-Prüfung und PostgreSQL-Erststart mit nur zwei Dateien inklusive Prüfung der Anwendungsrolle und ein Image-Build (CI-Job `docker`)
+- hadolint für das `Dockerfile`, Compose-Prüfung und PostgreSQL-Erststart mit nur zwei Dateien inklusive Prüfung der Anwendungsrolle sowie Desktop- und Mobil-Screenshots im gebauten Produktionsimage ohne Netzwerkzugriff (CI-Job `docker`)
 
 ```bash
 uv run ruff check . && uv run mypy . && uv run pytest

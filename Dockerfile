@@ -1,12 +1,12 @@
 # StaticHub-Image für Django, Review-Worker, Funktions-Worker und Aufräumjob.
 # Alle vier laufen aus demselben Image und unterscheiden sich nur im Startbefehl.
 FROM caddy:2 AS caddy
+FROM ghcr.io/astral-sh/uv:0.8 AS uv
 
 FROM python:3.12-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH="/opt/venv/bin:$PATH" \
@@ -16,17 +16,18 @@ ENV PYTHONUNBUFFERED=1 \
 # Das Caddy-Binary prüft die erzeugte Konfiguration (`caddy validate`) und lädt den
 # Caddy-Container über dessen Admin-Schnittstelle neu. Es läuft hier nicht als Server.
 COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
-COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
 
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
 # libatomic1 braucht der Node-Treiber von Playwright, bevor er die übrigen Pakete nachinstalliert.
 # hadolint ignore=DL3008
-RUN apt-get update \
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
+    apt-get update \
     && apt-get install -y --no-install-recommends libatomic1 \
     && uv sync --frozen --no-dev --no-install-project \
-    && playwright install --with-deps chromium \
+    && playwright install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/*
 
 COPY . .
