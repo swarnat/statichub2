@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # StaticHub-Backup im Docker-Betrieb: PostgreSQL, Release-Volume und Anwendungsschlüssel.
 #
-# Aufruf: deploy/backup.sh <Zielverzeichnis>
+# Aufruf: ./backup.sh <Zielverzeichnis>
 #
 # Es entstehen drei getrennte Dateien. Die Schlüsseldatei (keys-*.env) gehört an einen
 # anderen Ort als Datenbank und Release-Dateien, sonst liegt der Schlüssel neben den
@@ -10,7 +10,7 @@ set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET="${1:?Aufruf: backup.sh <Zielverzeichnis>}"
-compose() { docker compose -f "$DIR/compose.yaml" --env-file "$DIR/.env" "$@"; }
+compose() { docker compose --project-directory "$DIR" --env-file "$DIR/.env" "$@"; }
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 umask 077

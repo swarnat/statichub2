@@ -3,7 +3,7 @@
 Caddy ist der einzige öffentliche Dienst. Die Konfiguration wird aus der Datenbank erzeugt und nicht von Hand gepflegt.
 
 ```bash
-cd deploy
+# Im Installationsverzeichnis
 docker compose exec django python manage.py sync_caddy --print   # Konfiguration ansehen
 docker compose exec django python manage.py sync_caddy           # schreiben, mit `caddy validate` prüfen, Caddy neu laden
 ```
@@ -23,7 +23,7 @@ Der Review-Host ist rein intern und wird nicht öffentlich ausgeliefert.
 
 ## DNS
 
-Pro Produktionsdomain ein `A`/`AAAA`-Eintrag auf die VM. Für die Draft-Vorschau ein Wildcard-Eintrag:
+Für den Admin- und den API-Host sowie pro Produktionsdomain ein `A`/`AAAA`-Eintrag auf die VM. Für die Draft-Vorschau ein Wildcard-Eintrag:
 
 ```text
 *.preview.example.net.   IN  A   203.0.113.10
@@ -41,7 +41,7 @@ Neue Produktionsdomains müssen vor der Auslieferung im Portal registriert sein,
 
 | Variable | Zweck |
 |---|---|
-| `STATICHUB_ADMIN_HOST`, `STATICHUB_API_HOST`, `STATICHUB_REVIEW_HOST`, `STATICHUB_PREVIEW_DOMAIN` | eigene Hosts der Plattform |
+| `STATICHUB_ADMIN_HOST`, `STATICHUB_API_HOST`, `STATICHUB_REVIEW_HOST`, `STATICHUB_PREVIEW_DOMAIN` | [Hostnamen und DNS-Beispiele](setup.md#welche-hostnamen-gehoren-wohin) |
 | `STATICHUB_INTERNAL_TOKEN` | Geheimnis für den internen TLS-Endpunkt (Django und Caddy lesen denselben Wert) |
 | `STATICHUB_CADDY_BIN` | Pfad zu `caddy` im Django-Container, aktiviert Prüfung und Reload (im Compose gesetzt) |
 | `STATICHUB_CADDY_ADMIN` | Adresse der Caddy-Admin-Schnittstelle (`caddy:2019`). Django lädt Caddy darüber im internen Docker-Netz neu, der Port wird nie veröffentlicht |
@@ -50,4 +50,4 @@ Neue Produktionsdomains müssen vor der Auslieferung im Portal registriert sein,
 | `STATICHUB_RELEASE_ROOT`, `STATICHUB_CADDY_RELEASE_ROOT` | Release-Speicher aus Sicht von Django und von Caddy |
 | `STATICHUB_UPSTREAM` | Adresse des Django-Dienstes im Docker-Netz (`django:8000`), nie öffentlich |
 
-Der Release-Speicher (Volume `releases`) ist im Caddy-Container nur lesbar eingebunden. Schreibzugriffe liegen allein bei Django. Alle Werte der Tabelle sind im mitgelieferten `deploy/compose.yaml` bereits passend gesetzt, du pflegst nur die Hostnamen, Schlüssel und Passwörter in `deploy/.env`.
+Der Release-Speicher (Volume `releases`) ist im Caddy-Container nur lesbar eingebunden. Schreibzugriffe liegen allein bei Django. Die internen Adressen und Pfade sind in der Compose-Datei voreingestellt. Trage die Hostnamen und Geheimnisse in `.env` ein.

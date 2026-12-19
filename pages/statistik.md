@@ -28,12 +28,12 @@ Verwendete LogLynx-Abfragen: `stats/summary`, `stats/timeline`, `stats/top/paths
 
 ## Betrieb von LogLynx
 
-LogLynx läuft als optionaler Container (`loglynx`, Compose-Profil `statistik`) und liest das Access-Log aus dem Volume `accesslog` (`CADDY_LOG_PATH`). Der Container veröffentlicht keinen Port, StaticHub erreicht ihn im internen Docker-Netz über `STATICHUB_LOGLYNX_URL` (`http://loglynx:8080/api/v1`). Start: `docker compose -f deploy/compose.yaml --env-file deploy/.env --profile statistik up -d`.
+LogLynx läuft als optionaler Container (`loglynx`, Compose-Profil `statistik`) und liest das Access-Log aus dem Volume `accesslog` (`CADDY_LOG_PATH`). Der Container veröffentlicht keinen Port, StaticHub erreicht ihn im internen Docker-Netz über `STATICHUB_LOGLYNX_URL` (`http://loglynx:8080/api/v1`). Start im Installationsverzeichnis mit `docker compose --profile statistik up -d`.
 
 Caddy schreibt das Log in das Volume `accesslog`, LogLynx bindet es nur lesend ein. Eine Rotation (logrotate oder Caddy-eigene `roll_size`) ist nötig, damit das Log nicht unbegrenzt wächst. LogLynx beschreibt in seiner Dokumentation den Umgang mit Log-Rotation.
 
 !!! warning "Aufbewahrung"
-    Die Aufbewahrung der Statistik ist eine Einstellung von LogLynx und **unabhängig** von der dauerhaften Aufbewahrung der Revisionen. LogLynx löscht Einträge automatisch nach `DB_RETENTION_DAYS` (Standard **60 Tage**, `0` schaltet das Löschen ab und lässt die Datenbank unbegrenzt wachsen). Der Zeitpunkt der Bereinigung folgt `DB_CLEANUP_TIME` und `DB_CLEANUP_INTERVAL`. `deploy/compose.yaml` setzt 365 Tage (`DB_RETENTION_DAYS` am Dienst `loglynx`). Wähle den Wert nach Datenschutzvorgaben. Die Statistik-Ansicht von StaticHub bietet höchstens 30 Tage an.
+    Die Aufbewahrung der Statistik ist eine Einstellung von LogLynx und **unabhängig** von der dauerhaften Aufbewahrung der Revisionen. LogLynx löscht Einträge automatisch nach `DB_RETENTION_DAYS` (Standard **60 Tage**, `0` schaltet das Löschen ab und lässt die Datenbank unbegrenzt wachsen). Der Zeitpunkt der Bereinigung folgt `DB_CLEANUP_TIME` und `DB_CLEANUP_INTERVAL`. `docker-compose.yml` setzt 365 Tage (`DB_RETENTION_DAYS` am Dienst `loglynx`). Wähle den Wert nach Datenschutzvorgaben. Die Statistik-Ansicht von StaticHub bietet höchstens 30 Tage an.
 
 ## Lokal gegen eine echte LogLynx-Instanz prüfen
 

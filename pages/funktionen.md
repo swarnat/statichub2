@@ -135,7 +135,7 @@ endpoints:
 | Variable | Bedeutung |
 |---|---|
 | `STATICHUB_SECRETS_KEY` | Fernet-Schlüssel für Secrets |
-| `STATICHUB_SMTP_HOST`, `STATICHUB_SMTP_PORT`, `STATICHUB_SMTP_TIMEOUT` | Mailserver des Workers (Compose: aus `deploy/.env`; lokal in der Entwicklung: Mailpit auf 1025) |
+| `STATICHUB_SMTP_HOST`, `STATICHUB_SMTP_PORT`, `STATICHUB_SMTP_TIMEOUT` | Mailserver des Workers (Compose: aus `.env`; lokal in der Entwicklung: Mailpit auf 1025) |
 | `STATICHUB_HTTP_ALLOWED_HOSTS` | freigegebene Ziele für `http_read.v1` |
 | `STATICHUB_FUNCTIONS_RATE_LIMIT`, `..._MAX_BODY_BYTES` | Standardwerte |
 | `STATICHUB_FUNCTIONS_MAIL_MAX_ATTEMPTS` | Versuche bei vorübergehenden Fehlern |
