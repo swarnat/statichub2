@@ -15,6 +15,7 @@ from apps.functions.models import DeliveryProfile, FunctionAudit, FunctionEndpoi
 from apps.functions.secrets import set_secret
 from apps.previews.services import create_link
 from apps.releases.services import UploadMeta, accept_upload
+from tests.previews.helpers import basic
 from tests.releases.helpers import make_zip
 
 from .conftest import GOOD, MAIL_CONFIG, deploy, mail_endpoint
@@ -36,7 +37,7 @@ def host(domain: Domain) -> dict[str, str]:
 def preview_client(approval: Domain, user: Any) -> Client:
     client = Client()
     _link, plaintext = create_link(user, approval, "t", timedelta(hours=1))
-    client.get(f"/__share/{plaintext}/", headers=host(approval))
+    client.defaults["HTTP_AUTHORIZATION"] = basic(plaintext)
     return client
 
 

@@ -7,7 +7,6 @@ x-app: &app
   env_file: .env
   restart: unless-stopped
   environment: &app-env
-    DJANGO_ALLOWED_HOSTS: ${STATICHUB_ADMIN_HOST}
     DATABASE_URL: postgres://statichub_app:${STATICHUB_DB_PASSWORD}@postgres:5432/statichub
     STATICHUB_RELEASE_ROOT: /data/releases
     STATICHUB_REVIEW_ROOT: /data/reviews
@@ -69,7 +68,7 @@ services:
       - caddy-config:/caddy-config
       - accesslog:/var/log/statichub
     healthcheck:
-      test: ["CMD", "python", "/app/deploy/healthcheck.py"]
+      test: ["CMD", "python", "-m", "deploy.healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 12

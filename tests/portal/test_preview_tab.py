@@ -9,9 +9,11 @@ from django.contrib.auth import get_user_model
 from django.test import Client
 
 from apps.domains.models import DeployToken, Domain, DomainMembership
+from apps.previews.access import credentials
 from apps.previews.models import ShareLink
 from apps.releases.models import ReleaseEvent, Revision
 from apps.releases.services import UploadMeta, accept_upload
+from tests.previews.helpers import basic
 from tests.releases.helpers import SITE, make_zip
 
 User = get_user_model()
@@ -93,22 +95,19 @@ def test_share_link_flow(domain: Domain, reviewer_client: tuple[Client, Any]) ->
     body = response.content.decode()
     assert response["Cache-Control"] == "no-store"
     assert "nicht noch einmal angezeigt" in body
-    link_url = body.split('<code class="token">')[1].split("</code>")[0]
-    assert link_url.startswith(f"https://{domain.draft_hostname}/__share/pl_")
+    guest_password = body.split('<code class="token">')[1].split("</code>")[0]
+    assert guest_password.startswith("pg_")
     again = client.get(url(domain)).content.decode()
-    assert link_url not in again
+    assert guest_password not in again
     assert "Kunde" in again
-    # Der Link funktioniert auf der Draft-Domain
-    token = link_url.rstrip("/").rsplit("/", 1)[1]
-    visitor = Client()
-    visitor.get(f"/__share/{token}/", headers={"Host": domain.draft_hostname})
+    visitor = Client(HTTP_AUTHORIZATION=basic(guest_password))
     shown = visitor.get("/", headers={"Host": domain.draft_hostname})
     assert b"<h1>Draft</h1>" in b"".join(shown.streaming_content)  # type: ignore[attr-defined]
     # Widerrufen
     link = ShareLink.objects.get()
     revoked = client.post(url(domain, f"links/{link.pk}/revoke/"), headers=HX)
     assert "wurde widerrufen" in revoked.content.decode()
-    assert visitor.get("/", headers={"Host": domain.draft_hostname}).status_code == 410
+    assert visitor.get("/", headers={"Host": domain.draft_hostname}).status_code == 401
 
 
 def test_share_link_validation_and_missing_draft(
@@ -199,3 +198,22 @@ def test_plain_post_redirects(domain: Domain, reviewer_client: tuple[Client, Any
     draft = upload(domain, b"v1")
     response = client.post(url(domain, "discard/"), {"draft": str(draft.uuid)})
     assert response.status_code == 302
+
+
+def test_preview_credentials_only_for_reviewers(
+    domain: Domain, reviewer_client: tuple[Client, Any]
+) -> None:
+    upload(domain, b"draft")
+    domain.refresh_from_db()
+    password = credentials(domain).password
+    address = f"/domains/{domain.uuid}/"
+    for tab in (address, url(domain)):
+        response = reviewer_client[0].get(tab)
+        assert response["Cache-Control"] == "no-store"
+        assert password in response.content.decode()
+        assert f"https://{domain.draft_hostname}/" in response.content.decode()
+    user = User.objects.create_user("reader")
+    DomainMembership.objects.create(user=user, domain=domain, can_view_stats=True)
+    visitor = Client()
+    visitor.force_login(user)
+    assert password not in visitor.get(address).content.decode()

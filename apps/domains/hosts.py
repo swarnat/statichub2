@@ -14,7 +14,6 @@ class HostKind(StrEnum):
     DRAFT = "draft"
     ADMIN = "admin"
     API = "api"
-    REVIEW = "review"
 
 
 @dataclass(frozen=True)
@@ -32,7 +31,6 @@ def classify_host(raw_host: str) -> HostMatch | None:
     platform = {
         settings.ADMIN_HOST.lower(): HostKind.ADMIN,
         settings.API_HOST.lower(): HostKind.API,
-        settings.REVIEW_HOST.lower(): HostKind.REVIEW,
     }
     if host in platform:
         return HostMatch(platform[host])

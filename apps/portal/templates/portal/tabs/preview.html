@@ -1,11 +1,11 @@
 <div id="domain-content">
   {% include "portal/_domain_header.html" %}
   <h2>Vorschau und Freigabe</h2>
-  {% if new_link %}
-    <div class="secret" role="alert">
-      <p><strong>Neuer Freigabelink – jetzt kopieren oder öffnen, er wird nicht noch einmal angezeigt:</strong></p>
-      <p><code class="token">{{ new_link }}</code></p>
-      <p><a href="{{ new_link }}" target="_blank" rel="noopener noreferrer">Vorschau in neuem Tab öffnen</a></p>
+  {% if guest_password %}
+    <div class="secret" role="alert" hx-history="false">
+      <p><strong>Gastzugang jetzt kopieren. Das Passwort wird nicht noch einmal angezeigt.</strong></p>
+      <p>Adresse <code>{{ preview_address }}</code></p>
+      <p>Benutzername <code>guest</code> · Passwort <code class="token">{{ guest_password }}</code></p>
     </div>
   {% endif %}
   {% if draft %}
@@ -15,7 +15,6 @@
       Vergleichsbasis:
       {% if baseline %}<strong>Revision {{ baseline.number }}</strong> (live){% else %}<em>kein Live-Stand, alle Seiten gelten als neu</em>{% endif %}.
     </p>
-    <p class="muted">Feste Adresse: <code>{{ domain.draft_hostname }}</code> – erreichbar nur mit Freigabelink.</p>
     <div class="row-actions">
       <form method="post"
             class="inline"
@@ -62,7 +61,7 @@
   {% else %}
     <p class="muted">Es gibt aktuell keinen Draft. Die Draft-Adresse <code>{{ domain.draft_hostname }}</code> zeigt einen Hinweis, bis ein neuer Upload im Freigabemodus eintrifft.</p>
   {% endif %}
-  <h3>Freigabelinks</h3>
+  <h3>Gastzugänge</h3>
   {% if draft %}
     <form method="post"
           class="stack narrow"
@@ -75,11 +74,11 @@
           <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }} {{ field.errors }}
         </p>
       {% endfor %}
-      <button type="submit">Link erzeugen</button>
+      <button type="submit">Gastzugang erzeugen</button>
     </form>
   {% endif %}
   <table>
-    <caption class="sr">Freigabelinks dieser Domain</caption>
+    <caption class="sr">Gastzugänge dieser Domain</caption>
     <thead>
       <tr>
         <th scope="col">Bezeichnung</th>
@@ -103,7 +102,7 @@
                     action="{% url 'portal:share_revoke' domain.uuid link.pk %}"
                     hx-post="{% url 'portal:share_revoke' domain.uuid link.pk %}"
                     hx-target="#domain-content"
-                    hx-confirm="Link „{{ link.label }}“ widerrufen?">
+                    hx-confirm="Gastzugang „{{ link.label }}“ widerrufen?">
                 {% csrf_token %}<button type="submit" class="danger">Widerrufen</button>
               </form>
             {% endif %}
@@ -111,7 +110,7 @@
         </tr>
       {% empty %}
         <tr>
-          <td colspan="5" class="muted">Noch keine Links.</td>
+          <td colspan="5" class="muted">Noch keine Gastzugänge.</td>
         </tr>
       {% endfor %}
     </tbody>

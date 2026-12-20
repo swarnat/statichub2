@@ -12,16 +12,17 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.domains.models import DeployToken, Domain, DomainMembership
+from apps.previews.access import credentials
 from apps.previews.models import ShareLink
 from apps.previews.services import (
     create_link,
     lookup_link,
-    preview_url,
     revoke_link,
 )
 from apps.releases.errors import NoDraftError
 from apps.releases.models import Revision
 from apps.releases.services import UploadMeta, accept_upload, approve_draft, discard_draft
+from tests.previews.helpers import basic
 from tests.releases.helpers import SITE, make_zip
 
 User = get_user_model()
@@ -58,7 +59,8 @@ def get(client: Client, domain: Domain, path: str = "/") -> Any:
 
 
 def open_link(client: Client, domain: Domain, plaintext: str) -> Any:
-    return client.get(f"/__share/{plaintext}/", headers={"Host": domain.draft_hostname})
+    client.defaults["HTTP_AUTHORIZATION"] = basic(plaintext)
+    return get(client, domain)
 
 
 def test_no_draft_shows_notice_to_everyone(client: Client, domain: Domain) -> None:
@@ -81,10 +83,8 @@ def test_link_grants_access_to_draft(client: Client, domain: Domain, reviewer: A
     upload(domain, b"<h1>Draft</h1>")
     _link, plaintext = create_link(reviewer, domain, "Review", timedelta(hours=1))
     entered = open_link(client, domain, plaintext)
-    assert entered.status_code == 302
-    cookie = entered.cookies["statichub_preview"]
-    assert cookie["httponly"]
-    assert cookie["samesite"] == "Lax"
+    assert entered.status_code == 200
+    assert "statichub_preview" not in entered.cookies
     home = get(client, domain)
     assert home.status_code == 200
     assert b"<h1>Draft</h1>" in b"".join(home.streaming_content)
@@ -105,9 +105,9 @@ def test_second_upload_same_address_new_draft_old_link_invalid(
     upload(domain, b"<h1>Zwei</h1>")
     # gleiche Adresse, aber der alte Link ist an die alte Revision gebunden
     stale = get(client, domain)
-    assert stale.status_code == 410
-    assert "neueren Stand" in stale.content.decode()
-    assert open_link(Client(), domain, old_plain).status_code == 410
+    assert stale.status_code == 401
+    assert "WWW-Authenticate" in stale
+    assert open_link(Client(), domain, old_plain).status_code == 401
     _l2, new_plain = create_link(reviewer, domain, "neu", timedelta(hours=1))
     fresh = Client()
     open_link(fresh, domain, new_plain)
@@ -120,27 +120,27 @@ def test_link_expiry_and_revocation(client: Client, domain: Domain, reviewer: An
     open_link(client, domain, plaintext)
     assert get(client, domain).status_code == 200
     ShareLink.objects.filter(pk=link.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
-    assert get(client, domain).status_code == 410
-    assert open_link(Client(), domain, plaintext).status_code == 410
+    assert get(client, domain).status_code == 401
+    assert open_link(Client(), domain, plaintext).status_code == 401
 
     link2, plain2 = create_link(reviewer, domain, "y", timedelta(hours=1))
     other = Client()
     open_link(other, domain, plain2)
     assert get(other, domain).status_code == 200
     revoke_link(reviewer, domain, link2)
-    assert get(other, domain).status_code == 410
-    assert "widerrufen" in get(other, domain).content.decode()
+    assert get(other, domain).status_code == 401
+    assert "WWW-Authenticate" in get(other, domain)
     revoke_link(reviewer, domain, link2)  # idempotent
 
 
 def test_unknown_link_and_wrong_host(client: Client, domain: Domain, reviewer: Any) -> None:
     upload(domain, b"x")
-    assert open_link(client, domain, "pl_unbekannt").status_code == 404
+    assert open_link(client, domain, "pl_unbekannt").status_code == 401
     _l, plain = create_link(reviewer, domain, "x", timedelta(hours=1))
     other = Domain.objects.create(hostname="b.example.de", mode=Domain.Mode.APPROVAL)
     upload(other, b"b")
     # Ein Link der Domain A gilt nicht auf der Draft-Domain von B
-    assert open_link(client, other, plain).status_code == 404
+    assert open_link(client, other, plain).status_code == 401
     unknown_host = client.get("/", headers={"Host": "d-zzzzzz.preview.example.net"})
     assert unknown_host.status_code == 404
 
@@ -154,7 +154,7 @@ def test_link_dies_with_approval_and_discard(client: Client, domain: Domain, rev
     after = get(client, domain)
     assert after.status_code == 200
     assert "keinen Draft" in after.content.decode()
-    assert open_link(Client(), domain, plain).status_code == 410
+    assert "keinen Draft" in open_link(Client(), domain, plain).content.decode()
 
     draft2 = upload(domain, b"<h1>E</h1>")
     _l, plain2 = create_link(reviewer, domain, "y", timedelta(hours=1))
@@ -179,7 +179,7 @@ def test_create_link_rules(domain: Domain, reviewer: Any) -> None:
     with pytest.raises(PermissionDenied):
         revoke_link(reviewer, other, link)
     assert lookup_link(other, "egal") is None
-    assert "pl_" in preview_url(domain, "pl_abc")
+    assert lookup_link(domain, "pl_abc") is None
     assert str(link).startswith("x (")
 
 
@@ -223,3 +223,27 @@ def test_preview_serves_assets_inside_revision_only(
 def test_portal_has_no_csp_on_preview_but_default_has(client: Client, domain: Domain) -> None:
     assert "Content-Security-Policy" not in get(client, domain)
     assert "Content-Security-Policy" in client.get("/login/")
+
+
+def test_basic_is_scoped(client: Client, domain: Domain, reviewer: Any) -> None:
+    upload(domain, b"private")
+    domain.refresh_from_db()
+    access = credentials(domain)
+    response = get(client, domain)
+    assert response["WWW-Authenticate"].startswith("Basic ")
+    assert access.password not in response.content.decode()
+    for invalid in ("Basic !!!", "Basic /w==", "Bearer invalid", basic(access.password, "wrong")):
+        client.defaults["HTTP_AUTHORIZATION"] = invalid
+        assert get(client, domain).status_code == 401
+    client.defaults["HTTP_AUTHORIZATION"] = basic(access.password, access.username)
+    assert get(client, domain).status_code == 200
+    other = Domain.objects.create(hostname="different.example.de", mode=Domain.Mode.APPROVAL)
+    upload(other, b"private")
+    assert get(client, other).status_code == 401
+    upload(domain, b"new")
+    assert get(client, domain).status_code == 401
+    client.defaults.clear()
+    _, plain = create_link(reviewer, domain, "guest", timedelta(hours=1))
+    client.cookies["statichub_preview"] = plain
+    assert get(client, domain, f"/__share/{plain}/").status_code == 401
+    assert get(client, domain, "/api/example").status_code == 401

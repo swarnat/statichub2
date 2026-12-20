@@ -1,10 +1,11 @@
 """Auslieferung der Draft-Vorschau auf der festen Draft-Domain."""
 
+import base64
+
 from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
-from django.shortcuts import redirect, render
-from django.utils import timezone
+from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_safe
 
@@ -13,24 +14,12 @@ from apps.domains.models import Domain
 from apps.releases import storage
 from apps.releases.serve import serve_revision_file
 
+from .access import credentials
 from .services import lookup_link
 
-COOKIE = "statichub_preview"
 _NOTICES = {
     "no_draft": (200, "Kein Draft vorhanden", "Aktuell gibt es keinen Draft für diese Adresse."),
-    "locked": (
-        401,
-        "Freigabelink erforderlich",
-        "Diese Vorschau ist nur mit einem gültigen Freigabelink erreichbar.",
-    ),
-    "revoked": (410, "Link widerrufen", "Dieser Freigabelink wurde widerrufen."),
-    "expired": (410, "Link abgelaufen", "Dieser Freigabelink ist abgelaufen."),
-    "superseded": (
-        410,
-        "Link nicht mehr gültig",
-        "Es gibt inzwischen einen neueren Stand. Bitte einen neuen Link anfordern.",
-    ),
-    "unknown": (404, "Link unbekannt", "Dieser Freigabelink ist unbekannt."),
+    "locked": (401, "Anmeldung erforderlich", "Bitte die Zugangsdaten der Vorschau verwenden."),
 }
 
 
@@ -56,42 +45,31 @@ def _domain_for_host(request: HttpRequest) -> Domain:
     return match.domain
 
 
-@require_safe
-def enter(request: HttpRequest, token: str) -> HttpResponse:
-    """Löst einen Freigabelink ein und setzt ein Cookie, das nur für diese Draft-Domain gilt."""
-    domain = _domain_for_host(request)
-    link = lookup_link(domain, token)
-    if link is None:
-        return _notice(request, "unknown")
-    status = link.status()
-    if status != "ok":
-        return _notice(request, status)
-    response = redirect("/")
-    max_age = max(1, int((link.expires_at - timezone.now()).total_seconds()))
-    response.set_cookie(
-        COOKIE,
-        token,
-        max_age=max_age,
-        httponly=True,
-        secure=request.is_secure(),
-        samesite="Lax",
-        path="/",
-    )
-    return _harden(response)
+def _guest_access(domain: Domain, header: str) -> bool:
+    scheme, _, value = header.partition(" ")
+    if scheme.lower() != "basic":
+        return False
+    try:
+        username, _, password = (
+            base64.b64decode(value.strip(), validate=True).decode("ascii").partition(":")
+        )
+    except ValueError:
+        return False
+    if username != "guest":
+        return False
+    guest = lookup_link(domain, password)
+    return bool(guest and guest.revision_id == domain.draft_revision_id and guest.status() == "ok")
 
 
 def _gate(request: HttpRequest, domain: Domain) -> HttpResponse | None:
-    """Prüft Draft und Freigabelink. Liefert eine Hinweisseite, wenn der Zugriff nicht passt."""
     if domain.draft_revision is None:
         return _notice(request, "no_draft")
-    token = request.COOKIES.get(COOKIE, "")
-    link = lookup_link(domain, token) if token else None
-    if link is None:
-        return _notice(request, "locked")
-    status = link.status()
-    if status != "ok":
-        return _notice(request, status)
-    return None
+    header = request.META.pop("HTTP_AUTHORIZATION", "")
+    if credentials(domain).accepts(header) or _guest_access(domain, header):
+        return None
+    response = _notice(request, "locked")
+    response["WWW-Authenticate"] = f'Basic realm="StaticHub {domain.draft_revision.uuid}"'
+    return response
 
 
 @require_safe
@@ -114,7 +92,7 @@ def serve(request: HttpRequest, path: str = "") -> HttpResponseBase:
     return _harden(response)
 
 
-# Schutz: Freigabelink-Cookie (SameSite=Lax) und Herkunftsprüfung im Dispatcher.
+# Schutz: Basic Auth und Herkunftsprüfung im Dispatcher.
 @csrf_exempt  # NOSONAR
 @require_http_methods(["GET", "POST"])
 def api(request: HttpRequest, rest: str) -> HttpResponse:

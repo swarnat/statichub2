@@ -32,7 +32,6 @@ def reserved_hosts() -> set[str]:
     return {
         settings.ADMIN_HOST.lower(),
         settings.API_HOST.lower(),
-        settings.REVIEW_HOST.lower(),
     }
 
 

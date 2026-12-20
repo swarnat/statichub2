@@ -1,8 +1,20 @@
 <h1>{{ domain.hostname }}</h1>
 <p class="muted">
   {{ domain.get_mode_display }}
-  · Draft-Adresse: <code>{{ domain.draft_hostname }}</code>
+  {% if not preview_credentials %}· Draft-Adresse: <code>{{ domain.draft_hostname }}</code>{% endif %}
 </p>
+{% if preview_credentials %}
+  <section class="secret" hx-history="false" aria-label="Vorschauzugang">
+    <strong>Vorschau für Revision {{ domain.draft_revision.number }}</strong>
+    <p>
+      Benutzername <code>{{ preview_credentials.username }}</code> · Passwort <code>{{ preview_credentials.password }}</code>
+    </p>
+    <a href="{{ preview_address }}"
+       target="_blank"
+       rel="noopener noreferrer">{{ domain.draft_hostname }} öffnen ↗</a>
+    <p class="muted">Die Zugangsdaten gelten bis zum nächsten Draft, zur Freigabe oder zum Verwerfen.</p>
+  </section>
+{% endif %}
 <nav class="tabs" aria-label="Bereiche der Domain">
   <a href="{% url 'portal:revisions' domain.uuid %}"
      hx-get="{% url 'portal:revisions' domain.uuid %}"

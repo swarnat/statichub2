@@ -115,7 +115,7 @@ def test_classify_host(domains: tuple[Domain, Domain]) -> None:
     draft = classify_host(a.draft_hostname)
     assert draft is not None
     assert draft.kind == HostKind.DRAFT
-    assert classify_host("review.example.net") == classify_host("REVIEW.example.net")
+    assert classify_host("review.example.net") is None
     assert classify_host("api.example.net").kind == HostKind.API  # type: ignore[union-attr]
     assert classify_host("a b") is None
 

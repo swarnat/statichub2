@@ -1,4 +1,4 @@
-"""Freigabelinks für die Draft-Vorschau."""
+"""Gastzugänge für die Draft-Vorschau."""
 
 from typing import ClassVar
 
@@ -11,7 +11,7 @@ from apps.releases.models import Revision
 
 
 class ShareLink(models.Model):
-    """Zeitlich begrenzter, widerrufbarer Link auf genau eine Draft-Revision."""
+    """Zeitlich begrenzter, widerrufbarer Gastzugang auf genau eine Draft-Revision."""
 
     domain = models.ForeignKey(Domain, on_delete=models.PROTECT, related_name="share_links")
     revision = models.ForeignKey(Revision, on_delete=models.PROTECT, related_name="share_links")
