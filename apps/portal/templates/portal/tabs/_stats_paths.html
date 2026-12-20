@@ -1,0 +1,21 @@
+<table>
+  <caption class="sr">{{ caption }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">Pfad</th>
+      <th scope="col">Aufrufe</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+      <tr>
+        <th scope="row"><code>{{ row.path }}</code></th>
+        <td>{{ row.hits }}</td>
+      </tr>
+    {% empty %}
+      <tr>
+        <td colspan="2" class="muted">Noch keine Daten im Zeitraum.</td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>

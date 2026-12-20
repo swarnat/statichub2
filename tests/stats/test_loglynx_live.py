@@ -31,10 +31,13 @@ def test_real_loglynx_returns_only_the_requested_host(db: None, settings: Any) -
     result = services.domain_stats(admin, own, "24h")
     assert result.status == "ok"
     assert result.summary["total_requests"] >= 1
-    assert result.top_paths
-    assert result.timeline
+    assert result.top_pages or result.top_files
+    assert sum(row["requests"] for row in result.timeline) >= 1
+    assert result.chart is not None
 
     other = services.domain_stats(admin, foreign, "24h")
     assert other.status == "ok"
     assert other.summary["total_requests"] == 0
-    assert other.top_paths == []
+    assert other.top_pages == []
+    assert other.top_files == []
+    assert other.chart is None

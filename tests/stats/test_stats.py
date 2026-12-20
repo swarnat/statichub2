@@ -3,6 +3,7 @@
 import json
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, ClassVar
@@ -16,6 +17,8 @@ from django.test import Client
 
 from apps.domains.models import Domain, DomainMembership
 from apps.stats import client, services
+
+NOW = datetime(2026, 12, 2, 9, 30, tzinfo=UTC)
 
 User = get_user_model()
 ROOT = Path(__file__).resolve().parents[2]
@@ -61,9 +64,9 @@ class FakeLogLynx(BaseHTTPRequestHandler):
                 "kein objekt",
             ]
         elif parts.path.endswith("/stats/top/paths"):
-            body = [{"path": f"/seite-{i}/", "hits": 100 - i, "ip": "x"} for i in range(15)] + [
-                {"hits": 1}
-            ]
+            pages = [{"path": f"/seite-{i}/", "hits": 100 - i, "ip": "x"} for i in range(15)]
+            files = [{"path": f"/img/bild-{i}.png", "hits": 200 - i} for i in range(12)]
+            body = [*files, *pages, {"path": "/kontakt.html?x=1", "hits": 1}, {"hits": 1}]
         else:
             self.send_error(404)
             return
@@ -78,7 +81,8 @@ class FakeLogLynx(BaseHTTPRequestHandler):
 
 
 @pytest.fixture
-def loglynx(settings: Any) -> Iterator[ThreadingHTTPServer]:
+def loglynx(settings: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[ThreadingHTTPServer]:
+    monkeypatch.setattr(services, "_now", lambda: NOW)
     FakeLogLynx.seen = []
     FakeLogLynx.mode = "ok"
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeLogLynx)
@@ -116,27 +120,52 @@ def test_stats_are_cleaned_bucketed_and_filtered_by_server(
     assert result.summary["total_requests"] == 1234
     assert "ip_list" not in result.summary
     assert "top_country" not in result.summary
-    assert result.timeline == [
-        {"label": "01.12.", "requests": 30},
-        {"label": "02.12.", "requests": 5},
+    assert [r["label"] for r in result.timeline] == [
+        "25.11.",
+        "26.11.",
+        "27.11.",
+        "28.11.",
+        "29.11.",
+        "30.11.",
+        "01.12.",
+        "02.12.",
     ]
+    assert [r["requests"] for r in result.timeline] == [0, 0, 0, 0, 0, 0, 30, 5]
     assert result.peak_requests == 30
-    assert len(result.top_paths) == 10
-    assert result.top_paths[0] == {"path": "/seite-0/", "hits": 100}
-    assert all("ip" not in p for p in result.top_paths)
+    assert result.chart is not None
+    assert len(result.chart.bars) == 8
+    assert len(result.top_pages) == 10
+    assert result.top_pages[0] == {"path": "/seite-0/", "hits": 100}
+    assert len(result.top_files) == 10
+    assert result.top_files[0] == {"path": "/img/bild-0.png", "hits": 200}
+    assert all(p["path"].endswith("/") for p in result.top_pages)
+    assert all(p["path"].endswith(".png") for p in result.top_files)
+    assert all("ip" not in p for p in result.top_pages)
     paths = [p for p, _q in FakeLogLynx.seen]
     assert sorted(paths) == [
         "/api/v1/stats/summary",
         "/api/v1/stats/timeline",
         "/api/v1/stats/top/paths",
     ]
-    for _p, query in FakeLogLynx.seen:
-        assert query == {"service": ["shop.example.de"], "service_type": ["host"], "hours": ["168"]}
+    expected = {"service": ["shop.example.de"], "service_type": ["host"], "hours": ["168"]}
+    for path, query in FakeLogLynx.seen:
+        if path.endswith("/top/paths"):
+            assert query == {**expected, "limit": ["500"]}
+        else:
+            assert query == expected
 
 
 def test_hourly_buckets_for_24h(loglynx: Any, domain: Domain, viewer: Any) -> None:
     result = services.domain_stats(viewer, domain, "24h")
-    assert [r["label"] for r in result.timeline] == ["01.12. 10:00", "01.12. 11:00", "02.12. 09:00"]
+    filled = {r["label"]: r["requests"] for r in result.timeline}
+    assert len(result.timeline) == 25
+    assert result.timeline[0]["label"] == "01.12. 09:00"
+    assert result.timeline[-1]["label"] == "02.12. 09:00"
+    assert filled["01.12. 10:00"] == 10
+    assert filled["01.12. 11:00"] == 20
+    assert filled["02.12. 09:00"] == 5
+    assert filled["01.12. 12:00"] == 0
+    assert result.timeline[1]["tick"] == "10:00"
     assert FakeLogLynx.seen[0][1]["hours"] == ["24"]
 
 
@@ -162,7 +191,11 @@ def test_browser_input_cannot_choose_hosts_paths_or_filters(
         assert path.startswith("/api/v1/stats/")
         assert query["service"] == ["shop.example.de"]
         assert query["hours"] == ["720"]
-        assert set(query) == {"service", "service_type", "hours"}
+        allowed = {"service", "service_type", "hours"}
+        if path.endswith("/top/paths"):
+            assert query["limit"] == ["500"]
+            allowed.add("limit")
+        assert set(query) == allowed
     assert "geheim.example.de" not in response.content.decode()
 
 
@@ -306,3 +339,15 @@ def test_settings_toggle_requires_platform_admin(domain: Domain, viewer: Any) ->
     login(admin).post(f"/domains/{domain.uuid}/settings/", {"mode": "direct"})
     domain.refresh_from_db()
     assert domain.loglynx_enabled is False
+
+
+@pytest.mark.usefixtures("loglynx")
+def test_stats_tab_renders_chart_and_both_lists(viewer: Any, domain: Any) -> None:
+    html = login(viewer).get(f"/domains/{domain.uuid}/stats/").content.decode()
+    assert '<svg viewBox="0 0 720 240"' in html
+    assert "<title>01.12.: 30 Anfragen</title>" in html
+    assert "Häufigste Seiten" in html
+    assert "Häufigste Dateien" in html
+    assert "/img/bild-0.png" in html
+    assert "/seite-0/" in html
+    assert "style=" not in html.split('id="domain-content"', 1)[1]

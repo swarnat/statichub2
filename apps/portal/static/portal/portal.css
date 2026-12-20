@@ -42,4 +42,19 @@ pre.diff { background:#f6f8fa; padding:.6rem; overflow:auto; max-height:20rem; }
 .inline-filter { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; margin:.5rem 0; } .inline-filter label { display:inline; margin:0; }
 .row-actions { display:flex; gap:.5rem; } textarea { font:inherit; max-width:100%; }
 progress { width:100%; max-width:24rem; }
-@media (max-width: 40rem) { .triple { grid-template-columns:1fr; } table { font-size:.9rem; } }
+/* Statistik-Diagramm: eine Reihe, Säulen in der Akzentfarbe, Raster zurückhaltend */
+.chart { margin:1rem 0; }
+.chart svg { width:100%; height:auto; display:block; font-size:12px; }
+.chart-grid line, .chart-axis { stroke:#e3e7eb; stroke-width:1; }
+.chart-axis { stroke:#c3cad1; }
+.chart-y { fill:var(--muted); text-anchor:end; dominant-baseline:middle; font-variant-numeric:tabular-nums; }
+.chart-x { fill:var(--muted); text-anchor:middle; }
+.chart-peak { fill:var(--fg); text-anchor:middle; font-weight:600; font-variant-numeric:tabular-nums; }
+.chart-bars path { fill:var(--accent); }
+.chart-hit { fill:transparent; }
+.chart-slot:hover path { fill:#0f3f82; }
+.chart-slot:hover .chart-hit { fill:#1559b70f; }
+.pair { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:1.5rem; align-items:start; }
+.pair code { word-break:break-all; }
+@media (forced-colors: active) { .chart-bars path { fill:CanvasText; } }
+@media (max-width: 40rem) { .pair { grid-template-columns:1fr; } .triple { grid-template-columns:1fr; } table { font-size:.9rem; } }
