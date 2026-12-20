@@ -2,7 +2,19 @@
 
 Am Ende einer erfolgreichen Pipeline lädt die CI die **fertige Website** an `https://api.example.com/api/v1/deployments/` hoch. Welches Projekt das Archiv erhält, bestimmt ausschließlich das Deploy-Token. Im Freigabemodus entsteht ein Draft, im Direktmodus kann die Website sofort live gehen.
 
-**Schnelleinstieg** · [Deploy-Image](#variante-a-fertiges-deploy-image) · [BusyBox-Shell](#variante-b-busybox-shell-auf-alpine) · [Einstellungen](#gemeinsame-einstellungen)
+## Welcher Upload passt zu meiner Pipeline?
+
+Für ein fertiges ZIP- oder tar.gz-Archiv genügt **ein curl-Aufruf**. Wenn ein grüner CI-Job auch die erfolgreiche Verarbeitung bestätigen soll, verwende den Deploy-Client oder frage den Status selbst ab. Bei HTTP 202 kann der Worker das Archiv später noch ablehnen. Auch eine passende SHA-256-Prüfsumme ändert daran nichts.
+
+| Variante | Vorteil | Nachteil |
+|---|---|---|
+| [Minimaler Upload mit curl](deployment.md#minimaler-upload-mit-curl) | Funktioniert ohne Docker und mit vorhandenen Archiven. Commit und Prüfsumme lassen sich einzeln ergänzen. | Du musst den Status selbst prüfen. Der einfache Token-Header kann in der Prozessliste sichtbar sein. |
+| [Deploy-Image](#variante-a-fertiges-deploy-image) | Ein Aufruf verpackt den Ordner, lädt ihn hoch und wartet auf das Ergebnis. Alle Werkzeuge sind enthalten. | Der Runner muss Container ausführen und das Image beziehen können. |
+| [Shell-Skript](#variante-b-busybox-shell-auf-alpine) | Derselbe Client mit denselben Prüfungen läuft auch ohne Docker. | Du installierst die Werkzeuge und hältst die Skriptkopie selbst aktuell. |
+
+Beide Client-Varianten prüfen den Webroot vorab, erzeugen ein reproduzierbares Archiv und übergeben das Token über die Standardeingabe an curl. Bei einem Fehler oder Timeout bricht der Client mit einem Fehlercode ab. Im Freigabemodus bedeutet Erfolg, dass die Revision verarbeitet wurde. Die Freigabe erfolgt separat im Portal.
+
+**Schnelleinstieg** · [curl](deployment.md#minimaler-upload-mit-curl) · [Deploy-Image](#variante-a-fertiges-deploy-image) · [BusyBox-Shell](#variante-b-busybox-shell-auf-alpine) · [Einstellungen](#gemeinsame-einstellungen)
 
 | Ausgangspunkt | Passendes Beispiel |
 |---|---|
@@ -51,6 +63,8 @@ STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 Wenn du keine weitere Datei einchecken möchtest, kannst du den Skriptinhalt auch direkt als mehrzeiligen Shell-Schritt in einen eigenen Job kopieren. Setze vorher `STATICHUB_URL`, `STATICHUB_OUTPUT_DIR` und das Secret. Der Schritt muss ohne Positionsargumente in einer eigenen Shell laufen.
 
 ## Gemeinsame Einstellungen
+
+Diese Variablen gelten für das Deploy-Image und das Shell-Skript. Beim direkten curl-Aufruf wählst du die [HTTP-Header](deployment.md#optionale-header) selbst.
 
 | Variable | Verwendung |
 |---|---|
@@ -120,7 +134,7 @@ jobs:
 
 ## GitLab CI/CD
 
-Datei **`.gitlab-ci.yml`**. Unter *Settings → CI/CD → Variables* eine maskierte, geschützte [Variable](https://docs.gitlab.com/ci/variables/) mit Umgebung `production` hinterlegen und den Standardbranch schützen. Der Deploy-Job übernimmt nur das [Artefakt des Build-Jobs](https://docs.gitlab.com/ci/yaml/needs/). Bei einer bestehenden Pipeline die Stages zusammenführen.
+Datei **`.gitlab-ci.yml`**. Eine [kopierbare Konfiguration](https://github.com/swarnat/statichub2/blob/main/examples/gitlab-ci.yml) liegt im Repository. Unter *Settings → CI/CD → Variables* eine maskierte, geschützte [Variable](https://docs.gitlab.com/ci/variables/) mit Umgebung `production` hinterlegen und den Standardbranch schützen. Der Deploy-Job übernimmt nur das [Artefakt des Build-Jobs](https://docs.gitlab.com/ci/yaml/needs/). Bei einer bestehenden Pipeline die Stages zusammenführen.
 
 ```yaml
 stages: [build, deploy]
@@ -529,7 +543,7 @@ Für die letzte Prüfung die UUID aus der Jobausgabe übernehmen. Die Statusadre
 ```sh
 set +x
 job_id=00000000-0000-0000-0000-000000000000
-curl --fail-with-body --silent --show-error --max-time 20 \
-  -H "Authorization: Bearer $STATICHUB_TOKEN" \
-  "https://api.example.com/api/v1/deployments/$job_id/"
+printf 'Authorization: Bearer %s\n' "$STATICHUB_TOKEN" |
+  curl -q --fail-with-body --silent --show-error --max-time 20 --header @- \
+    "https://api.example.com/api/v1/deployments/$job_id/"
 ```

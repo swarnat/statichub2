@@ -4,17 +4,32 @@ Für vollständige Pipelines siehe [CI/CD-Integrationen](ci.md). Die folgenden B
 
 ## Ablauf
 
-Die CI baut die Website und lädt den fertigen Webroot als `zip` oder `tar.gz` hoch. Der Name des Ausgabeordners ist beliebig, die Wurzel des Archivs wird zur Wurzel der Website. Eine [kopierbare GitLab-Konfiguration](https://github.com/swarnat/statichub2/blob/main/examples/gitlab-ci.yml) verwendet das Alpine-Image `swarnat/statichub:deploy-1`. Zum Ausprobieren ohne eigene Website liegt die fertig gepackte Beispielseite unter `examples/plain-site.zip` (Quellen in `examples/plain-site/`).
+Die Wurzel des Archivs wird zur Wurzel der Website. Für den Upload brauchst du nur ein ZIP- oder tar.gz-Archiv und das Deploy-Token der Zieldomain. Ein eigener Docker-Client ist optional. [Vergleiche curl, Deploy-Image und Shell-Skript](ci.md#welcher-upload-passt-zu-meiner-pipeline), bevor du den Upload in die CI einbindest.
+
+## Minimaler Upload mit curl
+
+Hast du schon ein Archiv, überspringe das Packen. Für einen fertigen Ordner `dist/` kannst du unter Linux mit Bash und GNU tar alle regulären Dateien einschließlich versteckter Dateien einpacken. Verwende einen separaten Ausgabeordner ohne Secrets oder Links. Das Beispiel lässt Links und leere Verzeichnisse aus.
 
 ```bash
-curl --fail-with-body -X POST https://api.example.com/api/v1/deployments/ \
+set -eo pipefail
+(cd dist && find . -type f -print0 | tar -czf ../site.tar.gz --null -T -)
+```
+
+Setze `STATICHUB_TOKEN` als geschütztes CI-Secret und ersetze den API-Host. Zum Ausprobieren kannst du statt `@site.tar.gz` auch `@examples/plain-site.zip` verwenden. Der Aufruf löst ein echtes Deployment aus.
+
+```bash
+set +x
+curl --fail-with-body https://api.example.com/api/v1/deployments/ \
   -H "Authorization: Bearer $STATICHUB_TOKEN" \
-  -H "Idempotency-Key: $CI_PIPELINE_ID-$CI_JOB_ID" \
-  -H "X-StaticHub-Commit: $CI_COMMIT_SHA" \
+  -H "Content-Type: application/octet-stream" \
   --data-binary @site.tar.gz
 ```
 
-Die Domain ergibt sich ausschließlich aus dem Token. Ein Token kann nur für seine eigene Domain hochladen und hat sonst keine Rechte.
+**HTTP 202 bestätigt nur die Annahme.** Prüfe anschließend die [Statusadresse](#antworten). Wer nur den Upload ausführt, kann trotz fehlerhaftem Archiv einen grünen CI-Job erhalten.
+
+## Optionale Header
+
+Die Domain ergibt sich aus dem Token. Für Commit, Pipeline, Prüfsumme und Wiederholungen kannst du den Aufruf gezielt erweitern.
 
 | Header | Bedeutung |
 |---|---|
@@ -23,12 +38,39 @@ Die Domain ergibt sich ausschließlich aus dem Token. Ein Token kann nur für se
 | `X-StaticHub-Commit`, `X-StaticHub-Pipeline` | Herkunft, wird mit der Revision gespeichert |
 | `X-StaticHub-SHA256` | Prüfsumme des Archivs, wird serverseitig geprüft |
 
-## Antworten
+### Prüfsumme und Token-Schutz mit curl
 
-Die Produktionskonfiguration nutzt eine eigene Upload-API und einen Hintergrundprozess. HTTP 202 bestätigt nur den Empfang. Frage die relative Adresse aus `status_url` am selben API-Host mit einem gültigen Token derselben Domain ab.
+Die Prüfsumme kostet einen zusätzlichen Befehl und einen Lesedurchlauf über das fertige Archiv. StaticHub vergleicht den Wert mit den empfangenen Bytes und lehnt Abweichungen mit HTTP 400 ab. Die Prüfung sagt nichts darüber aus, ob der Inhalt als Website geeignet ist.
+
+Im Minimalbeispiel deaktiviert `set +x` die Shell-Befehlsausgabe. Das Token kann trotzdem als Argument von curl in der Prozessliste erscheinen. Gerade auf gemeinsam genutzten Runnern empfiehlt sich `--header @-`. Damit liest curl den Header über die Standardeingabe. Schütze das CI-Secret weiterhin vor fremden Jobs und Logausgaben.
+
+Dieses GitLab-Beispiel kombiniert beide Ergänzungen mit der Herkunft des Builds. Verwende es **anstelle** des Minimalaufrufs. Für einen erneuten Versuch desselben Uploads behalte die Kennung und das exakte Archiv bei. Schon geänderte Zeitstempel im Archiv können sonst HTTP 409 auslösen.
 
 ```bash
-curl -fsS -H "Authorization: Bearer $STATICHUB_TOKEN" "https://api.example.com$status_url"
+set +x
+set -eo pipefail
+digest=$(sha256sum site.tar.gz)
+printf 'Authorization: Bearer %s\n' "$STATICHUB_TOKEN" |
+  curl -q --fail-with-body https://api.example.com/api/v1/deployments/ \
+    --header @- \
+    -H "Content-Type: application/octet-stream" \
+    -H "X-StaticHub-SHA256: ${digest%% *}" \
+    -H "X-StaticHub-Commit: $CI_COMMIT_SHA" \
+    -H "X-StaticHub-Pipeline: $CI_PIPELINE_URL" \
+    -H "Idempotency-Key: $CI_PIPELINE_ID" \
+    --data-binary @site.tar.gz
+```
+
+Die Pipeline-ID genügt bei einem Upload pro Domain und Pipeline. Für mehrere Uploads an dieselbe Domain ergänze eine eindeutige Kennung pro Artefakt.
+
+## Antworten
+
+Die Produktionskonfiguration nutzt eine eigene Upload-API und einen Hintergrundprozess. HTTP 202 bestätigt nur den Empfang. Übernimm den relativen Pfad aus dem JSON-Feld `status_url` in die Shell-Variable `status_url`. Frage ihn am selben API-Host mit einem gültigen Token derselben Domain ab.
+
+```bash
+set +x
+printf 'Authorization: Bearer %s\n' "$STATICHUB_TOKEN" |
+  curl -q -fsS --header @- "https://api.example.com$status_url"
 ```
 
 Warte bei `queued` oder `running` zwei Sekunden. Nur `completed` mit Revisionsnummer bestätigt die Verarbeitung. `failed` enthält `error` und `message`. Dann muss der CI-Job fehlschlagen. Der [Deploy-Client](ci.md) wartet bis zu zehn Minuten zuzüglich der letzten Statusabfrage. Ein CI-Timeout storniert keinen Auftrag. Pro Domain sind vier offene Aufträge möglich. Ein Widerruf des Tokens oder ein Wechsel des Freigabemodus vor Verarbeitung verhindert die Veröffentlichung.

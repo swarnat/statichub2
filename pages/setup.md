@@ -127,7 +127,7 @@ docker compose exec django python manage.py createsuperuser
 
 Folge den Eingabeaufforderungen. Öffne anschließend deinen Admin-Host im Browser, hier `https://admin.example.com/`. Du solltest ein gültiges Zertifikat sehen und dich mit dem neuen Konto im [Portal](portal.md) anmelden können.
 
-Für einen ersten Test lege eine Website mit passendem DNS-Eintrag im Direktmodus an. Erzeuge ein Deploy-Token und lade die [Beispielseite](https://github.com/swarnat/statichub2/raw/main/examples/plain-site.zip) wie unter [Deployment und Rollback](deployment.md) beschrieben hoch. Die API liefert HTTP 202. Rufe die Statusadresse bis `completed` ab und prüfe dann die Website. Für weitere Uploads kannst du eine [CI-Pipeline mit Deploy-Image oder BusyBox-Shell einrichten](ci.md). Beide Varianten laufen auf dem CI-Runner. Auf dem StaticHub-Server wird dafür kein weiterer Container eingerichtet. Ersetze den dort verwendeten Beispielhost `api.example.com` durch deinen konfigurierten API-Host.
+Für einen ersten Test lege eine Website mit passendem DNS-Eintrag im Direktmodus an. Erzeuge ein Deploy-Token und lade die [Beispielseite](https://github.com/swarnat/statichub2/raw/main/examples/plain-site.zip) wie unter [Deployment und Rollback](deployment.md) beschrieben hoch. Die API liefert HTTP 202. Rufe die Statusadresse bis `completed` ab und prüfe dann die Website. Für weitere Uploads kannst du eine [CI-Pipeline mit curl, Deploy-Image oder BusyBox-Shell einrichten](ci.md). Alle Varianten laufen auf dem CI-Runner. Auf dem StaticHub-Server wird dafür kein weiterer Container eingerichtet. Ersetze den dort verwendeten Beispielhost `api.example.com` durch deinen konfigurierten API-Host.
 
 ## Updates einspielen
 
