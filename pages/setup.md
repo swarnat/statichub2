@@ -4,17 +4,29 @@ Für den Start brauchst du drei Dateien im selben Verzeichnis, `docker-compose.y
 
 ## 1. Server und DNS vorbereiten
 
-Plane eine Linux-VM mit 2 vCPU, 8 GB RAM und Platz für alle Revisionen ein. Installiere [Docker Engine](https://docs.docker.com/engine/install/) ab Version 24 mit dem Compose-Plugin sowie `curl` und `openssl`. Prüfe mit `docker compose version`, ob Compose verfügbar ist. Gib TCP-Port 80 und 443 für Caddy frei. Beide müssen von außen erreichbar und auf dem Server frei sein.
+### Systemanforderungen
 
-Angenommen, dir gehört `example.net` und dein Server hat die öffentliche IPv4-Adresse `203.0.113.10`. Ersetze beides durch deine eigenen Werte. Lege in der DNS-Zone `example.net` diese A-Einträge an. Ergänze AAAA-Einträge nur bei funktionierender IPv6-Anbindung.
+| Bereich | Was du brauchst |
+|---|---|
+| Server | Linux-VM mit 2 vCPU und 8 GB RAM |
+| Speicher | Platz für alle Revisionen, auch für verworfene Entwürfe |
+| Docker | [Docker Engine](https://docs.docker.com/engine/install/) ab Version 24 mit Compose-Plugin |
+| Werkzeuge | `curl` und `openssl` |
+| Netzwerk | TCP-Ports 80 und 443 für Caddy, auf dem Server frei und von außen erreichbar |
 
-| Name in der Zone | Ziel | Wofür? |
+Prüfe nach der Installation mit `docker compose version`, ob das Compose-Plugin verfügbar ist.
+
+### Hostnamen und DNS
+
+Ersetze die Beispielzone `example.net` und die Serveradresse `203.0.113.10` durch deine Werte. Lege für die benötigten öffentlichen Namen jeweils einen A-Eintrag auf die Serveradresse an.
+
+| Name in der Zone | Öffentlicher DNS-Eintrag | Standardadresse |
 |---|---|---|
-| `admin` | `203.0.113.10` | Portal für Benutzer und Administratoren |
-| `api` | `203.0.113.10` | Uploads aus der CI |
-| `*.preview` | `203.0.113.10` | Alle automatisch vergebenen Vorschauadressen |
+| `admin` | **Pflicht** | Portal unter `https://admin.example.net/` |
+| `api` | **Pflicht für Uploads** | `https://api.example.net/api/v1/deployments/` |
+| `*.preview` | **Ist optional** | Öffentliche Draft-Vorschau, z. B. `d-k7m4qx.preview.example.net` |
 
-Der interne Review läuft auf Loopback und benötigt keinen eigenen Hostnamen. Die späteren Websites erhalten jeweils ihren eigenen DNS-Eintrag auf denselben Server. [Mehr zu DNS und TLS](caddy.md)
+Die Startseite der API liefert erwartungsgemäß 404. Für die Basisdomain selbst und den internen Review brauchst du keinen DNS-Eintrag. Ergänze AAAA-Einträge nur bei funktionierender IPv6-Anbindung. Jede veröffentlichte Website erhält später einen eigenen DNS-Eintrag auf denselben Server. [Mehr zu DNS und TLS](caddy.md)
 
 ## 2. Drei Dateien herunterladen
 
@@ -34,25 +46,18 @@ Bleibe für alle weiteren Befehle in diesem Verzeichnis. Öffne `.env` in einem 
 
 ## 3. Werte in .env eintragen
 
-Standardmäßig bezieht Caddy für die einzelnen Vorschauadressen Zertifikate bei Bedarf. Optional lässt sich vor dem ersten Start [ein Wildcard-Zertifikat über DNS-01](caddy.md#wildcard-uber-dns-01-aktivieren) einrichten. Dafür kommen ein Compose-Override und eine separate Datei mit den Zugangsdaten des gewählten DNS-Anbieters hinzu. Ein eigenes Docker-Image ist nicht erforderlich.
+### Pflichtangaben für die Neuinstallation
 
-### Welche Hostnamen gehören wohin?
-
-Setze `STATICHUB_BASE_DOMAIN` auf deine Domain oder Subdomain. Aus `hub.example.net` entstehen automatisch `admin.hub.example.net`, `api.hub.example.net` und `preview.hub.example.net`. Die drei Einzelwerte sind optionale Überschreibungen. Bestehende Installationen mit expliziten Hostnamen funktionieren weiterhin. Lass `https://`, Port, Pfad und abschließenden Punkt weg.
-
-| Variable | Beispielwert | Bedeutung |
+| Variable | Beispielwert | Zweck |
 |---|---|---|
-| `STATICHUB_BASE_DOMAIN` | `example.net` | Basis für die folgenden drei Namen. Die Basis selbst benötigt keinen DNS-Eintrag. |
-| `STATICHUB_ADMIN_HOST` | `admin.example.net` | Hier meldest du dich später unter `https://admin.example.net/` an. |
-| `STATICHUB_API_HOST` | `api.example.net` | Die CI sendet Archive an `https://api.example.net/api/v1/deployments/`. Ein Aufruf der Startseite ergibt erwartungsgemäß 404. |
-| `STATICHUB_PREVIEW_DOMAIN` | `preview.example.net` | Basis **ohne Stern**. StaticHub ergänzt den Namen des Drafts, etwa `d-k7m4qx.preview.example.net`. Nur im DNS steht `*.preview.example.net`. |
-| `STATICHUB_ACME_EMAIL` | `admin@example.net` | Erreichbare E-Mail-Adresse für die Zertifikatsverwaltung. |
+| `STATICHUB_BASE_DOMAIN` | `example.net` | Domain oder Subdomain, aus der StaticHub die drei Hostnamen ableitet |
+| `STATICHUB_ACME_EMAIL` | `admin@example.net` | Erreichbare Kontaktadresse für Zertifikate |
 
-Portal, API und Vorschau einschließlich ihrer Draft-Subdomains sind reserviert. Deine eigentliche Website, etwa `www.example.org`, legst du später im Portal an.
+Trage die Basisdomain ohne `https://`, Port, Pfad oder abschließenden Punkt ein. Für die [Standardnamen aus Schritt 1](#hostnamen-und-dns) genügt diese eine Domainangabe.
 
-### Passwörter und Schlüssel
+### Pflichtangaben für Passwörter und Schlüssel
 
-Ersetze jedes `change-me` durch einen eigenen Wert. Führe für die ersten vier Zeilen jeweils neu `openssl rand -hex 32` aus.
+Ersetze jedes `change-me` durch einen eigenen Wert. Führe für jede der folgenden vier Variablen separat `openssl rand -hex 32` aus.
 
 | Variable | Zweck |
 |---|---|
@@ -70,9 +75,34 @@ openssl rand -base64 32 | tr '+/' '-_'
 !!! danger "Vor dem ersten Start sichern"
     Bewahre eine geschützte Kopie der `.env` getrennt vom [Datenbank-Backup](betrieb.md#backup-und-restore) auf. Ohne den ursprünglichen Fernet-Schlüssel kannst du gespeicherte Secrets nicht mehr lesen. PostgreSQL übernimmt die Passwörter nur beim ersten Start mit leerem Datenvolume.
 
-### Optionaler Mailversand
+### Optionale Umgebungsvariablen
 
-Ohne Formular-Mails lässt du die drei SMTP-Zeilen auskommentiert. Für [Formular-Mails](funktionen.md) entfernst du das `#` und trägst die Werte deines Mailanbieters ein.
+#### Eigene Hostnamen
+
+**Ist optional** – Lass die drei Zeilen auskommentiert, wenn die automatisch gebildeten Namen passen. Entferne das `#` nur bei abweichenden Namen und passe den jeweiligen DNS-Eintrag an.
+
+| Variable | Standard bei `example.net` | Eigener Wert |
+|---|---|---|
+| `STATICHUB_ADMIN_HOST` | `admin.example.net` | **Ist optional** |
+| `STATICHUB_API_HOST` | `api.example.net` | **Ist optional** |
+| `STATICHUB_PREVIEW_DOMAIN` | `preview.example.net` | **Ist optional** |
+
+Trage die Vorschaudomain ohne Stern ein. Nur im DNS steht der Stern, etwa `*.preview.example.net`. Portal, API und Vorschau einschließlich der Draft-Subdomains sind reserviert. Bestehende Installationen mit expliziten Hostnamen funktionieren weiterhin.
+
+#### Wildcard-Zertifikat für die Vorschau
+
+**Ist optional** – Standardmäßig bezieht Caddy für jede Vorschauadresse bei Bedarf ein Zertifikat.
+
+| Variable | Wert | Bedeutung |
+|---|---|---|
+| `STATICHUB_PREVIEW_TLS_MODE` | `on_demand` | Standard beibehalten oder für ein Wildcard-Zertifikat auf `dns` setzen |
+| `STATICHUB_DNS_PROVIDER` | z. B. `hetzner` | Nur bei `dns` den Anbieter angeben |
+
+Für `dns` vor dem ersten Start das Compose-Override und die separate Datei mit den DNS-Zugangsdaten [nach Anleitung einrichten](caddy.md#wildcard-uber-dns-01-aktivieren).
+
+#### Mailversand
+
+**Ist optional** – Lass die drei SMTP-Zeilen auskommentiert. Für [Formular-Mails](funktionen.md) entfernst du das `#` und trägst die Werte deines Mailanbieters ein.
 
 | Variable | Beispiel | Bedeutung |
 |---|---|---|
