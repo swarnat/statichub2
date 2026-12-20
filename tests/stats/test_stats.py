@@ -64,13 +64,32 @@ class FakeLogLynx(BaseHTTPRequestHandler):
                 "kein objekt",
             ]
         elif parts.path.endswith("/stats/top/paths"):
-            pages = [{"path": f"/seite-{i}/", "hits": 100 - i, "ip": "x"} for i in range(15)]
-            files = [{"path": f"/img/bild-{i}.png", "hits": 200 - i} for i in range(12)]
-            body = [*files, *pages, {"path": "/kontakt.html?x=1", "hits": 1}, {"hits": 1}]
+            body = self._top_paths(parse_qs(parts.query))
         else:
             self.send_error(404)
             return
         self._send(json.dumps(body).encode())
+
+    def _top_paths(self, query: dict[str, list[str]]) -> list[Any]:
+        pages = [{"path": f"/seite-{i}/", "hits": 100 - i, "ip": "x"} for i in range(15)]
+        files = [{"path": f"/img/bild-{i}.png", "hits": 200 - i} for i in range(12)]
+        rows: list[Any] = [*files, *pages, {"path": "/kontakt.html?x=1", "hits": 1}, {"hits": 1}]
+        status = query.get("status", [""])[0]
+        if self.mode == "nostatus" or not status:  # Original-LogLynx ignoriert `status`
+            return rows
+        if status == "200":
+            return [{**row, "status_code": 200} for row in rows if isinstance(row, dict)]
+        if status == "404":
+            return [
+                {"path": "/alt.html", "hits": 7, "status_code": 404},
+                {"path": None, "status_code": 404},
+            ]
+        if self.mode == "badstatus":
+            return [{"path": "/api/form", "hits": 3, "status_code": 404}]
+        return [
+            {"path": "/api/form", "hits": 3, "status_code": 502},
+            {"path": "/api/form", "hits": 1, "status_code": 500},
+        ]
 
     def _send(self, data: bytes) -> None:
         self.send_response(200)
@@ -146,13 +165,26 @@ def test_stats_are_cleaned_bucketed_and_filtered_by_server(
         "/api/v1/stats/summary",
         "/api/v1/stats/timeline",
         "/api/v1/stats/top/paths",
+        "/api/v1/stats/top/paths",
+        "/api/v1/stats/top/paths",
     ]
     expected = {"service": ["shop.example.de"], "service_type": ["host"], "hours": ["168"]}
+    status_queries = []
     for path, query in FakeLogLynx.seen:
         if path.endswith("/top/paths"):
-            assert query == {**expected, "limit": ["500"]}
+            status_queries.append((query["status"], query["limit"]))
+            assert query == {**expected, "status": query["status"], "limit": query["limit"]} | {
+                "by_status": ["true"]
+            }
         else:
             assert query == expected
+    assert sorted(status_queries) == [(["200"], ["500"]), (["404"], ["10"]), (["5xx"], ["10"])]
+    assert result.status_filter is True
+    assert result.not_found == [{"path": "/alt.html", "hits": 7, "status": 404}]
+    assert result.server_errors == [
+        {"path": "/api/form", "hits": 3, "status": 502},
+        {"path": "/api/form", "hits": 1, "status": 500},
+    ]
 
 
 def test_hourly_buckets_for_24h(loglynx: Any, domain: Domain, viewer: Any) -> None:
@@ -193,8 +225,9 @@ def test_browser_input_cannot_choose_hosts_paths_or_filters(
         assert query["hours"] == ["720"]
         allowed = {"service", "service_type", "hours"}
         if path.endswith("/top/paths"):
-            assert query["limit"] == ["500"]
-            allowed.add("limit")
+            assert query["status"] in (["200"], ["404"], ["5xx"])
+            assert query["by_status"] == ["true"]
+            allowed |= {"limit", "status", "by_status"}
         assert set(query) == allowed
     assert "geheim.example.de" not in response.content.decode()
 
@@ -351,3 +384,49 @@ def test_stats_tab_renders_chart_and_both_lists(viewer: Any, domain: Any) -> Non
     assert "/img/bild-0.png" in html
     assert "/seite-0/" in html
     assert "style=" not in html.split('id="domain-content"', 1)[1]
+
+
+@pytest.mark.parametrize("mode", ["nostatus", "badstatus"])
+def test_loglynx_without_status_filter_falls_back(
+    loglynx: Any, domain: Domain, viewer: Any, mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Das Original-Image ignoriert `status`: keine falschen Fehlerlisten, alte Zählung."""
+    monkeypatch.setattr(FakeLogLynx, "mode", mode)
+    result = services.domain_stats(viewer, domain, "7d")
+    assert result.status == "ok"
+    assert result.status_filter is False
+    assert result.not_found == []
+    assert result.server_errors == []
+    assert result.top_pages[0] == {"path": "/seite-0/", "hits": 100}
+    assert result.top_files[0] == {"path": "/img/bild-0.png", "hits": 200}
+    html = login(viewer).get(f"/domains/{domain.uuid}/stats/").content.decode()
+    assert "brauchen eine LogLynx-Version mit Statusfilter" in html
+    assert "404-Fehler</h3>" not in html
+
+
+def test_stats_tab_renders_error_lists(loglynx: Any, viewer: Any, domain: Domain) -> None:
+    html = login(viewer).get(f"/domains/{domain.uuid}/stats/").content.decode()
+    assert "404-Fehler" in html
+    assert "Serverfehler" in html
+    assert "/alt.html" in html
+    assert "<td>502</td>" in html
+    assert "Status 200" in html
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "ok"),
+    [
+        (200, "200", True),
+        (201, "200", False),
+        (404, "404", True),
+        (502, "5xx", True),
+        (599, "5xx", True),
+        (404, "5xx", False),
+        (600, "5xx", False),
+        (True, "200", False),
+        ("200", "200", False),
+        (None, "404", False),
+    ],
+)
+def test_status_matches(code: Any, status: str, ok: bool) -> None:
+    assert client._status_matches(code, status) is ok

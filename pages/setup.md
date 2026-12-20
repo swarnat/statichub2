@@ -165,7 +165,7 @@ Alle Daten liegen in benannten Docker-Volumes (Projektname `statichub-prod`). Ei
 
 ## Optional: Statistik
 
-Die Zugriffsstatistik läuft als zusätzlicher Container. Siehe [Statistik](statistik.md).
+Die Zugriffsstatistik läuft als zusätzlicher Container mit dem Image `swarnat/loglynx:latest` (LogLynx mit Statusfilter). Ein anderes Image setzt optional `STATICHUB_LOGLYNX_IMAGE` in `.env`. Siehe [Statistik](statistik.md).
 
 ```bash
 docker compose --profile statistik up -d

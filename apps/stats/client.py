@@ -1,6 +1,6 @@
 """Interner HTTP-Client für die LogLynx-API.
 
-Der Client kennt nur drei feste Abfragen. Ziel, Pfad, Filter und Limit setzt der Server:
+Der Client kennt nur feste Abfragen. Ziel, Pfad, Filter, Statuscodes und Limit setzt der Server:
 Der Hostname kommt aus dem geprüften Domain-Objekt, der Zeitraum aus einer festen
 Auswahl. Browser-Eingaben erreichen diese Datei nicht.
 """
@@ -22,11 +22,21 @@ _MAX_RESPONSE = 2 * 1024 * 1024
 _UNEXPECTED = "Unerwartete Antwort von LogLynx."
 
 
+# Statusfilter, die StaticHub anfragt (`status` der LogLynx-Erweiterung, siehe pages/statistik.md).
+STATUS_OK = "200"
+STATUS_NOT_FOUND = "404"
+STATUS_SERVER_ERROR = "5xx"
+
+
 class StatsUnavailableError(Exception):
     """LogLynx ist nicht erreichbar oder liefert Unbrauchbares."""
 
 
-def _get(endpoint: str, host: str, hours: int, limit: int | None = None) -> Any:
+class StatusFilterUnsupportedError(Exception):
+    """LogLynx ignoriert den Statusfilter (Image ohne die Erweiterung)."""
+
+
+def _get(endpoint: str, host: str, hours: int, limit: int | None = None, **extra: str) -> Any:
     """Fragt einen festen Endpunkt für genau einen Host ab."""
     base = settings.LOGLYNX_URL.rstrip("/")
     if not base.startswith(("http://", "https://")):
@@ -34,6 +44,7 @@ def _get(endpoint: str, host: str, hours: int, limit: int | None = None) -> Any:
     params: dict[str, Any] = {"service": host, "service_type": "host", "hours": hours}
     if limit is not None:
         params["limit"] = limit
+    params.update(extra)
     query = urllib.parse.urlencode(params)
     request = urllib.request.Request(f"{base}{endpoint}?{query}")  # noqa: S310 (Schema geprüft)
     try:
@@ -76,3 +87,28 @@ def top_paths(host: str, hours: int, limit: int = TOP_PATHS_LIMIT) -> list[dict[
     if not isinstance(data, list):
         raise StatsUnavailableError(_UNEXPECTED)
     return [row for row in data if isinstance(row, dict)]
+
+
+def _status_matches(code: Any, status: str) -> bool:
+    if not isinstance(code, int) or isinstance(code, bool):
+        return False
+    if status.endswith("xx"):
+        return int(status[0]) * 100 <= code < (int(status[0]) + 1) * 100
+    return code == int(status)
+
+
+def top_paths_by_status(host: str, hours: int, status: str, limit: int) -> list[dict[str, Any]]:
+    """Häufigste Pfade mit genau diesem Status (`200`, `404`) oder dieser Klasse (`5xx`).
+
+    Jede Zeile trägt `status_code`. Fehlt er oder passt er nicht, kennt LogLynx den
+    Filter nicht und hätte alle Pfade geliefert. Dann gilt die Antwort als unbrauchbar.
+    """
+    data = _get("/stats/top/paths", host, hours, limit, status=status, by_status="true")
+    if data is None:  # siehe timeline
+        return []
+    if not isinstance(data, list):
+        raise StatsUnavailableError(_UNEXPECTED)
+    rows = [row for row in data if isinstance(row, dict)]
+    if any(not _status_matches(row.get("status_code"), status) for row in rows):
+        raise StatusFilterUnsupportedError
+    return rows

@@ -3,18 +3,23 @@
   <thead>
     <tr>
       <th scope="col">Pfad</th>
+      {% if show_status %}<th scope="col">Status</th>{% endif %}
       <th scope="col">Aufrufe</th>
     </tr>
   </thead>
   <tbody>
     {% for row in rows %}
       <tr>
-        <th scope="row"><code>{{ row.path }}</code></th>
+        <th scope="row">
+          <code>{{ row.path }}</code>
+        </th>
+        {% if show_status %}<td>{{ row.status }}</td>{% endif %}
         <td>{{ row.hits }}</td>
       </tr>
     {% empty %}
       <tr>
-        <td colspan="2" class="muted">Noch keine Daten im Zeitraum.</td>
+        <td colspan="{% if show_status %}3{% else %}2{% endif %}"
+            class="muted">{{ empty|default:"Noch keine Daten im Zeitraum." }}</td>
       </tr>
     {% endfor %}
   </tbody>
