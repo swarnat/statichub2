@@ -18,13 +18,13 @@ Prüfe nach der Installation mit `docker compose version`, ob das Compose-Plugin
 
 ### Hostnamen und DNS
 
-Ersetze die Beispielzone `example.net` und die Serveradresse `203.0.113.10` durch deine Werte. Lege für die benötigten öffentlichen Namen jeweils einen A-Eintrag auf die Serveradresse an.
+Ersetze die Beispielzone `example.com` und die Serveradresse `203.0.113.10` durch deine Werte. Lege für die benötigten öffentlichen Namen jeweils einen A-Eintrag auf die Serveradresse an.
 
 | Name in der Zone | Öffentlicher DNS-Eintrag | Standardadresse |
 |---|---|---|
-| `admin` | **Pflicht** | Portal unter `https://admin.example.net/` |
-| `api` | **Pflicht für Uploads** | `https://api.example.net/api/v1/deployments/` |
-| `*.preview` | **Ist optional** | Öffentliche Draft-Vorschau, z. B. `d-k7m4qx.preview.example.net` |
+| `admin` | **Pflicht** | Portal unter `https://admin.example.com/` |
+| `api` | **Pflicht für Uploads** | `https://api.example.com/api/v1/deployments/` |
+| `*.preview` | **Ist optional** | Öffentliche Draft-Vorschau, z. B. `d-k7m4qx.preview.example.com` |
 
 Die Startseite der API liefert erwartungsgemäß 404. Für die Basisdomain selbst und den internen Review brauchst du keinen DNS-Eintrag. Ergänze AAAA-Einträge nur bei funktionierender IPv6-Anbindung. Jede veröffentlichte Website erhält später einen eigenen DNS-Eintrag auf denselben Server. [Mehr zu DNS und TLS](caddy.md)
 
@@ -50,8 +50,8 @@ Bleibe für alle weiteren Befehle in diesem Verzeichnis. Öffne `.env` in einem 
 
 | Variable | Beispielwert | Zweck |
 |---|---|---|
-| `STATICHUB_BASE_DOMAIN` | `example.net` | Domain oder Subdomain, aus der StaticHub die drei Hostnamen ableitet |
-| `STATICHUB_ACME_EMAIL` | `admin@example.net` | Erreichbare Kontaktadresse für Zertifikate |
+| `STATICHUB_BASE_DOMAIN` | `example.com` | Domain oder Subdomain, aus der StaticHub die drei Hostnamen ableitet |
+| `STATICHUB_ACME_EMAIL` | `admin@example.com` | Erreichbare Kontaktadresse für Zertifikate |
 
 Trage die Basisdomain ohne `https://`, Port, Pfad oder abschließenden Punkt ein. Für die [Standardnamen aus Schritt 1](#hostnamen-und-dns) genügt diese eine Domainangabe.
 
@@ -81,13 +81,13 @@ openssl rand -base64 32 | tr '+/' '-_'
 
 **Ist optional** – Lass die drei Zeilen auskommentiert, wenn die automatisch gebildeten Namen passen. Entferne das `#` nur bei abweichenden Namen und passe den jeweiligen DNS-Eintrag an.
 
-| Variable | Standard bei `example.net` | Eigener Wert |
+| Variable | Standard bei `example.com` | Eigener Wert |
 |---|---|---|
-| `STATICHUB_ADMIN_HOST` | `admin.example.net` | **Ist optional** |
-| `STATICHUB_API_HOST` | `api.example.net` | **Ist optional** |
-| `STATICHUB_PREVIEW_DOMAIN` | `preview.example.net` | **Ist optional** |
+| `STATICHUB_ADMIN_HOST` | `admin.example.com` | **Ist optional** |
+| `STATICHUB_API_HOST` | `api.example.com` | **Ist optional** |
+| `STATICHUB_PREVIEW_DOMAIN` | `preview.example.com` | **Ist optional** |
 
-Trage die Vorschaudomain ohne Stern ein. Nur im DNS steht der Stern, etwa `*.preview.example.net`. Portal, API und Vorschau einschließlich der Draft-Subdomains sind reserviert. Bestehende Installationen mit expliziten Hostnamen funktionieren weiterhin.
+Trage die Vorschaudomain ohne Stern ein. Nur im DNS steht der Stern, etwa `*.preview.example.com`. Portal, API und Vorschau einschließlich der Draft-Subdomains sind reserviert. Bestehende Installationen mit expliziten Hostnamen funktionieren weiterhin.
 
 #### Wildcard-Zertifikat für die Vorschau
 
@@ -106,7 +106,7 @@ Für `dns` vor dem ersten Start das Compose-Override und die separate Datei mit 
 
 | Variable | Beispiel | Bedeutung |
 |---|---|---|
-| `STATICHUB_SMTP_HOST` | `smtp.example.net` | Vom Worker erreichbarer Mailserver des Anbieters |
+| `STATICHUB_SMTP_HOST` | `smtp.example.com` | Vom Worker erreichbarer Mailserver des Anbieters |
 | `STATICHUB_SMTP_PORT` | `587` | Port für den Mailversand |
 | `STATICHUB_SMTP_STARTTLS` | `true` | Aktiviert die Verschlüsselung per STARTTLS |
 
@@ -125,9 +125,9 @@ PostgreSQL legt Datenbank und Anwendungsrolle an. Django führt die Migrationen 
 docker compose exec django python manage.py createsuperuser
 ```
 
-Folge den Eingabeaufforderungen. Öffne anschließend deinen Admin-Host im Browser, hier `https://admin.example.net/`. Du solltest ein gültiges Zertifikat sehen und dich mit dem neuen Konto im [Portal](portal.md) anmelden können.
+Folge den Eingabeaufforderungen. Öffne anschließend deinen Admin-Host im Browser, hier `https://admin.example.com/`. Du solltest ein gültiges Zertifikat sehen und dich mit dem neuen Konto im [Portal](portal.md) anmelden können.
 
-Für einen ersten Test lege eine Website mit passendem DNS-Eintrag im Direktmodus an. Erzeuge ein Deploy-Token und lade die [Beispielseite](https://github.com/swarnat/statichub2/raw/main/examples/plain-site.zip) wie unter [Deployment und Rollback](deployment.md) beschrieben hoch. Die API liefert HTTP 202. Rufe die Statusadresse bis `completed` ab und prüfe dann die Website. Für alle weiteren Uploads kannst du eine [CI-Pipeline einrichten](ci.md). Ersetze den dort verwendeten Beispielhost `api.example.com` durch deinen konfigurierten API-Host.
+Für einen ersten Test lege eine Website mit passendem DNS-Eintrag im Direktmodus an. Erzeuge ein Deploy-Token und lade die [Beispielseite](https://github.com/swarnat/statichub2/raw/main/examples/plain-site.zip) wie unter [Deployment und Rollback](deployment.md) beschrieben hoch. Die API liefert HTTP 202. Rufe die Statusadresse bis `completed` ab und prüfe dann die Website. Für weitere Uploads kannst du eine [CI-Pipeline mit Deploy-Image oder BusyBox-Shell einrichten](ci.md). Beide Varianten laufen auf dem CI-Runner. Auf dem StaticHub-Server wird dafür kein weiterer Container eingerichtet. Ersetze den dort verwendeten Beispielhost `api.example.com` durch deinen konfigurierten API-Host.
 
 ## Updates einspielen
 

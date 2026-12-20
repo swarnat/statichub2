@@ -3,7 +3,7 @@ name: Docker Image veröffentlichen
 on:
   push:
     branches: [main]
-    tags: ["*"]
+    tags-ignore: ["deploy-*"]  # Für den separaten Deploy-Client reserviert
 
 permissions:
   contents: read

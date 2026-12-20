@@ -4,7 +4,7 @@ Für vollständige Pipelines siehe [CI/CD-Integrationen](ci.md). Die folgenden B
 
 ## Ablauf
 
-Die CI baut die Website und lädt den fertigen Webroot als `zip` oder `tar.gz` hoch. Der Name des Ausgabeordners ist beliebig, die Wurzel des Archivs wird zur Wurzel der Website. Eine kopierbare GitLab-Konfiguration liegt in `examples/gitlab-ci.yml`. Zum Ausprobieren ohne eigene Website liegt die fertig gepackte Beispielseite unter `examples/plain-site.zip` (Quellen in `examples/plain-site/`).
+Die CI baut die Website und lädt den fertigen Webroot als `zip` oder `tar.gz` hoch. Der Name des Ausgabeordners ist beliebig, die Wurzel des Archivs wird zur Wurzel der Website. Eine [kopierbare GitLab-Konfiguration](https://github.com/swarnat/statichub2/blob/main/examples/gitlab-ci.yml) verwendet das Alpine-Image `swarnat/statichub:deploy-1`. Zum Ausprobieren ohne eigene Website liegt die fertig gepackte Beispielseite unter `examples/plain-site.zip` (Quellen in `examples/plain-site/`).
 
 ```bash
 curl --fail-with-body -X POST https://api.example.com/api/v1/deployments/ \
@@ -31,7 +31,7 @@ Die Produktionskonfiguration nutzt eine eigene Upload-API und einen Hintergrundp
 curl -fsS -H "Authorization: Bearer $STATICHUB_TOKEN" "https://api.example.com$status_url"
 ```
 
-Warte bei `queued` oder `running` zwei Sekunden. Nur `completed` mit Revisionsnummer bestätigt die Verarbeitung. `failed` enthält `error` und `message`. Dann muss der CI-Job fehlschlagen. Das GitLab-Beispiel wartet höchstens 300 Abfragen. Ein CI-Timeout storniert keinen Auftrag. Pro Domain sind vier offene Aufträge möglich. Ein Widerruf des Tokens oder ein Wechsel des Freigabemodus vor Verarbeitung verhindert die Veröffentlichung.
+Warte bei `queued` oder `running` zwei Sekunden. Nur `completed` mit Revisionsnummer bestätigt die Verarbeitung. `failed` enthält `error` und `message`. Dann muss der CI-Job fehlschlagen. Der [Deploy-Client](ci.md) wartet bis zu zehn Minuten zuzüglich der letzten Statusabfrage. Ein CI-Timeout storniert keinen Auftrag. Pro Domain sind vier offene Aufträge möglich. Ein Widerruf des Tokens oder ein Wechsel des Freigabemodus vor Verarbeitung verhindert die Veröffentlichung.
 
 
 | Status | Bedeutung |

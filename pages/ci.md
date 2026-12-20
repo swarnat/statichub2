@@ -2,6 +2,8 @@
 
 Am Ende einer erfolgreichen Pipeline lädt die CI die **fertige Website** an `https://api.example.com/api/v1/deployments/` hoch. Welches Projekt das Archiv erhält, bestimmt ausschließlich das Deploy-Token. Im Freigabemodus entsteht ein Draft, im Direktmodus kann die Website sofort live gehen.
 
+**Schnelleinstieg** · [Deploy-Image](#variante-a-fertiges-deploy-image) · [BusyBox-Shell](#variante-b-busybox-shell-auf-alpine) · [Einstellungen](#gemeinsame-einstellungen)
+
 | Ausgangspunkt | Passendes Beispiel |
 |---|---|
 | Neue Pipeline mit Build und Übergabe des Artefakts | [GitHub Actions](#github-actions), [GitLab CI/CD](#gitlab-cicd) |
@@ -13,109 +15,54 @@ Am Ende einer erfolgreichen Pipeline lädt die CI die **fertige Website** an `ht
 
 ## Einmal pro Repository
 
-1. Im [Portal](portal.md#deploy-tokens) für die gewünschte Domain ein Deploy-Token erzeugen lassen. Den einmalig angezeigten Wert als geschütztes Secret `STATICHUB_TOKEN` bei der CI hinterlegen. Für eine zweite Domain ein eigenes Secret verwenden.
-2. Den folgenden Python-Block im Website-Repository als **`ci/statichub.py`** speichern. Er braucht nur Python 3.11 oder neuer. Ersetze den Beispielhost `api.example.com` im Skript durch deinen API-Host. Die öffentliche Website und die Preview-Adresse gehören hier nicht hinein.
-3. Einen der folgenden Pipeline-Blöcke kopieren. Die Beispiele verwenden `main` und `dist/`. Passe beides bei Bedarf an. Der angegebene Ordner enthält nur öffentliche Dateien, etwa `index.html`, `assets/` und `.well-known/`. Der Ordnername selbst landet nicht im ZIP.
+1. Im [Portal](portal.md#deploy-tokens) für die Zieldomain ein Deploy-Token erzeugen lassen. Den einmalig angezeigten Wert als geschütztes Secret `STATICHUB_TOKEN` bei der CI hinterlegen. Für jede Domain ein eigenes Token verwenden.
+2. Als `STATICHUB_URL` den HTTPS-Host der Upload-API eintragen. Ersetze in den Beispielen `https://api.example.com` durch deinen Host ohne Pfad. Die Zielwebsite ergibt sich aus dem Token.
+3. Den fertigen Webroot bereitstellen. Die Beispiele verwenden `main` und `dist/`. Passe beides bei Bedarf an. Der Inhalt von `dist/` einschließlich `.well-known/` landet direkt im Archiv. Nimm einen separaten Ordner ohne Zugangsdaten, Links oder Spezialdateien.
 
 !!! warning "Zugangsdaten schützen"
-    Begrenze das Secret beim Anbieter auf vertrauenswürdige Deployments vom geschützten Hauptbranch. Verweigere Zugriff für Pull Requests, Forks und fremde Builds. Ein Branch-Filter in der YAML-Datei allein schützt kein Secret vor geändertem Pipeline-Code. Gib das Token möglichst nur dem Upload-Schritt. Prüfe den Webroot einschließlich versteckter Dateien auf private Inhalte.
+    Begrenze das Secret beim Anbieter auf vertrauenswürdige Deployments vom geschützten Hauptbranch. Verweigere Zugriff für Pull Requests, Forks und fremde Builds. Ein Branch-Filter in der YAML-Datei allein schützt kein Secret vor geändertem Pipeline-Code. Gib das Token möglichst nur dem Upload-Schritt.
 
-### Gemeinsames Upload-Skript
+## Variante A – Fertiges Deploy-Image
 
-```python
-import hashlib
-import http.client
-import json
-import os
-import re
-import shutil
-import sys
-import tempfile
-import time
-import uuid
-import zipfile
-from pathlib import Path
+Das separate Alpine-Image **`swarnat/statichub:deploy-1`** enthält den Befehl `statichub-deploy` und alle Werkzeuge. Für diesen Weg brauchst du keine Skriptdatei in deinem Projekt. Ein Docker-Runner kann den folgenden Befehl direkt nach dem Build ausführen. Die Umgebungsvariable `STATICHUB_TOKEN` muss bereits gesetzt sein.
 
-HOST = "api.example.com"
-API = "/api/v1/deployments/"
-token = os.environ.get("STATICHUB_TOKEN", "").strip()
-if not token:
-    sys.exit("STATICHUB_TOKEN fehlt")
-if len(sys.argv) != 2:
-    sys.exit("Aufruf: python3 ci/statichub.py dist")
-root = Path(sys.argv[1])
-if not root.is_dir() or root.is_symlink() or root.resolve() == Path.cwd():
-    sys.exit("Separaten Ausgabeordner angeben")
-
-
-def request(method, path, body=None, **headers):
-    conn = http.client.HTTPSConnection(HOST, timeout=120 if body else 20)
-    try:
-        headers["Authorization"] = "Bearer " + token
-        conn.request(method, path, body, headers)
-        response = conn.getresponse()
-        if response.status not in ((200, 201, 202) if method == "POST" else (200,)):
-            sys.exit(f"{method} {path} fehlgeschlagen (HTTP {response.status})")
-        return response.status, json.load(response)
-    finally:
-        conn.close()
-
-
-with tempfile.TemporaryFile() as archive:
-    with zipfile.ZipFile(archive, "w") as site:
-        for path in sorted(root.rglob("*")):
-            if path.is_symlink() or not (path.is_dir() or path.is_file()):
-                sys.exit(f"Unzulässiger Eintrag: {path}")
-            if path.is_file():
-                info = zipfile.ZipInfo(path.relative_to(root).as_posix())
-                info.compress_type = zipfile.ZIP_DEFLATED
-                with path.open("rb") as src, site.open(info, "w") as dst:
-                    shutil.copyfileobj(src, dst)
-        if not site.namelist():
-            sys.exit("Leerer Ausgabeordner")
-    size = archive.tell()
-    archive.seek(0)
-    digest = hashlib.file_digest(archive, "sha256").hexdigest()
-    archive.seek(0)
-    run = os.getenv("DEPLOY_RUN") or str(uuid.uuid4())
-    print("Deployment", run, flush=True)
-    code, data = request(
-        "POST",
-        API,
-        archive,
-        **{
-            "Content-Type": "application/octet-stream",
-            "Content-Length": str(size),
-            "Idempotency-Key": hashlib.sha256(run.encode()).hexdigest(),
-            "X-StaticHub-SHA256": digest,
-            "X-StaticHub-Commit": os.getenv("DEPLOY_COMMIT", ""),
-            "X-StaticHub-Pipeline": run,
-        },
-    )
-
-if code == 202:
-    path = data["status_url"]
-    if not re.fullmatch(API + r"[0-9a-f-]{36}/", path):
-        sys.exit("Unerwartete Statusadresse")
-    print("Status:", "https://" + HOST + path, flush=True)
-    deadline = time.monotonic() + 600
-    while time.monotonic() < deadline:
-        _, data = request("GET", path)
-        if data["status"] == "completed":
-            break
-        if data["status"] not in ("queued", "running"):
-            sys.exit(f"Deployment fehlgeschlagen: {data.get('error', data['status'])}")
-        time.sleep(2)
-    else:
-        sys.exit("Zeitlimit erreicht. Auftrag im Portal prüfen.")
-if type(data.get("revision")) is not int or data["revision"] < 1:
-    sys.exit("Keine gültige Revisionsnummer")
-print("Revision", data["revision"], "–", data["state"])
+```sh
+docker run --rm -e STATICHUB_TOKEN -e STATICHUB_URL=https://api.example.com \
+  -v "$PWD/dist:/work/dist:ro" swarnat/statichub:deploy-1
 ```
 
-Der Upload nutzt den kompletten ZIP-Inhalt als Request-Body. Die API prüft SHA-256. Das Skript folgt keinen Weiterleitungen und fragt den Status ausschließlich beim eingestellten Host ab. Ein HTTP 202 bestätigt nur die Annahme. Der Job wartet bis zu zehn Minuten zuzüglich der letzten Anfrage. Bei synchroner Verarbeitung wertet er die Antwort direkt aus.
+Der Container startet mit `statichub-deploy` im Verzeichnis `/work`. Als CI-Job-Image lässt er sich mit den normalen Shell-Befehlen des Runners nutzen. Es läuft kein Server. Das Image wird nach Änderungen am Client auf `main` für Linux/amd64 geprüft und auf Docker Hub veröffentlicht. Für einen festen Stand wähle den Tag `deploy-1-<vollständige Git-SHA des Client-Builds>`. Der Server verwendet weiterhin sein eigenes Image.
 
-`DEPLOY_RUN` ist eine eindeutige Kennung pro Pipeline und Deployment-Ziel. Bei einer Wiederholung mit derselben Kennung erwartet StaticHub ein bytegleiches Archiv. Ohne Kennung erzeugt das Skript pro Aufruf eine UUID. `DEPLOY_COMMIT` ist optional. Beide Werte sind sichtbar und dürfen keine Secrets enthalten.
+## Variante B – BusyBox Shell auf Alpine
+
+Kopiere den folgenden Block mit Unix-Zeilenenden einmal als **`ci/statichub-deploy`** ins Website-Repository. Alternativ die [Skriptdatei im StaticHub-Repository](https://github.com/swarnat/statichub2/blob/main/deploy/client/statichub-deploy) aus einem geprüften Commit übernehmen. Die Dokumentation bindet genau die Datei aus dem Image-Build ein.
+
+```sh
+--8<-- "statichub-deploy"
+```
+
+In einem normalen Alpine-Job mit dem ausgecheckten Skript und dem Build-Artefakt reichen diese zwei Befehle. Die Shell und die Standardwerkzeuge liefert BusyBox. Die zusätzlichen Pakete übernehmen HTTPS, JSON und die reproduzierbare Archivierung.
+
+```sh
+apk add --no-cache ca-certificates curl jq tar
+STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
+```
+
+Wenn du keine weitere Datei einchecken möchtest, kannst du den Skriptinhalt auch direkt als mehrzeiligen Shell-Schritt in einen eigenen Job kopieren. Setze vorher `STATICHUB_URL`, `STATICHUB_OUTPUT_DIR` und das Secret. Der Schritt muss ohne Positionsargumente in einer eigenen Shell laufen.
+
+## Gemeinsame Einstellungen
+
+| Variable | Verwendung |
+|---|---|
+| `STATICHUB_URL` | Pflicht, zum Beispiel `https://api.example.com`. |
+| `STATICHUB_TOKEN` | Pflicht, Secret der Zieldomain. |
+| `STATICHUB_OUTPUT_DIR` | Standard `dist`. Ein Pfad als erstes Argument hat Vorrang. |
+| `DEPLOY_COMMIT` | Optionaler Commit-Hash für die Revisionshistorie. |
+| `DEPLOY_RUN` | Eindeutige, öffentliche Laufkennung pro Ziel, etwa eine Pipeline-URL. Fehlt sie, erzeugt der Client eine zufällige Kennung. |
+
+Beide Varianten benötigen im temporären Verzeichnis Platz für das komprimierte Archiv. Beide senden ein `tar.gz` mit SHA-256-Prüfsumme. Die Kennung bestimmt den Idempotenzschlüssel. Bei einem wiederholten Upload mit gleicher Kennung erwartet StaticHub ein bytegleiches Archiv. Verwende dafür denselben Client und dasselbe Build-Artefakt. Für einen neuen Build wähle eine neue Kennung.
+
+HTTP 202 bestätigt nur die Annahme. Der Client fragt den Status ausschließlich beim eingestellten Host ab und folgt keinen Weiterleitungen. Er wartet bis zu zehn Minuten zuzüglich der letzten Anfrage. Bei synchroner Verarbeitung wertet er die Antwort direkt aus.
 
 ## GitHub Actions
 
@@ -156,14 +103,15 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: website
           path: webroot/
-      - run: python3 ci/statichub.py webroot
+      - name: StaticHub
+        run: |
+          docker run --rm -e STATICHUB_TOKEN -e DEPLOY_COMMIT -e DEPLOY_RUN \
+            -e STATICHUB_URL=https://api.example.com \
+            -v "$PWD/webroot:/work/dist:ro" swarnat/statichub:deploy-1
         env:
           STATICHUB_TOKEN: ${{ secrets.STATICHUB_TOKEN }}
           DEPLOY_COMMIT: ${{ github.sha }}
@@ -189,7 +137,9 @@ build:
 
 deploy:
   stage: deploy
-  image: python:3.13-slim
+  image: swarnat/statichub:deploy-1
+  variables:
+    STATICHUB_URL: https://api.example.com
   needs: [build]
   environment: production
   resource_group: statichub-production
@@ -197,19 +147,37 @@ deploy:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
     - export DEPLOY_COMMIT="$CI_COMMIT_SHA" DEPLOY_RUN="$CI_PIPELINE_URL"
-    - python3 ci/statichub.py dist
+    - statichub-deploy
+```
+
+**Alternative mit BusyBox.** Für denselben Build-Job kannst du den gesamten Deploy-Job durch diesen Block ersetzen. Lege dafür das Skript aus Variante B im Repository ab.
+
+```yaml
+deploy:
+  stage: deploy
+  image: alpine:3.23
+  needs: [build]
+  environment: production
+  resource_group: statichub-production
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  before_script:
+    - apk add --no-cache ca-certificates curl jq tar
+  script:
+    - export DEPLOY_COMMIT="$CI_COMMIT_SHA" DEPLOY_RUN="$CI_PIPELINE_URL"
+    - STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 ```
 
 ## Weitere Plattformen
 
-Die folgenden Beispiele starten mit einer fertigen Website in `dist/`. Für einen ersten Test kannst du `dist/index.html` mit einem kurzen Text einchecken. Bei einem separaten Build muss dessen Artefakt vor dem Aufruf im Deployment-Job bereitliegen. Ein neuer Runner übernimmt das Arbeitsverzeichnis des vorherigen Jobs üblicherweise nicht. Das Skript bleibt im Repository außerhalb des Webroots.
+Die folgenden Beispiele starten mit einer fertigen Website in `dist/`. Für einen ersten Test kannst du `dist/index.html` mit einem kurzen Text einchecken. Bei einem separaten Build muss dessen Artefakt vor dem Aufruf im Deployment-Job bereitliegen. Ein neuer Runner übernimmt das Arbeitsverzeichnis des vorherigen Jobs üblicherweise nicht. Bei `sh ci/statichub-deploy` gelten die Voraussetzungen aus Variante B. Linux-Agenten brauchen curl, jq, GNU tar, gzip und die üblichen Shell-Werkzeuge einschließlich `sort -z`. Bei `statichub-deploy` kommt der Client direkt aus dem Image.
 
 ### Bitbucket Pipelines
 
 **`bitbucket-pipelines.yml`**. In der Deployment-Umgebung `production` eine [gesicherte Variable](https://support.atlassian.com/bitbucket-cloud/docs/variables-and-secrets/) anlegen. Bei Bedarf den Namen der Umgebung anpassen.
 
 ```yaml
-image: python:3.13-slim
+image: swarnat/statichub:deploy-1
 pipelines:
   branches:
     main:
@@ -219,7 +187,7 @@ pipelines:
           script:
             - export DEPLOY_COMMIT="$BITBUCKET_COMMIT"
             - export DEPLOY_RUN="$BITBUCKET_REPO_FULL_NAME-$BITBUCKET_BUILD_NUMBER"
-            - python3 ci/statichub.py dist
+            - STATICHUB_URL=https://api.example.com statichub-deploy dist
 ```
 
 ### Azure Pipelines
@@ -235,7 +203,7 @@ pool:
   vmImage: ubuntu-latest
 steps:
   - checkout: self
-  - script: python3 ci/statichub.py dist
+  - script: STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
     displayName: StaticHub
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     env:
@@ -253,12 +221,12 @@ version: 2.1
 jobs:
   deploy:
     docker:
-      - image: cimg/python:3.13
+      - image: cimg/base:stable
     steps:
       - checkout
       - run: |
           export DEPLOY_COMMIT="$CIRCLE_SHA1" DEPLOY_RUN="$CIRCLE_WORKFLOW_ID"
-          python3 ci/statichub.py dist
+          STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 workflows:
   website:
     jobs:
@@ -271,7 +239,7 @@ workflows:
 
 ### Jenkins
 
-**`Jenkinsfile`** für eine Multibranch-Pipeline mit Linux-Agent und Python. Ein [Secret Text Credential](https://www.jenkins.io/doc/book/pipeline/jenkinsfile/#handling-credentials) mit der ID `statichub-production` im geschützten Deployment-Ordner anlegen. Jenkins checkt das Repository standardmäßig aus.
+**`Jenkinsfile`** für eine Multibranch-Pipeline mit Linux-Agent und den Werkzeugen aus Variante B. Ein [Secret Text Credential](https://www.jenkins.io/doc/book/pipeline/jenkinsfile/#handling-credentials) mit der ID `statichub-production` im geschützten Deployment-Ordner anlegen. Jenkins checkt das Repository standardmäßig aus.
 
 ```groovy
 pipeline {
@@ -286,7 +254,7 @@ pipeline {
                     sh '''
                         set +x
                         export DEPLOY_COMMIT="$GIT_COMMIT" DEPLOY_RUN="$BUILD_URL"
-                        python3 ci/statichub.py dist
+                        STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
                     '''
                 }
             }
@@ -307,7 +275,7 @@ steps:
       - STATICHUB_TOKEN
     command: |
       export DEPLOY_COMMIT="$$BUILDKITE_COMMIT" DEPLOY_RUN="$$BUILDKITE_BUILD_URL"
-      python3 ci/statichub.py dist
+      STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 ```
 
 ### Travis CI
@@ -315,18 +283,17 @@ steps:
 **`.travis.yml`**. Das Token in den [Repository-Einstellungen](https://docs.travis-ci.com/user/environment-variables/) ohne Ausgabe im Log speichern. Dieses eigenständige Beispiel auf ein vertrauenswürdiges Deployment-Repository beschränken.
 
 ```yaml
-language: python
-python: "3.11"
+language: shell
 if: branch = main AND type = push
 install: skip
 script:
   - export DEPLOY_COMMIT="$TRAVIS_COMMIT" DEPLOY_RUN="$TRAVIS_REPO_SLUG-$TRAVIS_BUILD_ID"
-  - python3 ci/statichub.py dist
+  - STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 ```
 
 ### Gitea und Forgejo Actions
 
-**`.gitea/workflows/statichub.yml`** oder **`.forgejo/workflows/statichub.yml`**. Ein Actions-Secret im Repository hinterlegen. Der Runner braucht Python 3.11+, Git und eine zu `checkout` passende Node-Laufzeit. Das Label und die Quelle für Actions hängen von der Installation ab. Siehe [Gitea Actions](https://docs.gitea.com/usage/actions/overview/) und [Forgejo Actions](https://forgejo.org/docs/latest/user/actions/actions/).
+**`.gitea/workflows/statichub.yml`** oder **`.forgejo/workflows/statichub.yml`**. Ein Actions-Secret im Repository hinterlegen. Der Runner braucht die Werkzeuge aus Variante B, Git und eine zu `checkout` passende Node-Laufzeit. Das Label und die Quelle für Actions hängen von der Installation ab. Siehe [Gitea Actions](https://docs.gitea.com/usage/actions/overview/) und [Forgejo Actions](https://forgejo.org/docs/latest/user/actions/actions/).
 
 ```yaml
 name: StaticHub
@@ -340,7 +307,7 @@ jobs:
       - uses: https://github.com/actions/checkout@v4
         with:
           persist-credentials: false
-      - run: python3 ci/statichub.py dist
+      - run: STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
         env:
           STATICHUB_TOKEN: ${{ secrets.STATICHUB_TOKEN }}
           DEPLOY_COMMIT: ${{ github.sha }}
@@ -357,13 +324,13 @@ when:
     branch: main
 steps:
   - name: deploy
-    image: python:3.13-slim
+    image: swarnat/statichub:deploy-1
     environment:
       STATICHUB_TOKEN:
         from_secret: statichub_token
     commands:
       - export DEPLOY_COMMIT="$CI_COMMIT_SHA" DEPLOY_RUN="$CI_PIPELINE_URL"
-      - python3 ci/statichub.py dist
+      - STATICHUB_URL=https://api.example.com statichub-deploy dist
 ```
 
 ### Drone CI
@@ -379,13 +346,13 @@ trigger:
   branch: [main]
 steps:
   - name: deploy
-    image: python:3.13-slim
+    image: swarnat/statichub:deploy-1
     environment:
       STATICHUB_TOKEN:
         from_secret: statichub_token
     commands:
       - export DEPLOY_COMMIT="$DRONE_COMMIT_SHA" DEPLOY_RUN="$DRONE_BUILD_LINK"
-      - python3 ci/statichub.py dist
+      - STATICHUB_URL=https://api.example.com statichub-deploy dist
 ```
 
 ### TeamCity
@@ -396,7 +363,7 @@ In einer eigenen Build-Konfiguration den Branch-Filter auf den Hauptbranch setze
 set -eu
 [ "%teamcity.build.branch.is_default%" = "true" ] || exit 1
 export DEPLOY_COMMIT="%build.vcs.number%" DEPLOY_RUN="teamcity-%teamcity.build.id%"
-python3 ci/statichub.py dist
+STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 ```
 
 ### Bamboo
@@ -407,12 +374,12 @@ Für den Hauptbranch einen eigenen Deployment-Job mit Checkout und einer geschü
 set -eu
 [ "$bamboo_planRepository_branchName" = main ] || exit 1
 export DEPLOY_COMMIT="$bamboo_planRepository_revision" DEPLOY_RUN="$bamboo_buildResultKey"
-python3 ci/statichub.py dist
+STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 ```
 
 ### AWS CodeBuild
 
-**`buildspec.yml`** für ein eigenes CodeBuild-Projekt mit GitHub-Webhook. Im Webhook nach Push auf `^refs/heads/main$` filtern. Das Secret `statichub/production` als reinen Token-Text in [Secrets Manager](https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html) ablegen. Die Projektrolle benötigt Lesezugriff auf dieses Secret. Ein Linux-Standardimage mit Python 3.12 verwenden.
+**`buildspec.yml`** für ein eigenes CodeBuild-Projekt mit GitHub-Webhook. Im Webhook nach Push auf `^refs/heads/main$` filtern. Das Secret `statichub/production` als reinen Token-Text in [Secrets Manager](https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html) ablegen. Die Projektrolle benötigt Lesezugriff auf dieses Secret. Ein Linux-Standardimage mit den Werkzeugen aus Variante B verwenden.
 
 ```yaml
 version: 0.2
@@ -420,9 +387,6 @@ env:
   secrets-manager:
     STATICHUB_TOKEN: statichub/production
 phases:
-  install:
-    runtime-versions:
-      python: 3.12
   build:
     commands:
       - |
@@ -430,7 +394,7 @@ phases:
         test "$CODEBUILD_WEBHOOK_EVENT" = PUSH
         test "$CODEBUILD_WEBHOOK_HEAD_REF" = refs/heads/main
         export DEPLOY_COMMIT="$CODEBUILD_RESOLVED_SOURCE_VERSION" DEPLOY_RUN="$CODEBUILD_BUILD_ID"
-        python3 ci/statichub.py dist
+        STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 ```
 
 ### Google Cloud Build
@@ -439,13 +403,13 @@ phases:
 
 ```yaml
 steps:
-  - name: python:3.13-slim
+  - name: swarnat/statichub:deploy-1
     entrypoint: sh
     args:
       - -ec
       - |
         test "$$REF_NAME" = main
-        python3 ci/statichub.py dist
+        STATICHUB_URL=https://api.example.com statichub-deploy dist
     env:
       - 'REF_NAME=$BRANCH_NAME'
       - 'DEPLOY_COMMIT=$COMMIT_SHA'
@@ -478,7 +442,7 @@ workflows:
       - name: Website hochladen
         script: |
           export DEPLOY_COMMIT="$CM_COMMIT" DEPLOY_RUN="$CM_BUILD_ID"
-          python3 ci/statichub.py dist
+          STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 ```
 
 ### Bitrise
@@ -494,17 +458,17 @@ workflows:
           title: StaticHub
           inputs:
             - content: |
-                #!/bin/bash
+                #!/bin/sh
                 set -eu
                 test "$BITRISE_GIT_BRANCH" = main
                 test -z "${BITRISE_PULL_REQUEST:-}"
                 export DEPLOY_COMMIT="$GIT_CLONE_COMMIT_HASH" DEPLOY_RUN="$BITRISE_BUILD_URL"
-                python3 ci/statichub.py dist
+                STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 ```
 
 ### Semaphore
 
-Diesen Block in **`.semaphore/semaphore.yml`** einfügen. Bei vorhandenem `blocks` nur den Listeneintrag übernehmen. Für den [Pipeline-Block](https://docs.semaphore.io/reference/pipeline-yaml) ein Secret `statichub-production` mit der Variablen `STATICHUB_TOKEN` bereitstellen. Einen Agenten mit Python 3.11+ auswählen.
+Diesen Block in **`.semaphore/semaphore.yml`** einfügen. Bei vorhandenem `blocks` nur den Listeneintrag übernehmen. Für den [Pipeline-Block](https://docs.semaphore.io/reference/pipeline-yaml) ein Secret `statichub-production` mit der Variablen `STATICHUB_TOKEN` bereitstellen. Einen Agenten mit den Werkzeugen aus Variante B auswählen.
 
 ```yaml
 blocks:
@@ -519,7 +483,7 @@ blocks:
           commands:
             - checkout
             - export DEPLOY_COMMIT="$SEMAPHORE_GIT_SHA" DEPLOY_RUN="$SEMAPHORE_WORKFLOW_ID"
-            - python3 ci/statichub.py dist
+            - STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 ```
 
 ## Andere Runner und lokale Tests
@@ -528,20 +492,23 @@ Hier liefert der Runner `STATICHUB_TOKEN` bereits als Umgebungsvariable. Lege di
 
 ### Linux und macOS
 
+Unter macOS mit Docker Desktop nimm den Docker-Aufruf aus Variante A. Auf einem Linux-Runner mit den Werkzeugen aus Variante B kannst du das Skript direkt aufrufen.
+
 ```sh
 set -eu
 export DEPLOY_COMMIT="$(git rev-parse HEAD)"
-python3 ci/statichub.py dist
+STATICHUB_URL=https://api.example.com sh ci/statichub-deploy dist
 ```
 
 ### Windows
 
-PowerShell mit Python Launcher und Git. Bei einer Pipeline muss der Rückgabewert des Skripts an den Runner weitergereicht werden.
+PowerShell mit Git und Docker Desktop im Linux-Container-Modus. Bei einer Pipeline muss der Rückgabewert des Skripts an den Runner weitergereicht werden.
 
 ```powershell
 $env:DEPLOY_COMMIT = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw "Git-Revision fehlt" }
-py -3 ci/statichub.py dist
+docker run --rm -e STATICHUB_TOKEN -e DEPLOY_COMMIT -e STATICHUB_URL=https://api.example.com `
+  -v "${PWD}/dist:/work/dist:ro" swarnat/statichub:deploy-1
 if ($LASTEXITCODE -ne 0) { throw "StaticHub-Deployment fehlgeschlagen" }
 ```
 

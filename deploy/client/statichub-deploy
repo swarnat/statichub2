@@ -1,0 +1,86 @@
+#!/bin/sh
+# BusyBox sh, curl, jq, GNU tar und gzip. Nur den fertigen Webroot hochladen.
+set +x
+set -eu
+umask 077
+export LC_ALL=C
+die() { printf '%s\n' "$*" >&2; exit 1; }
+
+[ "$#" -le 1 ] || die "Aufruf: statichub-deploy [Webroot]"
+root=${1-${STATICHUB_OUTPUT_DIR-dist}}
+url=${STATICHUB_URL:?STATICHUB_URL fehlt}
+url=${url%/}
+token=${STATICHUB_TOKEN:?STATICHUB_TOKEN fehlt}
+unset STATICHUB_TOKEN TAR_OPTIONS GZIP
+case "$token" in *[!A-Za-z0-9_-]*) die "Ungültiges Tokenformat" ;; esac
+case "$url" in *[![:print:]]*) die "Ungültige API-Adresse" ;; esac
+printf '%s\n' "$url" | grep -Eq '^https://[a-zA-Z0-9][a-zA-Z0-9.-]*(:[0-9]+)?$' ||
+    die "STATICHUB_URL muss ein HTTPS-Host ohne Pfad sein"
+commit=${DEPLOY_COMMIT:-}
+run=${DEPLOY_RUN:-}
+case "$commit$run" in *[![:print:]]*) die "Ungültige CI-Metadaten" ;; esac
+
+[ -d "$root" ] && [ ! -L "$root" ] || die "Ungültiger Webroot"
+root=$(CDPATH="" cd -P -- "$root" && pwd -P)
+case "$(pwd -P)/" in "$root/"*) die "Separaten Webroot angeben" ;; esac
+[ "$root" != / ] || die "Webroot darf nicht / sein"
+tmp=$(mktemp -d)
+tmp=$(cd "$tmp" && pwd -P)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+case "$tmp/" in "$root/"*) die "Temporärer Ordner liegt im Webroot" ;; esac
+find "$root" ! -type d ! -type f -print -quit > "$tmp/invalid"
+[ ! -s "$tmp/invalid" ] || die "Links und Spezialdateien sind nicht erlaubt"
+(cd "$root" && find . -type f -print0) > "$tmp/files"
+[ -s "$tmp/files" ] || die "Leerer Webroot"
+
+# Reproduzierbare Archive auch nach erneutem Artefakt-Download.
+tar_bin=tar
+if command -v gtar >/dev/null; then tar_bin=gtar; fi
+sort -z "$tmp/files" > "$tmp/sorted"
+"$tar_bin" --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=0644 \
+    --hard-dereference --no-recursion -czf "$tmp/site.tar.gz" -C "$root" \
+    --null -T "$tmp/sorted"
+sha() {
+    if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi
+}
+digest=$(sha < "$tmp/site.tar.gz")
+if [ -z "$run" ]; then run=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); fi
+key=$(printf '%s' "$run" | sha)
+api=/api/v1/deployments/
+request() {
+    # Kein Token in der Prozessliste. Keine Weiterleitungen oder lokale curlrc.
+    printf 'Authorization: Bearer %s\n' "$token" |
+        curl -q -sS --proto '=https' --connect-timeout 10 --header @- \
+            -o "$tmp/result" -w '%{http_code}' "$@"
+}
+code=$(request --max-time 120 \
+    -H "Idempotency-Key: ${key%% *}" -H "X-StaticHub-SHA256: ${digest%% *}" \
+    -H "X-StaticHub-Commit: $commit" -H "X-StaticHub-Pipeline: $run" \
+    -H 'Content-Type: application/octet-stream' --data-binary "@$tmp/site.tar.gz" "$url$api")
+case "$code" in
+    200|201) ;;
+    202)
+        path=$(jq -er --arg api "$api" '
+            .status_url | strings | select(startswith($api) and
+            (ltrimstr($api) | test("^[0-9a-f-]{36}/\\z")))' "$tmp/result") ||
+            die "Ungültige Statusadresse"
+        printf 'Status: %s%s\n' "$url" "$path"
+        deadline=$(( $(date +%s) + 600 ))
+        while :; do
+            [ "$(date +%s)" -lt "$deadline" ] || die "Zeitlimit erreicht. Auftrag prüfen."
+            code=$(request --max-time 20 "$url$path")
+            [ "$code" = 200 ] || die "Statusabfrage fehlgeschlagen (HTTP $code)"
+            state=$(jq -er '.status' "$tmp/result")
+            case "$state" in
+                completed) break ;;
+                queued|running) sleep 2 ;;
+                failed) die "Deployment fehlgeschlagen: $(jq -r '.error // "failed"' "$tmp/result")" ;;
+                *) die "Unbekannter Deployment-Status" ;;
+            esac
+        done ;;
+    *) die "Upload fehlgeschlagen (HTTP $code)" ;;
+esac
+jq -er 'select((.revision | type) == "number" and .revision > 0 and
+    .revision == (.revision | floor) and (.state == "live" or .state == "draft_or_superseded"))
+    | "Revision \(.revision) – \(.state)"' "$tmp/result" || die "Ungültiges Deployment-Ergebnis"
