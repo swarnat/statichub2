@@ -19,7 +19,7 @@ Eine ungültige Konfiguration wird nie geschrieben, der laufende Stand bleibt da
 | `*.<preview-domain>` | Reverse Proxy zu Django, das die Draft-Vorschau ausliefert, `/internal/*` gesperrt |
 | je Produktionsdomain | statische Auslieferung aus `domains/<uuid>/live`, `/api/*` per Reverse Proxy zu Django mit der Domain-Kennung |
 
-Der Review-Host ist rein intern und wird nicht öffentlich ausgeliefert.
+Der Browser für Screenshots läuft intern ohne eigene DNS-Adresse. Auf öffentlichen Vorschauadressen prüft Django die Basic-Auth-Zugangsdaten für den aktiven Draft.
 
 ## DNS
 
@@ -41,7 +41,7 @@ Neue Produktionsdomains müssen vor der Auslieferung im Portal registriert sein,
 
 | Variable | Zweck |
 |---|---|
-| `STATICHUB_ADMIN_HOST`, `STATICHUB_API_HOST`, `STATICHUB_REVIEW_HOST`, `STATICHUB_PREVIEW_DOMAIN` | [Hostnamen und DNS-Beispiele](setup.md#welche-hostnamen-gehoren-wohin) |
+| `STATICHUB_BASE_DOMAIN`, `STATICHUB_ADMIN_HOST`, `STATICHUB_API_HOST`, `STATICHUB_PREVIEW_DOMAIN` | [Hostnamen und DNS-Beispiele](setup.md#welche-hostnamen-gehoren-wohin) |
 | `STATICHUB_INTERNAL_TOKEN` | Geheimnis für den internen TLS-Endpunkt (Django und Caddy lesen denselben Wert) |
 | `STATICHUB_CADDY_BIN` | Pfad zu `caddy` im Django-Container, aktiviert Prüfung und Reload (im Compose gesetzt) |
 | `STATICHUB_CADDY_ADMIN` | Adresse der Caddy-Admin-Schnittstelle (`caddy:2019`). Django lädt Caddy darüber im internen Docker-Netz neu, der Port wird nie veröffentlicht |

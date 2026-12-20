@@ -1,9 +1,12 @@
 """Gemeinsame Einstellungen. Alle Zugangsdaten kommen aus der Laufzeitumgebung."""
 
+import os
 from pathlib import Path
 
 import django_stubs_ext
 from environs import Env
+
+from config.platform_hosts import platform_hosts
 
 django_stubs_ext.monkeypatch()
 
@@ -85,10 +88,7 @@ STATIC_ROOT = BASE_DIR / "var" / "static"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Eigene Hosts der Plattform (Platzhalter, echte Werte aus der Umgebung)
-ADMIN_HOST = env.str("STATICHUB_ADMIN_HOST", default="admin.example.net")
-API_HOST = env.str("STATICHUB_API_HOST", default="api.example.net")
-REVIEW_HOST = env.str("STATICHUB_REVIEW_HOST", default="review.example.net")
-PREVIEW_BASE_DOMAIN = env.str("STATICHUB_PREVIEW_DOMAIN", default="preview.example.net")
+ADMIN_HOST, API_HOST, PREVIEW_BASE_DOMAIN = platform_hosts(os.environ)
 
 # Release-Speicher und Upload-Grenzen
 RELEASE_ROOT = Path(env.str("STATICHUB_RELEASE_ROOT", default=str(BASE_DIR / "var" / "releases")))
@@ -120,7 +120,7 @@ CADDY_ACCESS_LOG = env.str("STATICHUB_ACCESS_LOG", default="/var/log/statichub/a
 ACME_EMAIL = env.str("STATICHUB_ACME_EMAIL", default="admin@example.net")
 
 # Plattform-Hosts und alle Draft-Subdomains sind immer erlaubt.
-for _host in (ADMIN_HOST, API_HOST, REVIEW_HOST, "." + PREVIEW_BASE_DOMAIN):
+for _host in (ADMIN_HOST, API_HOST, "." + PREVIEW_BASE_DOMAIN):
     if _host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(_host)
 

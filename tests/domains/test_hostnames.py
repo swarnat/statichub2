@@ -1,9 +1,10 @@
 """Tests für Hostnamen-Normalisierung und reservierte Hosts."""
 
 import pytest
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 
 from apps.domains.hostnames import normalize_hostname, validate_production_hostname
+from config.platform_hosts import platform_hosts
 
 
 @pytest.mark.parametrize(
@@ -43,7 +44,6 @@ def test_normalize_rejects(raw: str) -> None:
     [
         "admin.example.net",
         "API.example.net",
-        "review.example.net",
         "preview.example.net",
         "d-abc123.preview.example.net",
     ],
@@ -60,3 +60,20 @@ def test_production_host_allowed() -> None:
 def test_idna_failure() -> None:
     with pytest.raises(ValidationError):
         normalize_hostname("a" * 70 + "\u00e4.example.de")
+
+
+def test_platform_names() -> None:
+    assert platform_hosts({"STATICHUB_BASE_DOMAIN": "Hub.Example.de"}) == (
+        "admin.hub.example.de",
+        "api.hub.example.de",
+        "preview.hub.example.de",
+    )
+    assert platform_hosts(
+        {
+            "STATICHUB_BASE_DOMAIN": "example.de",
+            "STATICHUB_ADMIN_HOST": "portal.test.de",
+            "STATICHUB_API_HOST": "",
+        }
+    ) == ("portal.test.de", "api.example.de", "preview.example.de")
+    with pytest.raises(ImproperlyConfigured):
+        platform_hosts({"STATICHUB_ADMIN_HOST": "abc.preview.example.net"})

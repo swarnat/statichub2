@@ -14,7 +14,7 @@ Angenommen, dir gehört `example.net` und dein Server hat die öffentliche IPv4-
 | `api` | `203.0.113.10` | Uploads aus der CI |
 | `*.preview` | `203.0.113.10` | Alle automatisch vergebenen Vorschauadressen |
 
-Für `review` brauchst du **keinen öffentlichen DNS-Eintrag**. Die späteren Websites erhalten jeweils ihren eigenen DNS-Eintrag auf denselben Server. [Mehr zu DNS und TLS](caddy.md)
+Der interne Review läuft auf Loopback und benötigt keinen eigenen Hostnamen. Die späteren Websites erhalten jeweils ihren eigenen DNS-Eintrag auf denselben Server. [Mehr zu DNS und TLS](caddy.md)
 
 ## 2. Drei Dateien herunterladen
 
@@ -36,17 +36,17 @@ Bleibe für alle weiteren Befehle in diesem Verzeichnis. Öffne `.env` in einem 
 
 ### Welche Hostnamen gehören wohin?
 
-Verwende vier verschiedene, vollständige Namen in Kleinbuchstaben. Lass `https://`, Port, Pfad und abschließenden Punkt weg.
+Setze `STATICHUB_BASE_DOMAIN` auf deine Domain oder Subdomain. Aus `hub.example.net` entstehen automatisch `admin.hub.example.net`, `api.hub.example.net` und `preview.hub.example.net`. Die drei Einzelwerte sind optionale Überschreibungen. Bestehende Installationen mit expliziten Hostnamen funktionieren weiterhin. Lass `https://`, Port, Pfad und abschließenden Punkt weg.
 
 | Variable | Beispielwert | Bedeutung |
 |---|---|---|
+| `STATICHUB_BASE_DOMAIN` | `example.net` | Basis für die folgenden drei Namen. Die Basis selbst benötigt keinen DNS-Eintrag. |
 | `STATICHUB_ADMIN_HOST` | `admin.example.net` | Hier meldest du dich später unter `https://admin.example.net/` an. |
 | `STATICHUB_API_HOST` | `api.example.net` | Die CI sendet Archive an `https://api.example.net/api/v1/deployments/`. Ein Aufruf der Startseite ergibt erwartungsgemäß 404. |
-| `STATICHUB_REVIEW_HOST` | `review.example.net` | Reserviere diesen Namen für interne Reviews. Caddy veröffentlicht ihn nicht. |
 | `STATICHUB_PREVIEW_DOMAIN` | `preview.example.net` | Basis **ohne Stern**. StaticHub ergänzt den Namen des Drafts, etwa `d-k7m4qx.preview.example.net`. Nur im DNS steht `*.preview.example.net`. |
 | `STATICHUB_ACME_EMAIL` | `admin@example.net` | Erreichbare E-Mail-Adresse für die Zertifikatsverwaltung. |
 
-Diese Namen und alle Subdomains der Vorschau sind reserviert. Deine eigentliche Website, etwa `www.example.org`, legst du später im Portal an.
+Portal, API und Vorschau einschließlich ihrer Draft-Subdomains sind reserviert. Deine eigentliche Website, etwa `www.example.org`, legst du später im Portal an.
 
 ### Passwörter und Schlüssel
 

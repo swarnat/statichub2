@@ -16,6 +16,10 @@ Jeder Benutzer sieht nur Domains, an denen er Mitglied ist. Plattform-Admins (Su
 
 Alle Prüfungen laufen serverseitig am konkreten Objekt. Ein ausgeblendeter Knopf ist nie die einzige Sicherung.
 
+## Vorschau öffnen
+
+Bei einem aktiven Draft zeigt die Domainansicht die [Vorschau-Zugangsdaten](freigabe.md#zugriffsschutz-der-vorschau) für Mitglieder mit Freigaberecht und Plattform-Admins. Externe Prüfer erhalten dieselbe Adresse mit eigenem, befristetem Gastpasswort.
+
 ## Revisionen und Rollback
 
 Die Revisionsliste zeigt pro Revision den Stand: **live**, **draft**, **früher live** oder **ersetzt**. „Live schalten“ aktiviert eine früher veröffentlichte Revision ohne Neubau, nach Rückfrage. Darunter steht der Verlauf der letzten Ereignisse (Upload, Rollback, Wiederherstellung) mit Urheber.

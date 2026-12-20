@@ -228,3 +228,8 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Unveränderte Vergleichsbilder nach Prüfung wiederverwenden
 - [x] Abgebrochene Reviews seitenweise fortsetzen und veraltete Versuche abweisen
 - [x] Datei- und Artefaktdeduplizierung pro Domain mit Altbestandsübernahme und Restore-Prüfung
+
+## Vorschauzugang und Domain-Konfiguration
+
+- [x] Plattform-Hosts aus einer Basisdomain ableiten, explizite Einstellungen weiter unterstützen
+- [x] HTTP Basic Auth für den aktiven Draft und befristete Gastzugänge auf derselben Adresse

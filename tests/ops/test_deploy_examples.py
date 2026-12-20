@@ -20,6 +20,7 @@ def _declared(path: Path) -> set[str]:
 @pytest.mark.parametrize("example", EXAMPLES)
 def test_example_variables_are_read_by_settings(example: str) -> None:
     settings_text = (ROOT / "config/settings/base.py").read_text()
+    settings_text += (ROOT / "config/platform_hosts.py").read_text()
     unknown = {
         name
         for name in _declared(ROOT / example) - COMPOSE_ONLY

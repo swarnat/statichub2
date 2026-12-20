@@ -19,8 +19,9 @@ from django.views.decorators.vary import vary_on_headers
 
 from apps.domains.models import DeployToken, Domain, DomainMembership
 from apps.domains.permissions import DomainPermission, has_domain_permission, visible_domains
+from apps.previews import access
 from apps.previews.models import ShareLink
-from apps.previews.services import create_link, preview_url, revoke_link
+from apps.previews.services import create_link, revoke_link
 from apps.releases.errors import MissingPrerequisitesError, ReleaseError
 from apps.releases.models import ReleaseEvent, Revision, RevisionReport
 from apps.releases.services import PUBLICATIONS, approve_draft, discard_draft, rollback_revision
@@ -80,6 +81,12 @@ def _tab(
         "can_functions": has_domain_permission(user, domain, DomainPermission.FUNCTIONS),
         "can_stats": has_domain_permission(user, domain, DomainPermission.STATS),
     }
+    if tab in {"revisions", "preview"} and context["can_review"] and domain.draft_revision_id:
+        context.update(
+            preview_credentials=access.credentials(domain),
+            preview_address=access.address(domain),
+            no_store=True,
+        )
     page = template if is_htmx(request) else "portal/domain.html"
     response = render(request, page, context)
     if context.get("no_store"):
@@ -324,7 +331,9 @@ def _preview_context(domain: Domain) -> dict[str, Any]:
     if domain.draft_revision is not None:
         stored = RevisionReport.objects.filter(revision=domain.draft_revision).first()
         report = stored.data if stored else None
-    links = ShareLink.objects.filter(domain=domain).select_related("revision", "domain")[:20]
+    links = ShareLink.objects.filter(domain=domain, lookup_prefix__startswith="pg_").select_related(
+        "revision", "domain"
+    )[:20]
     return {
         "domain": domain,
         "draft": domain.draft_revision,
@@ -360,10 +369,8 @@ def share_create(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     except ReleaseError as exc:
         messages.error(request, str(exc))
         return _done(request, domain, "preview")
-    # Der Link wird nur in dieser Antwort angezeigt.
-    return _render_tab(
-        request, domain, "preview", new_link=preview_url(domain, plaintext), no_store=True
-    )
+    # Das Gastpasswort wird nur in dieser Antwort angezeigt.
+    return _render_tab(request, domain, "preview", guest_password=plaintext, no_store=True)
 
 
 @portal_view
@@ -372,7 +379,7 @@ def share_revoke(request: HttpRequest, domain_uuid: uuid.UUID, link_id: int) -> 
     domain = _domain_for(request, domain_uuid)
     link = get_object_or_404(ShareLink, pk=link_id, domain=domain)
     revoke_link(request.user, domain, link)  # type: ignore[arg-type]
-    messages.success(request, f"Link „{link.label}“ wurde widerrufen.")
+    messages.success(request, f"Gastzugang „{link.label}“ wurde widerrufen.")
     return _done(request, domain, "preview")
 
 

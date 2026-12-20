@@ -11,12 +11,16 @@ Im **Freigabemodus** geht ein Upload nicht live, sondern wird zum **aktiven Draf
 
 ## Zugriffsschutz der Vorschau
 
-Die Draft-Adresse ist nur mit einem **Freigabelink** erreichbar. Ohne gültigen Link antwortet sie mit 401 und verrät nichts über den Inhalt.
+Öffne im Portal die Domain. Bei einem aktiven Draft sehen Mitglieder mit Freigaberecht und Plattform-Admins oben unter **Revisionen** und **Vorschau und Freigabe** die feste Adresse, den Benutzernamen `preview` und das Passwort. Öffne den Link und trage beide Werte im Anmeldedialog des Browsers ein. Das Passwort gilt pro Domain und Revision. Es ändert sich beim nächsten Draft oder beim Wechsel des Django-Schlüssels. Alle Prüfer derselben Revision nutzen dasselbe Passwort. Ein Rechteentzug im Portal entzieht ein bereits bekanntes Passwort erst mit dem nächsten Draft.
 
-- Links erzeugen Mitglieder mit dem Recht „Release-Prüfung und Freigabe“ im Portal unter *Vorschau und Freigabe*. Gültigkeit: 1 Stunde bis 30 Tage.
-- Ein Link ist an **genau die Draft-Revision** gebunden. Sobald ein neuer Draft kommt, der Draft verworfen oder freigegeben wird, verliert der Link seine Gültigkeit (Status „überholt“). Auch dann bleibt die Adresse gleich, man erzeugt einen neuen Link.
-- Links lassen sich jederzeit widerrufen. Gespeichert wird nur ein Hash, der Klartext erscheint einmal nach dem Erzeugen.
-- Beim Öffnen setzt die Draft-Domain ein Cookie, das nur für diese Domain gilt.
+Die Vorschau verlangt HTTP Basic Auth für HTML, Assets und die Vorschau-API. Verwende außerhalb der lokalen Entwicklung ausschließlich HTTPS. Ohne aktiven Draft bleibt der neutrale Hinweis öffentlich sichtbar.
+
+### Gastzugänge
+
+- Unter **Vorschau und Freigabe** kannst du für dieselbe Adresse einen Gastzugang für eine Stunde bis 30 Tage erzeugen. Teile dem Gast die Adresse, den Benutzernamen `guest` und das einmal angezeigte Gastpasswort mit. In der Datenbank bleibt nur dessen Hash mit kurzem Erkennungspräfix.
+- Jeder Gastzugang ist einzeln widerrufbar und an genau eine Revision gebunden. Bei einem neuen Draft, Freigabe oder Verwerfen verliert er seine Gültigkeit. Ein privates Browserfenster erleichtert den Wechsel zwischen Benutzern.
+- Beim Update verlieren alte Freigabelinks und Vorschau-Cookies ihre Wirkung. Bei Bedarf neue Gastzugänge anlegen.
+
 - Die Vorschau kennt weder Portal noch Django-Admin. Eine angemeldete Admin-Sitzung öffnet sie nicht und wird dort nie gesendet. Produktive Secrets werden in der Vorschau nicht gelesen.
 - Antworten tragen `X-Robots-Tag: noindex`, `Cache-Control: no-store` und `Referrer-Policy: no-referrer`.
 
