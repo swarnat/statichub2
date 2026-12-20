@@ -1,6 +1,6 @@
 # Kopierbare GitLab-CI-Konfiguration für StaticHub.
 # In GitLab als maskierte Variablen setzen:
-#   STATICHUB_URL    z. B. https://api.example.net
+#   STATICHUB_URL    z. B. https://api.example.com
 #   STATICHUB_TOKEN  Deploy-Token der Domain (nur Upload-Recht)
 variables:
   OUTPUT_DIR: dist          # frei wählbar: public, build, _site, out, ...

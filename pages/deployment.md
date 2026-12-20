@@ -1,11 +1,13 @@
 # Deployment und Rollback
 
+Für vollständige Pipelines siehe [CI/CD-Integrationen](ci.md). Die folgenden Beispiele verwenden `api.example.com` als API-Host.
+
 ## Ablauf
 
 Die CI baut die Website und lädt den fertigen Webroot als `zip` oder `tar.gz` hoch. Der Name des Ausgabeordners ist beliebig, die Wurzel des Archivs wird zur Wurzel der Website. Eine kopierbare GitLab-Konfiguration liegt in `examples/gitlab-ci.yml`. Zum Ausprobieren ohne eigene Website liegt die fertig gepackte Beispielseite unter `examples/plain-site.zip` (Quellen in `examples/plain-site/`).
 
 ```bash
-curl --fail-with-body -X POST https://api.example.net/api/v1/deployments/ \
+curl --fail-with-body -X POST https://api.example.com/api/v1/deployments/ \
   -H "Authorization: Bearer $STATICHUB_TOKEN" \
   -H "Idempotency-Key: $CI_PIPELINE_ID-$CI_JOB_ID" \
   -H "X-StaticHub-Commit: $CI_COMMIT_SHA" \
@@ -26,7 +28,7 @@ Die Domain ergibt sich ausschließlich aus dem Token. Ein Token kann nur für se
 Die Produktionskonfiguration nutzt eine eigene Upload-API und einen Hintergrundprozess. HTTP 202 bestätigt nur den Empfang. Frage die relative Adresse aus `status_url` am selben API-Host mit einem gültigen Token derselben Domain ab.
 
 ```bash
-curl -fsS -H "Authorization: Bearer $STATICHUB_TOKEN" "https://api.example.net$status_url"
+curl -fsS -H "Authorization: Bearer $STATICHUB_TOKEN" "https://api.example.com$status_url"
 ```
 
 Warte bei `queued` oder `running` zwei Sekunden. Nur `completed` mit Revisionsnummer bestätigt die Verarbeitung. `failed` enthält `error` und `message`. Dann muss der CI-Job fehlschlagen. Das GitLab-Beispiel wartet höchstens 300 Abfragen. Ein CI-Timeout storniert keinen Auftrag. Pro Domain sind vier offene Aufträge möglich. Ein Widerruf des Tokens oder ein Wechsel des Freigabemodus vor Verarbeitung verhindert die Veröffentlichung.
