@@ -22,7 +22,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv sync --only-group docs --frozen
       - run: uv run mkdocs build --strict
       - uses: actions/upload-pages-artifact@v5
