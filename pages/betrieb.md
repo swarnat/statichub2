@@ -89,6 +89,7 @@ Bei [Wildcard-TLS über DNS-01](caddy.md#wildcard-uber-dns-01-aktivieren) das Ov
 | Mails kommen nicht an | Mail-Jobs im Tab „Funktionen“ ansehen: „Ausgang unklar“ nie blind wiederholen, erst im Mailserver nachsehen |
 | Endpunkt antwortet 503 | Fehlercode in der Antwort: `secret_missing`, `secret_disabled`, `secret_unreadable`, `function_misconfigured` |
 | Statistik fehlt | siehe [Statistik](statistik.md) |
+| Vorschau meldet `ERR_SSL_PROTOCOL_ERROR` | Caddy hat kein Zertifikat bestellt. `docker compose logs --tail 100 caddy` nach `ask` durchsuchen. Bei Status 400 oder 301 Image aktualisieren, bei 403 `STATICHUB_INTERNAL_TOKEN` prüfen und Django sowie Caddy neu erstellen, bei 404 ist die Adresse keiner Domain zugeordnet |
 | Caddy lädt nicht | `docker compose logs --tail 100 caddy` und `docker compose exec django python manage.py sync_caddy` (zeigt Validierungsfehler) |
 
 !!! note "Nicht auf dem Zielserver geprüft"

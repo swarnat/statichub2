@@ -92,6 +92,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Kopierbare GitLab-CI-Konfiguration mit frei wählbarem Ausgabeordner
 - [x] Caddy-Grundkonfiguration: statische Auslieferung nach registriertem Hostnamen
 - [x] Interner Freigabe-Endpunkt für On-Demand-TLS
+- [x] On-Demand-TLS im Container-Betrieb: Upstream-Host erlaubt, keine HTTPS-Weiterleitung für `/internal/tls/ask`
 
 ### Abnahme Etappe 1
 - [x] Zwei Repositories mit unterschiedlichen Artefakten deployen unabhängig auf denselben Caddy

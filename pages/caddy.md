@@ -34,7 +34,7 @@ Neue Produktionsdomains müssen vor der Auslieferung im Portal registriert sein,
 ## Zertifikate
 
 - **Produktionsdomains:** Caddy holt die Zertifikate automatisch (ACME), sobald die Domain in der Konfiguration steht. Dafür müssen Port 80 und 443 erreichbar und der DNS-Eintrag gesetzt sein.
-- **Preview-Hosts:** Standardmäßig nutzt Caddy On-Demand-TLS. Vor jeder Zertifikatsanfrage fragt Caddy den internen Endpunkt `/internal/tls/ask`. Django antwortet nur für registrierte Hosts mit 200, für alles andere mit 404. Der Endpunkt verlangt zusätzlich das Token aus `STATICHUB_INTERNAL_TOKEN` und ist öffentlich über Caddy nicht erreichbar.
+- **Preview-Hosts:** Standardmäßig nutzt Caddy On-Demand-TLS. Vor jeder Zertifikatsanfrage fragt Caddy den internen Endpunkt `/internal/tls/ask`. Django antwortet nur für registrierte Hosts mit 200, für alles andere mit 404. Der Endpunkt verlangt zusätzlich das Token aus `STATICHUB_INTERNAL_TOKEN` und ist öffentlich über Caddy nicht erreichbar. Caddy fragt direkt bei `STATICHUB_UPSTREAM` (im Compose-Betrieb `django:8000`) per HTTP an. Django erlaubt diesen Host deshalb automatisch und leitet diese eine Abfrage nicht auf HTTPS um.
 - **Wildcard für Vorschauen:** Mit dem optionalen DNS-Modus verwaltet Caddy ein Zertifikat für alle direkten Subdomains der Vorschau. Die Konfiguration der anderen Websites bleibt unverändert. Unbekannte Draft-Adressen werden weiterhin von Django abgewiesen.
 
 ## Wildcard über DNS-01 aktivieren

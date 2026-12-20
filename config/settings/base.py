@@ -6,7 +6,7 @@ from pathlib import Path
 import django_stubs_ext
 from environs import Env
 
-from config.platform_hosts import platform_hosts
+from config.platform_hosts import platform_hosts, upstream_host
 
 django_stubs_ext.monkeypatch()
 
@@ -119,8 +119,10 @@ CADDY_STATIC_ROOT = env.str("STATICHUB_CADDY_STATIC_ROOT", default=str(STATIC_RO
 CADDY_ACCESS_LOG = env.str("STATICHUB_ACCESS_LOG", default="/var/log/statichub/access.log")
 ACME_EMAIL = env.str("STATICHUB_ACME_EMAIL", default="admin@example.net")
 
-# Plattform-Hosts und alle Draft-Subdomains sind immer erlaubt.
-for _host in (ADMIN_HOST, API_HOST, "." + PREVIEW_BASE_DOMAIN):
+# Plattform-Hosts und alle Draft-Subdomains sind immer erlaubt. Der Upstream-Host
+# (`django` im Container-Betrieb) ist nötig, weil Caddy die TLS-Freigabe direkt dort
+# abfragt. Von außen ist er nicht erreichbar, Caddy bedient nur eigene Hostnamen.
+for _host in (ADMIN_HOST, API_HOST, "." + PREVIEW_BASE_DOMAIN, upstream_host(DJANGO_UPSTREAM)):
     if _host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(_host)
 
