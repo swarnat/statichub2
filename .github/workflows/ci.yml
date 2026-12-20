@@ -124,3 +124,43 @@ jobs:
               process.terminate()
               process.wait(timeout=10)
           PY
+  preview-dns:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [hetzner, cloudflare, ionos, digitalocean, desec, duckdns, netcup, inwx, rfc2136, acmedns]
+    env:
+      STATICHUB_PREVIEW_TLS_MODE: dns
+      STATICHUB_DNS_PROVIDER: ${{ matrix.provider }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - name: DNS-Modul vorbereiten, wiederverwenden und ohne echten DNS-Zugriff prüfen
+        run: |
+          DJANGO_SECRET_KEY=test DATABASE_URL=postgres://localhost/statichub DJANGO_SETTINGS_MODULE=config.settings.test \
+            uv run --no-dev --frozen python - > deploy/Caddyfile <<'PY'
+          import django
+          django.setup()
+          from apps.ops.caddy import _preview_tls
+          print("*.preview.example.net {")
+          print(_preview_tls(), end="")
+          print('  respond "OK"\n}')
+          PY
+          cd deploy
+          cp env.example .env
+          mv compose.yaml docker-compose.yml
+          sed 's@exec /modules/caddy run --config /caddy-config/@exec /modules/caddy validate --config /tmp/@' \
+            compose.dns.yaml > docker-compose.override.yml
+          case "$STATICHUB_DNS_PROVIDER" in
+            netcup) printf '123\nkey\ntest' ;;
+            inwx) printf 'user\ntest' ;;
+            rfc2136) printf '192.0.2.1:53\ntest\nhmac-sha256\nYWJjZA==' ;;
+            acmedns) echo '{"username":"test","password":"test","subdomain":"test","server_url":"https://example.net"}' ;;
+            ionos) echo 'prefix.test' ;;
+            *) printf '%040d' 0 ;;
+          esac > caddy-dns.token
+          docker compose config --format json | jq -e '.services.django.environment.STATICHUB_CADDY_BIN == "/modules/caddy"'
+          docker compose run --rm --no-deps caddy-modules
+          docker compose run --rm --no-deps caddy-modules
+          docker compose run --rm --no-deps -v "$PWD/Caddyfile:/tmp/Caddyfile:ro" caddy

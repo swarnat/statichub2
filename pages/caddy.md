@@ -35,7 +35,76 @@ Neue Produktionsdomains müssen vor der Auslieferung im Portal registriert sein,
 
 - **Produktionsdomains:** Caddy holt die Zertifikate automatisch (ACME), sobald die Domain in der Konfiguration steht. Dafür müssen Port 80 und 443 erreichbar und der DNS-Eintrag gesetzt sein.
 - **Preview-Hosts:** Standardmäßig nutzt Caddy On-Demand-TLS. Vor jeder Zertifikatsanfrage fragt Caddy den internen Endpunkt `/internal/tls/ask`. Django antwortet nur für registrierte Hosts mit 200, für alles andere mit 404. Der Endpunkt verlangt zusätzlich das Token aus `STATICHUB_INTERNAL_TOKEN` und ist öffentlich über Caddy nicht erreichbar.
-- **Wildcard-Zertifikat (alternativ):** Wer lieber ein Zertifikat für `*.preview.example.net` verwendet, braucht eine DNS-Challenge und ein Caddy-Build mit dem Plugin des DNS-Anbieters. Dann ersetzt man im Preview-Block `tls { on_demand }` durch `tls { dns <anbieter> {env.DNS_API_TOKEN} }`. Das Token gehört in die Umgebung des Caddy-Containers, nie in die Datei.
+- **Wildcard für Vorschauen:** Mit dem optionalen DNS-Modus verwaltet Caddy ein Zertifikat für alle direkten Subdomains der Vorschau. Die Konfiguration der anderen Websites bleibt unverändert. Unbekannte Draft-Adressen werden weiterhin von Django abgewiesen.
+
+## Wildcard über DNS-01 aktivieren
+
+Der Standard `STATICHUB_PREVIEW_TLS_MODE=on_demand` benötigt keine zusätzlichen Dateien. Für `dns` brauchst du den oben gezeigten Wildcard-DNS-Eintrag, Zugang zur DNS-Zone oder eine eingerichtete Delegation und das folgende Compose-Override. Die Basisdomain selbst wird vom Wildcard-Zertifikat nicht abgedeckt.
+
+1. Wähle genau einen Anbieter und erstelle separate Zugangsdaten mit möglichst engem Zugriff.
+
+    | Wert für `STATICHUB_DNS_PROVIDER` | Inhalt von `caddy-dns.token` in dieser Reihenfolge |
+    |---|---|
+    | `hetzner` | [Hetzner Cloud DNS](https://github.com/caddy-dns/hetzner), Token mit Lese- und Schreibrecht für das Projekt mit der DNS-Zone. Möglichst ein eigenes Projekt verwenden. |
+    | `cloudflare` | [Cloudflare](https://github.com/caddy-dns/cloudflare), Token mit Zone Read und DNS Edit nur für die betroffene Zone. |
+    | `ionos` | [IONOS](https://github.com/caddy-dns/ionos), ein API-Schlüssel im Format `Präfix.Secret`. Der Schlüssel kann auf alle Zonen des Kontos zugreifen. |
+    | `digitalocean` | [DigitalOcean](https://github.com/caddy-dns/digitalocean), ein API-Token mit DNS-Lese- und Änderungsrechten. |
+    | `desec` | [deSEC](https://github.com/caddy-dns/desec), ein Token für die betroffene Zone. |
+    | `duckdns` | [DuckDNS](https://github.com/caddy-dns/duckdns), ein Token für die eigene DuckDNS-Domain. Als Vorschaubasis den registrierten Namen wie `beispiel.duckdns.org` verwenden. |
+    | `netcup` | [Netcup](https://github.com/caddy-dns/netcup), drei Zeilen mit Kundennummer, API-Key und API-Passwort. Caddy wartet bis zu 20 Minuten auf DNS-Änderungen. |
+    | `inwx` | [INWX](https://github.com/caddy-dns/inwx), zwei Zeilen mit Benutzername und Passwort. Falls erforderlich das TOTP-Secret als dritte Zeile ergänzen. |
+    | `rfc2136` | [RFC 2136](https://github.com/caddy-dns/rfc2136), vier Zeilen mit autoritativem Server samt Port (z. B. `192.0.2.1:53`), TSIG-Schlüsselname, Algorithmus (z. B. `hmac-sha256`) und Base64-Schlüssel. Updates auf den TXT-Eintrag der Challenge beschränken. |
+    | `acmedns` | [ACME-DNS](https://github.com/caddy-dns/acmedns), eine JSON-Datei nach dem Beispiel unten. |
+
+2. Setze in der bestehenden `.env` die folgenden Werte. Der Dateiinhalt gehört ausschließlich in die separate Datei aus Schritt 3.
+
+    ```dotenv
+    STATICHUB_PREVIEW_TLS_MODE=dns
+    STATICHUB_DNS_PROVIDER=hetzner
+    ```
+
+3. Lade das Override neben die `docker-compose.yml` aus dem Setup. Das Bash-Beispiel gilt für Anbieter mit einem einzelnen Token. Für mehrzeilige Zugangsdaten oder JSON ersetze die drei Befehle von `read` bis `unset` durch das Anlegen der Datei mit einem geschützten Editor. Pro Feld eine Zeile mit Unix-Zeilenende, ohne Feldnamen, Anführungszeichen oder Leerzeilen. Vorhandene eigene Overrides vorher zusammenführen.
+
+    ```bash
+    umask 077
+    quelle=https://raw.githubusercontent.com/swarnat/statichub2/main/deploy
+    curl -fsSL "$quelle/compose.dns.yaml" -o docker-compose.override.yml
+    read -rsp 'DNS-Token eingeben: ' dns_token
+    printf '%s' "$dns_token" > caddy-dns.token
+    unset dns_token
+    chmod 600 caddy-dns.token
+    docker compose config --services
+    ```
+
+4. Prüfe, dass `caddy-modules` aufgeführt wird. Starte das neue Image und prüfe die Ausstellung.
+
+    ```bash
+    docker compose pull django caddy caddy-modules
+    docker compose up -d
+    docker compose logs --tail 100 caddy-modules caddy
+    docker compose exec caddy /modules/caddy list-modules | grep dns.providers
+    ```
+
+### Delegation mit ACME-DNS
+
+Registriere für die Preview-Basis einen eigenen Zugang über `POST /register` beim gewählten ACME-DNS-Dienst. Setze einmalig einen CNAME von `_acme-challenge.preview.example.net.` auf den zurückgegebenen Wert `fulldomain`. Der Wildcard-Eintrag für den Webserver bleibt bestehen. Übernimm die drei Felder aus der Antwort und ergänze die HTTPS-Basisadresse des Dienstes in `caddy-dns.token`.
+
+```json
+{
+  "username": "<username>",
+  "password": "<password>",
+  "subdomain": "<subdomain>",
+  "server_url": "https://auth.example.net"
+}
+```
+
+### Betrieb und Updates
+
+Der einmalige Dienst `caddy-modules` erstellt mit dem offiziellen Builder und xcaddy eine Caddy-Binärdatei für den gewählten Provider. Dazu braucht er Internetzugang, CPU und freien Speicher. Beim ersten Start kann das einige Minuten dauern. Exit-Code 0 ist normal. Weitere Starts verwenden das Volume `caddy-modules`, solange Caddy-Version, Modulversion und Architektur passen. Bei Updates auch das Override aktualisieren. Die Versionen stehen in `compose.dns.yaml`. Django und Caddy lesen dieselbe Binärdatei. Nur Caddy erhält die DNS-Zugangsdaten. Die lokale Konfigurationsprüfung testet keine DNS-Rechte.
+
+Die Zugangsdaten separat sichern. Es ist nicht Teil von `backup.sh`. Nach einem Restore muss es vor dem Start wieder vorliegen. Nach einem Wechsel der Zugangsdaten den Container mit `docker compose up -d --force-recreate caddy` neu erstellen. Bei Anbieterwechsel auch Django neu erstellen. Für die Rückkehr zum Standard das DNS-Override entfernen, `STATICHUB_PREVIEW_TLS_MODE=on_demand` setzen und `docker compose up -d --force-recreate django caddy` ausführen.
+
+`dns_persist` ist für eine spätere Unterstützung von dns-persist-01 reserviert. Die Konfigurationsprüfung lehnt diesen Wert ausdrücklich ab. Es gibt keinen stillen Wechsel auf ein anderes Verfahren.
 
 ## Umgebung
 

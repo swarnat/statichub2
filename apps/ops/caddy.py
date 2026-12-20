@@ -44,12 +44,13 @@ def _addr(host: str, opts: RenderOptions) -> str:
 def _global(opts: RenderOptions) -> str:
     lines = ["{"]
     if opts.https:
-        lines += [
-            f"\temail {settings.ACME_EMAIL}",
-            "\ton_demand_tls {",
-            f"\t\task http://{settings.DJANGO_UPSTREAM}/internal/tls/ask?token={{$STATICHUB_INTERNAL_TOKEN}}",
-            "\t}",
-        ]
+        lines.append(f"\temail {settings.ACME_EMAIL}")
+        if settings.PREVIEW_TLS_MODE == "on_demand":
+            lines += [
+                "\ton_demand_tls {",
+                f"\t\task http://{settings.DJANGO_UPSTREAM}/internal/tls/ask?token={{$STATICHUB_INTERNAL_TOKEN}}",
+                "\t}",
+            ]
         if settings.CADDY_ADMIN:
             # Nur im internen Container-Netz erreichbar, es wird nie ein Port veröffentlicht.
             lines += [
@@ -93,8 +94,47 @@ def _api_block(opts: RenderOptions) -> str:
 }}"""
 
 
+_TOKEN_PROVIDERS = {"cloudflare", "hetzner", "ionos", "digitalocean", "desec", "duckdns"}
+_DNS_FIELDS = {
+    "netcup": ("customer_number", "api_key", "api_password"),
+    "inwx": ("username", "password", "shared_secret"),
+    "rfc2136": ("server", "key_name", "key_alg", "key"),
+}
+_ACME_DNS_FILE = "/run/secrets/caddy_dns_token"
+
+
+def _dns_directive(provider: str) -> str:
+    if provider in _TOKEN_PROVIDERS:
+        return f"dns {provider} {{env.STATICHUB_DNS_TOKEN}}"
+    if provider == "acmedns":
+        return f"dns acmedns {_ACME_DNS_FILE}"
+    if provider not in _DNS_FIELDS:
+        raise CaddyError("Unbekannter Anbieter in STATICHUB_DNS_PROVIDER.")
+    lines = [f"dns {provider} {{"]
+    lines.extend(
+        f"\t\t\t{field} {{env.STATICHUB_DNS_{field.upper()}}}" for field in _DNS_FIELDS[provider]
+    )
+    lines.append("\t\t}")
+    if provider == "netcup":
+        lines.append("\t\tpropagation_timeout 20m")
+    return "\n".join(lines)
+
+
+def _preview_tls() -> str:
+    mode = settings.PREVIEW_TLS_MODE
+    if mode == "on_demand":
+        directive = "on_demand"
+    elif mode == "dns":
+        directive = _dns_directive(settings.DNS_PROVIDER)
+    elif mode == "dns_persist":
+        raise CaddyError("dns_persist ist reserviert. Caddy unterstützt dns-persist-01 noch nicht.")
+    else:
+        raise CaddyError("STATICHUB_PREVIEW_TLS_MODE muss on_demand oder dns sein.")
+    return f"\ttls {{\n\t\t{directive}\n\t}}\n"
+
+
 def _preview_block(opts: RenderOptions) -> str:
-    tls = "\ttls {\n\t\ton_demand\n\t}\n" if opts.https else ""
+    tls = _preview_tls() if opts.https else ""
     addr = _addr("*." + settings.PREVIEW_BASE_DOMAIN, opts)
     return f"""{addr} {{
 {tls}	encode zstd gzip
@@ -158,6 +198,11 @@ def _caddy_cmd(*args: str) -> list[str]:
 
 def _run(cmd: list[str]) -> None:
     env = {**os.environ, "STATICHUB_INTERNAL_TOKEN": settings.INTERNAL_TOKEN or "unset"}
+    # validate provisioniert Provider lokal. Nur der Caddy-Server erhält den echten Wert.
+    if settings.PREVIEW_TLS_MODE == "dns":
+        env["STATICHUB_DNS_TOKEN"] = "0" * 40
+        for field in _DNS_FIELDS.get(settings.DNS_PROVIDER, ()):
+            env[f"STATICHUB_DNS_{field.upper()}"] = "test"
     try:
         result = subprocess.run(  # nosec B603  # noqa: S603
             cmd, capture_output=True, text=True, timeout=_TIMEOUT, check=False, env=env
@@ -172,6 +217,14 @@ def validate(config_text: str) -> None:
     """Prüft die Konfiguration mit `caddy validate`."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Caddyfile"
+        # ACME-DNS liest die JSON-Datei bereits beim Validieren. Das echte Secret
+        # existiert nur im Caddy-Container und wird dort beim Reload gelesen.
+        if _ACME_DNS_FILE in config_text:
+            dummy = Path(tmp) / "acmedns.json"
+            dummy.write_text(
+                '{"username":"test","password":"test","subdomain":"test","server_url":"https://example.net"}'
+            )
+            config_text = config_text.replace(_ACME_DNS_FILE, str(dummy))
         path.write_text(config_text)
         _run(_caddy_cmd("validate", "--adapter", "caddyfile", "--config", str(path)))
 

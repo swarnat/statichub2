@@ -223,6 +223,14 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Browser über Unix-Socket vom Review-Worker trennen und Berechtigungen begrenzen
 - [ ] Docker-Abnahme des isolierten Browsers und der aktualisierten Compose-Datei auf der Ziel-VM
 
+## Optionale Wildcard-Zertifikate für Vorschauen
+
+- [x] On-Demand als Standard erhalten und DNS-01 über einen optionalen Compose-Startdienst anbieten
+- [x] Provider-Modul für Django-Validierung und Caddy aus demselben Volume lesen
+- [x] DNS-Token nur für Caddy bereitstellen, dns_persist bis zur Unterstützung ausdrücklich ablehnen
+- [x] IONOS, DigitalOcean, deSEC, DuckDNS, Netcup, INWX, RFC 2136 und ACME-DNS mit eigener CI-Prüfung ergänzen
+- [ ] Echte DNS-01-Ausstellung und Erneuerung auf der Ziel-VM abnehmen (lokal kein Docker oder Live-LogLynx)
+
 ## Domainbezogener Speicher und Review-Laufzeit
 
 - [x] Unveränderte Vergleichsbilder nach Prüfung wiederverwenden

@@ -13,3 +13,4 @@ tests
 coverage.xml
 .devcontainer
 .github
+**/caddy-dns.token

@@ -34,6 +34,8 @@ Bleibe für alle weiteren Befehle in diesem Verzeichnis. Öffne `.env` in einem 
 
 ## 3. Werte in .env eintragen
 
+Standardmäßig bezieht Caddy für die einzelnen Vorschauadressen Zertifikate bei Bedarf. Optional lässt sich vor dem ersten Start [ein Wildcard-Zertifikat über DNS-01](caddy.md#wildcard-uber-dns-01-aktivieren) einrichten. Dafür kommen ein Compose-Override und eine separate Datei mit den Zugangsdaten des gewählten DNS-Anbieters hinzu. Ein eigenes Docker-Image ist nicht erforderlich.
+
 ### Welche Hostnamen gehören wohin?
 
 Verwende vier verschiedene, vollständige Namen in Kleinbuchstaben. Lass `https://`, Port, Pfad und abschließenden Punkt weg.
