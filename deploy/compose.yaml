@@ -3,8 +3,6 @@
 name: statichub-prod
 
 x-app: &app
-  build:
-    context: ..
   image: swarnat/statichub:latest
   env_file: .env
   restart: unless-stopped
@@ -30,9 +28,20 @@ services:
       STATICHUB_DB_PASSWORD: ${STATICHUB_DB_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-statichub.sh:ro
+    # Das offizielle Image führt die SQL-Datei nur bei leerem Datenvolume aus.
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        cat > /docker-entrypoint-initdb.d/10-statichub.sql <<'SQL'
+        \getenv app_password STATICHUB_DB_PASSWORD
+        CREATE ROLE statichub_app LOGIN PASSWORD :'app_password' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+        CREATE DATABASE statichub OWNER statichub_app;
+        REVOKE ALL ON DATABASE statichub FROM PUBLIC;
+        SQL
+        exec docker-entrypoint.sh postgres
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -45,6 +54,7 @@ services:
       - config.wsgi:application
       - --bind=0.0.0.0:8000
       - --workers=2
+      - --no-control-socket
       - --timeout=120
       - --graceful-timeout=30
     depends_on:

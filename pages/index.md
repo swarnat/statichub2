@@ -6,7 +6,7 @@ Diese Dokumentation richtet sich an Plattform-Admins.
 
 ## Einstieg
 
-- **Neue Installation:** [Setup auf einem Server](setup.md)
+- **Neue Installation:** [Setup](setup.md)
 - **Entwicklung:** [Lokales Setup](lokales-setup.md)
 - **Laufender Betrieb:** [Betrieb](betrieb.md), [Caddy, TLS und DNS](caddy.md)
 

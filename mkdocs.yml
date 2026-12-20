@@ -8,7 +8,7 @@ theme:
 nav:
   - Überblick: index.md
   - Architektur: architektur.md
-  - Setup auf einem Server: setup.md
+  - Setup: setup.md
   - Lokales Setup: lokales-setup.md
   - Benutzerportal: portal.md
   - Deployment und Rollback: deployment.md

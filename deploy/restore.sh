@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # StaticHub-Restore im Docker-Betrieb.
 #
-# Aufruf: deploy/restore.sh <Backup-Verzeichnis> <Zeitstempel>
+# Aufruf: ./restore.sh <Backup-Verzeichnis> <Zeitstempel>
 #
-# Voraussetzungen: deploy/.env ist aus keys-<Zeit>.env zurückgespielt, die Dienste sind
+# Voraussetzungen: .env ist aus keys-<Zeit>.env zurückgespielt, die Dienste sind
 # gestoppt (`docker compose down`, Volumes bleiben erhalten oder sind neu und leer).
 # Das Skript startet nur PostgreSQL, spielt Datenbank und Dateien ein, gleicht die
 # Live-Zeiger ab und prüft den Zusammenhang. Danach startest du die Dienste.
@@ -12,11 +12,11 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="${1:?Aufruf: restore.sh <Backup-Verzeichnis> <Zeitstempel>}"
 STAMP="${2:?Zeitstempel fehlt (zum Beispiel 20260101T120000Z)}"
-compose() { docker compose -f "$DIR/compose.yaml" --env-file "$DIR/.env" "$@"; }
+compose() { docker compose --project-directory "$DIR" --env-file "$DIR/.env" "$@"; }
 
 (cd "$SRC" && sha256sum -c "SHA256SUMS-$STAMP" --ignore-missing)
 if ! cmp -s "$SRC/keys-$STAMP.env" "$DIR/.env"; then
-    echo "deploy/.env weicht von keys-$STAMP.env ab. Zuerst den Schlüssel zurückspielen." >&2
+    echo ".env weicht von keys-$STAMP.env ab. Zuerst den Schlüssel zurückspielen." >&2
     exit 1
 fi
 

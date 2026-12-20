@@ -1,102 +1,112 @@
-# Setup auf einem Server
+# Setup
 
-StaticHub läuft ausschließlich in Docker-Containern, verwaltet mit Docker Compose. Alle Daten liegen in Docker-Volumes. Diese Seite führt von einem leeren Server zu einer laufenden Installation. Alle Hostnamen (`example.net`), Passwörter und Schlüssel sind Platzhalter.
+Für den Start brauchst du zwei Dateien im selben Verzeichnis, `docker-compose.yml` und `.env`. Docker Compose lädt das fertige Image `swarnat/statichub:latest` von Docker Hub. Git, Quellcode und ein eigener Build entfallen.
 
-## Voraussetzungen
+## 1. Server und DNS vorbereiten
 
-| Was | Hinweis |
-|---|---|
-| Server (VM) | Linux, 2 vCPU, 8 GB RAM, genug Plattenplatz für alle Revisionen |
-| Docker Engine ab 24 mit Compose-Plugin (`docker compose`) | [Installationsanleitung](https://docs.docker.com/engine/install/) |
-| Git | zum Abrufen des Repositorys |
-| Port 80 und 443 aus dem Internet erreichbar | Caddy holt damit die Zertifikate |
-| DNS-Einträge | `admin.`, `api.` und je Website-Domain auf den Server, dazu `*.preview.` als Wildcard (siehe [Caddy, TLS und DNS](caddy.md)) |
+Plane eine Linux-VM mit 2 vCPU, 8 GB RAM und Platz für alle Revisionen ein. Installiere [Docker Engine](https://docs.docker.com/engine/install/) ab Version 24 mit dem Compose-Plugin sowie `curl` und `openssl`. Prüfe mit `docker compose version`, ob Compose verfügbar ist. Gib TCP-Port 80 und 443 für Caddy frei. Beide müssen von außen erreichbar und auf dem Server frei sein.
 
-## 1. Repository holen
+Angenommen, dir gehört `example.net` und dein Server hat die öffentliche IPv4-Adresse `203.0.113.10`. Ersetze beides durch deine eigenen Werte. Lege in der DNS-Zone `example.net` diese A-Einträge an. Ergänze AAAA-Einträge nur bei funktionierender IPv6-Anbindung.
 
-```bash
-git clone https://github.com/swarnat/statichub2.git
-cd statichub2/deploy
-```
+| Name in der Zone | Ziel | Wofür? |
+|---|---|---|
+| `admin` | `203.0.113.10` | Portal für Benutzer und Administratoren |
+| `api` | `203.0.113.10` | Uploads aus der CI |
+| `*.preview` | `203.0.113.10` | Alle automatisch vergebenen Vorschauadressen |
 
-Alle folgenden Befehle laufen im Ordner `deploy/`. Dort liegen `compose.yaml` und deine `.env`.
+Für `review` brauchst du **keinen öffentlichen DNS-Eintrag**. Die späteren Websites erhalten jeweils ihren eigenen DNS-Eintrag auf denselben Server. [Mehr zu DNS und TLS](caddy.md)
 
-## 2. Konfiguration anlegen
+## 2. Zwei Dateien herunterladen
+
+Führe die Befehle einmalig für eine **Neuinstallation** aus. Sie laden die Produktionskonfiguration aus `deploy/`. `docker-compose.yml` im Stammverzeichnis des Repositorys ist für die Entwicklung.
 
 ```bash
-cp env.example .env
+mkdir -m 700 statichub && cd statichub
+umask 077
+quelle=https://raw.githubusercontent.com/swarnat/statichub2/main/deploy
+curl -fsSL "$quelle/compose.yaml" -o docker-compose.yml
+curl -fsSL "$quelle/env.example" -o .env
 chmod 600 .env
 ```
 
-Trage in `.env` ein:
+Bleibe für alle weiteren Befehle in diesem Verzeichnis. Öffne `.env` in einem Texteditor.
 
-| Variable | Wert |
+## 3. Werte in .env eintragen
+
+### Welche Hostnamen gehören wohin?
+
+Verwende vier verschiedene, vollständige Namen in Kleinbuchstaben. Lass `https://`, Port, Pfad und abschließenden Punkt weg.
+
+| Variable | Beispielwert | Bedeutung |
+|---|---|---|
+| `STATICHUB_ADMIN_HOST` | `admin.example.net` | Hier meldest du dich später unter `https://admin.example.net/` an. |
+| `STATICHUB_API_HOST` | `api.example.net` | Die CI sendet Archive an `https://api.example.net/api/v1/deployments/`. Ein Aufruf der Startseite ergibt erwartungsgemäß 404. |
+| `STATICHUB_REVIEW_HOST` | `review.example.net` | Reserviere diesen Namen für interne Reviews. Caddy veröffentlicht ihn nicht. |
+| `STATICHUB_PREVIEW_DOMAIN` | `preview.example.net` | Basis **ohne Stern**. StaticHub ergänzt den Namen des Drafts, etwa `d-k7m4qx.preview.example.net`. Nur im DNS steht `*.preview.example.net`. |
+| `STATICHUB_ACME_EMAIL` | `admin@example.net` | Erreichbare E-Mail-Adresse für die Zertifikatsverwaltung. |
+
+Diese Namen und alle Subdomains der Vorschau sind reserviert. Deine eigentliche Website, etwa `www.example.org`, legst du später im Portal an.
+
+### Passwörter und Schlüssel
+
+Ersetze jedes `change-me` durch einen eigenen Wert. Führe für die ersten vier Zeilen jeweils neu `openssl rand -hex 32` aus.
+
+| Variable | Zweck |
 |---|---|
-| `STATICHUB_ADMIN_HOST`, `STATICHUB_API_HOST`, `STATICHUB_REVIEW_HOST`, `STATICHUB_PREVIEW_DOMAIN` | deine Hostnamen |
-| `STATICHUB_ACME_EMAIL` | Kontaktadresse für Let's Encrypt |
-| `DJANGO_SECRET_KEY`, `STATICHUB_INTERNAL_TOKEN`, `POSTGRES_PASSWORD`, `STATICHUB_DB_PASSWORD` | Zufallswerte: `openssl rand -hex 32` (bei den Passwörtern nur Hex-Zeichen, sie stehen in einer URL) |
-| `STATICHUB_SECRETS_KEY` | Fernet-Schlüssel, Befehl unten |
+| `DJANGO_SECRET_KEY` | Django signiert damit Daten, etwa für Sitzungen. |
+| `STATICHUB_INTERNAL_TOKEN` | Caddy weist sich damit bei internen Anfragen an Django aus. |
+| `POSTGRES_PASSWORD` | Passwort des PostgreSQL-Administrators `postgres`. |
+| `STATICHUB_DB_PASSWORD` | Passwort der eingeschränkten Rolle `statichub_app`. Verwende nur Hex-Zeichen, weil Compose es in die Datenbank-URL einsetzt. |
 
-Den Fernet-Schlüssel (`STATICHUB_SECRETS_KEY`) erzeugst du im nächsten Schritt, sobald das Image gebaut ist. Setze bis dahin den Platzhalter `change-me` stehen.
-
-!!! danger "Schlüssel sichern"
-    Wer `STATICHUB_SECRETS_KEY` verliert, verliert alle gespeicherten Secrets. Die Datei `.env` gehört nie ins Repository. Lege eine Kopie getrennt vom Datenbank-Backup ab (siehe [Betrieb](betrieb.md#backup-und-restore)).
-
-## 3. Image bauen und Schlüssel erzeugen
+Erzeuge für `STATICHUB_SECRETS_KEY` einen Fernet-Schlüssel zur Verschlüsselung gespeicherter Secrets. Kopiere die ganze Ausgabe einschließlich des letzten `=` hinter `STATICHUB_SECRETS_KEY=`.
 
 ```bash
-docker compose build
-docker compose run --rm --no-deps --entrypoint python django \
-  -c "from apps.functions.crypto import generate_key; print(generate_key())"
+openssl rand -base64 32 | tr '+/' '-_'
 ```
 
-Trage die ausgegebene Zeile als `STATICHUB_SECRETS_KEY` in `.env` ein.
+!!! danger "Vor dem ersten Start sichern"
+    Bewahre eine geschützte Kopie der `.env` getrennt vom [Datenbank-Backup](betrieb.md#backup-und-restore) auf. Ohne den ursprünglichen Fernet-Schlüssel kannst du gespeicherte Secrets nicht mehr lesen. PostgreSQL übernimmt die Passwörter nur beim ersten Start mit leerem Datenvolume.
+
+### Optionaler Mailversand
+
+Ohne Formular-Mails lässt du die drei SMTP-Zeilen auskommentiert. Für [Formular-Mails](funktionen.md) entfernst du das `#` und trägst die Werte deines Mailanbieters ein.
+
+| Variable | Beispiel | Bedeutung |
+|---|---|---|
+| `STATICHUB_SMTP_HOST` | `smtp.example.net` | Vom Worker erreichbarer Mailserver des Anbieters |
+| `STATICHUB_SMTP_PORT` | `587` | Port für den Mailversand |
+| `STATICHUB_SMTP_STARTTLS` | `true` | Aktiviert die Verschlüsselung per STARTTLS |
 
 ## 4. Starten
 
 ```bash
 docker compose up -d
+docker compose ps
 ```
 
-Beim ersten Start legt PostgreSQL die Datenbank und eine Rolle ohne Superuser-Rechte an. Der Django-Container führt die Migrationen aus, sammelt die statischen Dateien und schreibt die Caddy-Konfiguration. Erst danach starten Worker und Caddy.
+PostgreSQL legt Datenbank und Anwendungsrolle an. Django führt die Migrationen aus, sammelt statische Dateien und schreibt die Caddy-Konfiguration. Danach starten Caddy und die Worker. Alle sechs Dienste sollten laufen, `postgres` und `django` den Status `healthy` zeigen. Bei Problemen hilft die [Fehlersuche im Betrieb](betrieb.md).
 
-| Container | Aufgabe |
-|---|---|
-| `postgres` | Datenbank |
-| `django` | Portal, Deploy-API, interne Endpunkte (gunicorn) |
-| `review-worker` | visueller Review mit Chromium |
-| `function-worker` | Mail-Zustellung der Funktionen |
-| `purge` | löscht täglich alte Funktionsprotokolle und erledigte Mail-Jobs |
-| `caddy` | HTTPS, Auslieferung der Websites, einziger Dienst mit veröffentlichten Ports |
-
-Prüfen:
-
-```bash
-docker compose ps        # alle Dienste "running", django und postgres "healthy"
-```
-
-## 5. Administrator anlegen
+## 5. Ersten Administrator anlegen und anmelden
 
 ```bash
 docker compose exec django python manage.py createsuperuser
 ```
 
-## 6. Erste Schritte im Portal
+Folge den Eingabeaufforderungen. Öffne anschließend deinen Admin-Host im Browser, hier `https://admin.example.net/`. Du solltest ein gültiges Zertifikat sehen und dich mit dem neuen Konto im [Portal](portal.md) anmelden können.
 
-1. `https://admin.example.net/` öffnen und anmelden. Das Zertifikat holt Caddy beim ersten Aufruf, wenn der DNS-Eintrag stimmt.
-2. Eine Domain anlegen. Caddy übernimmt die Änderung selbst (die Konfiguration wird erst geprüft, dann geladen) und holt das Zertifikat der neuen Domain.
-3. Ein Deploy-Token erzeugen, im Portal oder mit `docker compose exec django python manage.py issue_deploy_token <hostname> <name>` (Details unter [Deployment und Rollback](deployment.md)).
-4. Ein Beispiel-Archiv hochladen, zum Beispiel `examples/plain-site.zip` aus dem Repository, und die Domain im Browser öffnen.
+Für einen ersten Test lege eine Website mit passendem DNS-Eintrag im Direktmodus an. Erzeuge ein Deploy-Token und lade die [Beispielseite](https://github.com/swarnat/statichub2/raw/main/examples/plain-site.zip) wie unter [Deployment und Rollback](deployment.md) beschrieben hoch. Die API liefert eine Revision und die Website zeigt den neuen Stand.
 
-## 7. Abnahme
+## Updates einspielen
 
-| Prüfung | Erwartet |
-|---|---|
-| `docker compose ps` | alle Dienste `running`, `django` und `postgres` `healthy` |
-| Portal im Browser | Anmeldeseite mit gültigem Zertifikat |
-| Deployment per `curl` | Antwort mit Revision, Domain zeigt den neuen Stand |
-| `docker compose exec django python manage.py verify_restore` | „Alles konsistent“ |
-| `./backup.sh /backup/statichub` | drei Dateien plus Prüfsummen |
+Erstelle zuerst ein [Backup](betrieb.md#backup-und-restore). Behalte deine `.env` und führe im Installationsverzeichnis diese Befehle aus.
+
+```bash
+docker compose pull django
+docker compose up -d
+docker compose ps
+```
+
+Django und die Worker verwenden dasselbe Image. Prüfe bei Änderungen an der Compose-Datei oder neuen Umgebungsvariablen auch die [aktuellen Vorlagen](https://github.com/swarnat/statichub2/tree/main/deploy).
 
 ## Daten und Volumes
 
@@ -120,18 +130,3 @@ Die Zugriffsstatistik läuft als zusätzlicher Container. Siehe [Statistik](stat
 ```bash
 docker compose --profile statistik up -d
 ```
-
-## Updates einspielen
-
-```bash
-cd statichub2
-git pull --ff-only
-cd deploy
-docker compose build
-docker compose up -d
-```
-
-Der Django-Container führt die Migrationen beim Start aus. Die Websites bleiben erreichbar: Deployments wechseln nur den Live-Zeiger, und Caddy läuft weiter, solange sein Container nicht neu erstellt wird. Siehe [Betrieb](betrieb.md#neustart).
-
-!!! note "Nicht auf dem Zielserver abgenommen"
-    Image, Compose-Stack, Deployment, Reload von Caddy, Chromium im Worker, Backup und Restore wurden lokal mit Docker getestet. Der Betrieb mit echten Domains und echten Zertifikaten auf dem Zielserver steht noch aus. Rückmeldungen zu Abweichungen gehören direkt in diese Seite.

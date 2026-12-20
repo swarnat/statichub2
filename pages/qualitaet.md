@@ -8,7 +8,7 @@ Alle Prüfungen laufen lokal über pre-commit und in GitHub Actions.
 - pytest mit Branch-Coverage, Schwelle 80 %
 - SonarQube mit Quality Gate
 - Doku-Build mit `mkdocs build --strict`
-- hadolint für das `Dockerfile`, `docker compose config` für `deploy/compose.yaml` und ein Image-Build (CI-Job `docker`)
+- hadolint für das `Dockerfile`, Compose-Prüfung und PostgreSQL-Erststart mit nur zwei Dateien inklusive Prüfung der Anwendungsrolle sowie Desktop- und Mobil-Screenshots im gebauten Produktionsimage ohne Netzwerkzugriff (CI-Job `docker`)
 
 ```bash
 uv run ruff check . && uv run mypy . && uv run pytest
@@ -29,3 +29,9 @@ Stand: 194 von 199 Mutanten werden erkannt, alle Mutanten der Rechteprüfung. Di
 ## Browser-Szenarien
 
 `tests/portal/test_browser_scenarios.py` (Marker `browser`) bedient das Portal in echtem Chromium: Anmeldung, Tabwechsel per HTMX ohne Neuladen der Seite, Browser-Zurück, Statusmeldung in der `aria-live`-Region, Bestätigungsdialog beim Entfernen, sichtbarer Tastaturfokus und die Prüfung, dass die strikte CSP nie verletzt wird.
+
+## Docker-Image veröffentlichen
+
+Die GitHub Action `Docker Image veröffentlichen` lädt nach einem Merge in `main` das Image `swarnat/statichub:latest` auf Docker Hub. Für einen Release setzt du auf dem gewünschten Stand von `main` einen Git-Tag, etwa mit `git tag v1.2.0 && git push origin v1.2.0`. Das Image erhält denselben Tag. Pull Requests veröffentlichen keine Images.
+
+Die Action benötigt die Repository-Secrets `DOCKERHUB_USERNAME` und `DOCKERHUB_TOKEN`. Beschränke das Token auf Schreibrechte für `swarnat/statichub`. Für einen manuellen Build im Repository steht `make build` bereit. Mit Veröffentlichungsrechten und nach `docker login` baut und veröffentlicht `make push` das Image mit dem Tag `latest`.
