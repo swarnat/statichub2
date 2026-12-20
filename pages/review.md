@@ -37,7 +37,7 @@ Das Portal zeigt die Gründe an. „Erneut prüfen“ startet den Review neu und
 
 ## Worker-Betrieb
 
-Compose startet `review-worker` und `browser`. Beide lesen die Releases schreibgeschützt. Der Browser kommuniziert nur über einen Unix-Socket und läuft mit Chromium-Sandbox. Das [Playwright-Seccomp-Profil](https://github.com/microsoft/playwright/blob/main/utils/docker/seccomp_profile.json) und vom Host erlaubte Benutzer-Namespaces sind erforderlich. Bei Startfehlern die Browser-Logs prüfen. Das gemeinsame StaticHub-Image enthält die Chromium Headless Shell und alle benötigten Schriftarten. Auf dem Server ist keine Browserinstallation erforderlich.
+Compose startet `review-worker` und `browser`. Beide lesen die Releases schreibgeschützt. Der Browser kommuniziert nur über einen Unix-Socket und läuft mit Chromium-Sandbox. Das angepasste [Playwright-Seccomp-Profil](https://github.com/microsoft/playwright/blob/main/utils/docker/seccomp_profile.json) und vom Host erlaubte Benutzer-Namespaces sind erforderlich. Bei Startfehlern die Browser-Logs prüfen. Das gemeinsame StaticHub-Image enthält die Chromium Headless Shell und alle benötigten Schriftarten. Auf dem Server ist keine Browserinstallation erforderlich.
 
 ```bash
 docker compose ps review-worker

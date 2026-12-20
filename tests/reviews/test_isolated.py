@@ -1,5 +1,6 @@
 """Vertrag zwischen Worker und netzlosem Browser."""
 
+import json
 import socket
 from pathlib import Path
 from typing import Any
@@ -63,3 +64,13 @@ def test_handler() -> None:
         assert browser.call_args.kwargs["sandbox"] is True
         assert stream.readline() == b'[200, "", 3]\n'
         assert stream.read(3) == b"PNG"
+
+
+def test_sandbox_syscalls() -> None:
+    rules = json.loads(Path("deploy/seccomp_profile.json").read_text())["syscalls"]
+    fallback = next(rule for rule in rules if "clone3" in rule["names"])
+    assert fallback["action"] == "SCMP_ACT_ERRNO"
+    assert fallback["errnoRet"] == 38
+    chroot = next(rule for rule in rules if "chroot" in rule["names"])
+    assert chroot["action"] == "SCMP_ACT_ALLOW"
+    assert not chroot["includes"]

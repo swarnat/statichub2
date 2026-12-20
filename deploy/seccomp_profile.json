@@ -51,6 +51,14 @@
 	],
 	"syscalls": [
 		{
+			"names": [
+				"clone3"
+			],
+			"action": "SCMP_ACT_ERRNO",
+			"errnoRet": 38,
+			"comment": "ENOSYS lets glibc fall back to clone on x86_64 and arm64."
+		},
+		{
 			"comment": "Allow create user namespaces",
 			"names": [
 				"clone",
@@ -697,12 +705,8 @@
 			],
 			"action": "SCMP_ACT_ALLOW",
 			"args": [],
-			"comment": "",
-			"includes": {
-				"caps": [
-					"CAP_SYS_CHROOT"
-				]
-			},
+			"comment": "Chromium enters its own user namespace before chroot. Kernel capability checks still apply.",
+			"includes": {},
 			"excludes": {}
 		},
 		{
