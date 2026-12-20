@@ -28,9 +28,9 @@ jobs:
       DATABASE_URL: postgres://statichub:statichub@localhost:5432/statichub
       DJANGO_ALLOWED_HOSTS: localhost
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {fetch-depth: 0}
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10
       - run: uv sync --all-groups --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -43,12 +43,12 @@ jobs:
       - run: uv run python manage.py makemigrations --check --dry-run
       - run: uv run playwright install --with-deps chromium
       - run: uv run pytest
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: {name: coverage, path: "coverage.xml\nhtmlcov/"}
       # Dependabot- und Fork-PRs bekommen kein OIDC-Token, die Sonar-Schritte laufen dort nicht.
       - uses: SonarSource/sonarqube-auth-action@v1
         if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
-      - uses: SonarSource/sonarqube-scan-action@v8
+      - uses: SonarSource/sonarqube-scan-action@v9
         if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
       - uses: SonarSource/sonarqube-quality-gate-action@v1
         if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
@@ -56,22 +56,22 @@ jobs:
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {fetch-depth: 0}
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   docs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
       - run: uv sync --only-group docs --frozen
       - run: uv run mkdocs build --strict
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dockerfile prüfen
         run: docker run --rm -i hadolint/hadolint < Dockerfile
       - name: Erststart mit drei Dateien prüfen
@@ -134,8 +134,8 @@ jobs:
       STATICHUB_PREVIEW_TLS_MODE: dns
       STATICHUB_DNS_PROVIDER: ${{ matrix.provider }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
       - name: DNS-Modul vorbereiten, wiederverwenden und ohne echten DNS-Zugriff prüfen
         run: |
           DJANGO_SECRET_KEY=test DATABASE_URL=postgres://localhost/statichub DJANGO_SETTINGS_MODULE=config.settings.test \

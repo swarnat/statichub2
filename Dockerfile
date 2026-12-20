@@ -1,7 +1,7 @@
 # StaticHub-Image für Django, Review-Worker, Funktions-Worker und Aufräumjob.
 # Alle vier laufen aus demselben Image und unterscheiden sich nur im Startbefehl.
 FROM caddy:2 AS caddy
-FROM ghcr.io/astral-sh/uv:0.8 AS uv
+FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
 FROM python:3.12-slim-bookworm
 
