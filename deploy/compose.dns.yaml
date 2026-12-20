@@ -17,6 +17,14 @@ services:
         case "$$PROVIDER" in
           cloudflare) plugin=github.com/caddy-dns/cloudflare@v0.2.4 ;;
           hetzner) plugin=github.com/caddy-dns/hetzner/v2@v2.0.1 ;;
+          acmedns) plugin=github.com/caddy-dns/acmedns@v0.7.0 ;;
+          desec) plugin=github.com/caddy-dns/desec@v1.1.1 ;;
+          digitalocean) plugin=github.com/caddy-dns/digitalocean@v0.0.0-20250606074528-04bde2867106 ;;
+          duckdns) plugin=github.com/caddy-dns/duckdns@v0.5.0 ;;
+          inwx) plugin=github.com/caddy-dns/inwx@v0.4.1 ;;
+          ionos) plugin=github.com/caddy-dns/ionos@v1.3.0 ;;
+          netcup) plugin=github.com/caddy-dns/netcup@v1.0.0 ;;
+          rfc2136) plugin=github.com/caddy-dns/rfc2136@v1.0.0 ;;
           *) echo "Unbekannter DNS-Anbieter" >&2; exit 1 ;;
         esac
         key="$$CADDY_VERSION-$$plugin-$$(uname -m)"
@@ -58,15 +66,40 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        token=$$(cat /run/secrets/caddy_dns_token)
-        case "$$token" in
-          ''|*[!A-Za-z0-9_-]*) echo "Ungültiges DNS-Token" >&2; exit 1 ;;
+        fail() { echo "Ungültige DNS-Zugangsdaten für $$PROVIDER" >&2; exit 1; }
+        file=/run/secrets/caddy_dns_token
+        test -s "$$file" || fail
+        # Werte wörtlich lesen, auch die letzte Zeile ohne Zeilenumbruch.
+        read_field() {
+          value=
+          IFS= read -r value || test -n "$$value" || return 1
+          test -n "$$value" || fail
+          export "STATICHUB_DNS_$$1=$$value"
+        }
+        case "$$PROVIDER" in
+          acmedns) ;;  # Das Modul liest das JSON-Secret selbst.
+          *)
+            case "$$PROVIDER" in
+              netcup) fields="CUSTOMER_NUMBER API_KEY API_PASSWORD" ;;
+              inwx) fields="USERNAME PASSWORD" ;;
+              rfc2136) fields="SERVER KEY_NAME KEY_ALG KEY" ;;
+              *) fields=TOKEN ;;
+            esac
+            {
+              for field in $$fields; do read_field "$$field" || fail; done
+              if [ "$$PROVIDER" = inwx ]; then read_field SHARED_SECRET || export STATICHUB_DNS_SHARED_SECRET=""; fi
+              if IFS= read -r extra || test -n "$$extra"; then fail; fi
+            } < "$$file"
+            ;;
         esac
-        if [ "$$PROVIDER" = cloudflare ]; then
-          printf '%s' "$$token" | grep -Eq '^([A-Za-z0-9_-]{35,50}|cf(ut|at)_[A-Za-z0-9_-]{32,256})$$' ||
-            { echo "Ungültiges Cloudflare-Token" >&2; exit 1; }
-        fi
-        export STATICHUB_DNS_TOKEN="$$token"
+        case "$$PROVIDER" in
+          cloudflare)
+            printf '%s' "$$STATICHUB_DNS_TOKEN" | grep -Eq '^([A-Za-z0-9_-]{35,50}|cf(ut|at)_[A-Za-z0-9_-]{32,256})$$' || fail ;;
+          hetzner|digitalocean|desec|duckdns)
+            case "$$STATICHUB_DNS_TOKEN" in *[!A-Za-z0-9_-]*) fail ;; esac ;;
+          ionos)
+            printf '%s' "$$STATICHUB_DNS_TOKEN" | grep -Eq '^[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+$$' || fail ;;
+        esac
         exec /modules/caddy run --config /caddy-config/Caddyfile --adapter caddyfile
 
 volumes:

@@ -295,7 +295,9 @@ def test_dynamic_endpoints_are_proxied_with_server_set_headers(db: None) -> None
     assert "header_up X-StaticHub-Domain " in text
 
 
-@pytest.mark.parametrize("provider", ["cloudflare", "hetzner"])
+@pytest.mark.parametrize(
+    "provider", ["cloudflare", "hetzner", "ionos", "digitalocean", "desec", "duckdns"]
+)
 def test_wildcard_dns_only_for_preview(
     domains: tuple[Domain, Domain], settings: Any, provider: str
 ) -> None:
@@ -337,3 +339,46 @@ def test_validate_dns_uses_dummy_token(settings: Any, monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(subprocess, "run", capture)
     caddy.validate("test")
+
+
+@pytest.mark.parametrize(
+    ("provider", "fields"),
+    [
+        ("netcup", "customer_number api_key api_password"),
+        ("inwx", "username password shared_secret"),
+        ("rfc2136", "server key_name key_alg key"),
+    ],
+)
+def test_dns_fields(db: None, settings: Any, provider: str, fields: str) -> None:
+    settings.PREVIEW_TLS_MODE = "dns"
+    settings.DNS_PROVIDER = provider
+    text = render_caddyfile()
+    assert text.count(f"dns {provider} {{") == 1
+    for field in fields.split():
+        assert f"{field} {{env.STATICHUB_DNS_{field.upper()}}}" in text
+    assert ("propagation_timeout 20m" in text) == (provider == "netcup")
+
+
+def test_acmedns_secret_only_on_server(
+    db: None, settings: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    settings.PREVIEW_TLS_MODE = "dns"
+    settings.DNS_PROVIDER = "acmedns"
+    settings.CADDY_BIN = "caddy"
+    target = tmp_path / "Caddyfile"
+    settings.CADDY_CONFIG_PATH = target
+    calls = []
+
+    def capture(cmd: list[str]) -> None:
+        calls.append(cmd[1])
+        text = Path(cmd[cmd.index("--config") + 1]).read_text()
+        path = text.split("dns acmedns ")[1].splitlines()[0]
+        if cmd[1] == "validate":
+            assert "example.net" in Path(path).read_text()
+        else:
+            assert path == "/run/secrets/caddy_dns_token"
+
+    monkeypatch.setattr(caddy, "_run", capture)
+    assert caddy.sync()
+    assert calls == ["validate", "reload"]
+    assert "dns acmedns /run/secrets/caddy_dns_token" in target.read_text()

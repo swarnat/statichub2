@@ -75,7 +75,7 @@ Die Datenbank wird vor den Dateien gesichert. Artefakte sind unveränderlich und
 
 Das Ergebnis ist ein Exit-Code ungleich 0 bei Problemen. Führe die Prüfung nach jedem Restore und regelmäßig im Betrieb aus.
 
-Bei [Wildcard-TLS über DNS-01](caddy.md#wildcard-uber-dns-01-aktivieren) das Override und `caddy-dns.token` separat sichern. Den Modulcache kann Compose neu aufbauen.
+Bei [Wildcard-TLS über DNS-01](caddy.md#wildcard-uber-dns-01-aktivieren) das Override und `caddy-dns.token` mit allen Zugangsdaten separat und geschützt sichern. Den Modulcache kann Compose neu aufbauen.
 
 ## Fehlersuche
 
