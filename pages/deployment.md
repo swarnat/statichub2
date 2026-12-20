@@ -54,13 +54,20 @@ Die Grenzen sind über Umgebungsvariablen einstellbar: `STATICHUB_UPLOAD_MAX_BYT
 Ordner werden nach UUIDs benannt, nie nach dem Hostnamen. Der Hostname lässt sich deshalb später ändern, ohne Dateien zu verschieben. Alle Dateien einer Domain liegen unter ihrem eigenen Ordner, die UUID zeigt der Admin an (Domains, Spalte „Uuid“).
 
 ```text
-artifacts/<inhalts-hash>/                    entpackter Webroot, identische Inhalte nur einmal
+artifacts/<domain-uuid>-<inhalts-hash>/      Webroot dieser Domain
+blobs/<domain-uuid>/<präfix>/<sha256>        schreibgeschützte Dateien dieser Domain
 domains/<domain-uuid>/revisions/<rev-uuid>   Verweis auf den Artefakt-Ordner
 domains/<domain-uuid>/live                   Live-Zeiger, maßgeblicher Live-Stand
 .staging/                                    private Zwischenablage laufender Uploads
 ```
 
 Die Auslieferung zeigt pro Domain auf `domains/<domain-uuid>/live`. Die Zuordnung Hostname zu UUID erzeugt die Caddy-Konfiguration aus der Datenbank. Revisionen werden nie automatisch gelöscht, auch ersetzte nicht.
+
+### Deduplizierung
+
+StaticHub speichert identische Dateien als Hardlinks im selben Release-Volume. Nur Revisionen derselben Domain-UUID teilen Daten, auch wenn zwei Websites vollständig identisch sind. Die UUID bleibt bei Umbenennung der Domain erhalten. Beim Entpacken berechnet StaticHub SHA-256. Vor der Wiederverwendung einer Datei prüft es Typ, Schreibschutz, Länge und SHA-256. Bereits vorhandene Webroots werden gegen die Dateiliste und die Prüfsummen des Uploads geprüft. Bei Abweichungen bricht das Deployment ab. Am Hardlink-Limit des Dateisystems bleibt eine eigenständige Kopie bestehen.
+
+Dateien im Release-Volume niemals von Hand bearbeiten. Eine Änderung am gemeinsamen Inode würde mehrere historische Stände derselben Domain betreffen. Für Änderungen immer ein neues Archiv hochladen. Der Platz für Upload und Entpacken wird weiterhin benötigt. Das Volume muss Hardlinks und atomare Umbenennungen unterstützen.
 
 ## Rollback
 

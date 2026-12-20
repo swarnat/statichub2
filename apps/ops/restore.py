@@ -11,7 +11,8 @@ from apps.domains.models import Domain
 from apps.functions import crypto
 from apps.functions.errors import FunctionError
 from apps.functions.models import Secret
-from apps.releases import storage
+from apps.releases import blobs, storage
+from apps.releases.archive import tree_hash
 from apps.releases.models import Revision
 
 
@@ -28,12 +29,31 @@ class RestoreReport:
 
 
 def _check_revisions(domain: Domain, report: RestoreReport) -> None:
+    verified: set[str] = set()
     for revision in Revision.objects.filter(domain=domain):
         report.revisions += 1
-        if not storage.artifact_path(revision.artifact_hash).is_dir():
+        artifact = storage.artifact_path(domain.uuid, revision.artifact_hash)
+        if not artifact.is_dir():
             report.problems.append(
                 f"{domain.hostname}: Artefakt von Revision {revision.number} fehlt "
                 f"({revision.artifact_hash[:12]})."
+            )
+            continue
+        link = storage.revision_path(domain.uuid, revision.uuid)
+        try:
+            if not link.is_symlink() or link.resolve(strict=True) != artifact:
+                report.problems.append(
+                    f"{domain.hostname}: Falsches Ziel der Revision {revision.number}."
+                )
+            if revision.artifact_hash not in verified:
+                if tree_hash(blobs.manifest(artifact)) != revision.artifact_hash:
+                    report.problems.append(
+                        f"{domain.hostname}: Prüfsummenfehler in Revision {revision.number}."
+                    )
+                verified.add(revision.artifact_hash)
+        except (OSError, RuntimeError, blobs.ArtifactIntegrityError):
+            report.problems.append(
+                f"{domain.hostname}: Unsichere oder unlesbare Revision {revision.number}."
             )
 
 

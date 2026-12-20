@@ -62,14 +62,14 @@ Die Datenbank wird vor den Dateien gesichert. Artefakte sind unveränderlich und
 3. ```bash
    ./restore.sh /backup/statichub <Zeit>
    ```
-   Das Skript prüft die Prüfsummen und dass `.env` zum Backup passt, startet nur PostgreSQL, spielt Datenbank und Dateien zurück, gleicht Live-Zeiger an (`reconcile_releases`) und prüft den Zusammenhang.
+   Das Skript prüft die Prüfsummen und dass `.env` zum Backup passt, startet nur PostgreSQL, spielt Datenbank und Dateien zurück, führt die Migrationen und die Übernahme älterer globaler Artefakte pro Domain aus, gleicht Live-Zeiger an (`reconcile_releases`) und prüft den Zusammenhang.
 4. Dienste starten: `docker compose up -d`.
 
 ### Restore prüfen
 
 `docker compose exec django python manage.py verify_restore` ändert nichts und prüft:
 
-- Jede Revision hat ihr Artefakt im Release-Speicher.
+- Jede Revision verweist auf das Artefakt ihrer Domain. Die Prüfung liest die Dateien jedes unterschiedlichen Webroots und vergleicht den SHA-256-Gesamthash mit der Revision. Bei großen Beständen dafür Zeit und I/O einplanen.
 - Jeder Live-Zeiger zeigt auf die Revision, die die Datenbank als live führt, und auf ein vorhandenes Artefakt.
 - Alle Secrets lassen sich mit dem vorhandenen Schlüssel entschlüsseln (ohne Wertausgabe).
 

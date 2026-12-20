@@ -38,6 +38,7 @@ class ExtractResult:
     content_hash: str
     file_count: int
     total_bytes: int
+    files: dict[str, tuple[int, str]]
 
 
 def detect_type(path: Path) -> str:
@@ -120,11 +121,15 @@ class _Extractor:
     def result(self) -> ExtractResult:
         if not self.files:
             raise InvalidArchiveError("Das Archiv enthält keine Dateien.")
-        outer = hashlib.sha256()
-        for key in sorted(self.files):
-            size, file_hash = self.files[key]
-            outer.update(f"{key}\x00{size}\x00{file_hash}\n".encode())
-        return ExtractResult(outer.hexdigest(), len(self.files), self.total)
+        return ExtractResult(tree_hash(self.files), len(self.files), self.total, self.files)
+
+
+def tree_hash(files: dict[str, tuple[int, str]]) -> str:
+    outer = hashlib.sha256()
+    for key in sorted(files):
+        size, file_hash = files[key]
+        outer.update(f"{key}\x00{size}\x00{file_hash}\n".encode())
+    return outer.hexdigest()
 
 
 def _extract_zip(archive: Path, ex: _Extractor) -> None:

@@ -3,8 +3,8 @@
 Alle Ordner werden über UUIDs benannt, nie über den Hostnamen. Dadurch lässt
 sich ein Hostname später ändern, ohne Dateien zu verschieben.
 
-    artifacts/<inhalts-hash>/                 entpackter Webroot (dedupliziert)
-    domains/<domain-uuid>/revisions/<rev-uuid> Verweis auf artifacts/<hash>
+    artifacts/<domain-uuid>-<inhalts-hash>/                 entpackter Webroot (dedupliziert)
+    domains/<domain-uuid>/revisions/<rev-uuid> Verweis auf artifacts/<domain-uuid>-<hash>
     domains/<domain-uuid>/live                 Verweis auf revisions/<rev-uuid>,
                                                maßgeblicher Live-Stand
     .staging/<uuid>/                           privater Bereich für laufende Uploads
@@ -20,6 +20,8 @@ from pathlib import Path
 
 from django.conf import settings
 
+from . import blobs
+from .archive import tree_hash
 from .errors import InsufficientStorageError
 
 _HASH = re.compile(r"^[0-9a-f]{64}$")
@@ -71,33 +73,55 @@ def staging_dir() -> Iterator[Path]:
         shutil.rmtree(path, ignore_errors=True)
 
 
-def artifact_path(content_hash: str) -> Path:
-    if not _HASH.match(content_hash):
+def artifact_path(domain_id: uuid.UUID, content_hash: str) -> Path:
+    if not _HASH.fullmatch(content_hash):
         raise ValueError("Ungültiger Hash.")
-    return root() / "artifacts" / content_hash
+    return root() / "artifacts" / f"{domain_id.hex}-{content_hash}"
 
 
-def install_artifact(extracted: Path, content_hash: str) -> Path:
-    """Überführt einen validierten Stand atomar in den Release-Speicher.
-
-    Existiert der Hash bereits, wird dedupliziert und `extracted` verworfen.
-    """
-    target = artifact_path(content_hash)
-    if target.exists():
-        return target
-    try:
-        extracted.rename(target)
-    except OSError:
-        if not target.exists():  # pragma: no cover - nur bei Dateisystemfehlern
-            raise
+def install_artifact(
+    domain_id: uuid.UUID, extracted: Path, files: dict[str, tuple[int, str]]
+) -> Path:
+    target = artifact_path(domain_id, tree_hash(files))
+    blobs.directory(target.parent)
+    pool = blobs.directory(blobs.directory(root() / "blobs") / domain_id.hex)
+    if not target.exists():
+        for key, (_, digest) in files.items():
+            blobs.intern(pool, extracted / key, digest)
+        try:
+            extracted.rename(target)
+        except OSError:
+            if not target.exists():
+                raise
+        else:
+            return target
+    if blobs.manifest(target) != files:
+        raise blobs.ArtifactIntegrityError("Vorhandenes Artefakt ist beschädigt.")
     return target
+
+
+def upgrade_artifact(domain_id: uuid.UUID, content_hash: str) -> None:
+    target = artifact_path(domain_id, content_hash)
+    if target.is_symlink():
+        raise blobs.ArtifactIntegrityError("Unsicheres Artefaktziel.")
+    if target.is_dir():
+        return
+    old = root() / "artifacts" / content_hash
+    files = blobs.manifest(old)
+    if tree_hash(files) != content_hash:
+        raise blobs.ArtifactIntegrityError("Prüfsumme des Altbestands stimmt nicht.")
+    with staging_dir() as staging:
+        content = shutil.copytree(old, staging / "content", symlinks=True)
+        if blobs.manifest(content) != files:
+            raise blobs.ArtifactIntegrityError("Kopie des Altbestands ist unvollständig.")
+        install_artifact(domain_id, content, files)
 
 
 def link_revision(domain_id: uuid.UUID, revision_id: uuid.UUID, content_hash: str) -> None:
     """Legt den Revisionszeiger unterhalb der Domain an (idempotent)."""
     link = revision_path(domain_id, revision_id)
     link.parent.mkdir(parents=True, exist_ok=True)
-    target = os.path.relpath(artifact_path(content_hash), link.parent)
+    target = os.path.relpath(artifact_path(domain_id, content_hash), link.parent)
     if link.is_symlink() and str(link.readlink()) == target:
         return
     _atomic_symlink(target, link)
