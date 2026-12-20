@@ -1,7 +1,6 @@
 """Auslieferung der Draft-Vorschau auf der festen Draft-Domain."""
 
 import base64
-import binascii
 
 from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse
@@ -54,7 +53,7 @@ def _guest_access(domain: Domain, header: str) -> bool:
         username, _, password = (
             base64.b64decode(value.strip(), validate=True).decode("ascii").partition(":")
         )
-    except (ValueError, binascii.Error):
+    except ValueError:
         return False
     if username != "guest":
         return False
