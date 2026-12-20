@@ -242,3 +242,4 @@ Qualitätsvorgaben für jede Etappe:
 
 - [x] Plattform-Hosts aus einer Basisdomain ableiten, explizite Einstellungen weiter unterstützen
 - [x] HTTP Basic Auth für den aktiven Draft und befristete Gastzugänge auf derselben Adresse
+- [x] Systemanforderungen tabellarisch darstellen und optionale Hostnamen und Variablen nach den Pflichtangaben kennzeichnen

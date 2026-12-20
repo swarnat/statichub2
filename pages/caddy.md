@@ -23,7 +23,7 @@ Der Browser für Screenshots läuft intern ohne eigene DNS-Adresse. Auf öffentl
 
 ## DNS
 
-Für den Admin- und den API-Host sowie pro Produktionsdomain ein `A`/`AAAA`-Eintrag auf die VM. Für die Draft-Vorschau ein Wildcard-Eintrag:
+Für den Admin- und den API-Host sowie pro Produktionsdomain ein `A`/`AAAA`-Eintrag auf die VM. Für die öffentliche Draft-Vorschau brauchst du zusätzlich einen Wildcard-Eintrag.
 
 ```text
 *.preview.example.net.   IN  A   203.0.113.10
@@ -110,7 +110,7 @@ Die Zugangsdaten separat sichern. Es ist nicht Teil von `backup.sh`. Nach einem 
 
 | Variable | Zweck |
 |---|---|
-| `STATICHUB_BASE_DOMAIN`, `STATICHUB_ADMIN_HOST`, `STATICHUB_API_HOST`, `STATICHUB_PREVIEW_DOMAIN` | [Hostnamen und DNS-Beispiele](setup.md#welche-hostnamen-gehoren-wohin) |
+| `STATICHUB_BASE_DOMAIN`, `STATICHUB_ADMIN_HOST`, `STATICHUB_API_HOST`, `STATICHUB_PREVIEW_DOMAIN` | [Hostnamen und DNS-Beispiele](setup.md#hostnamen-und-dns) |
 | `STATICHUB_INTERNAL_TOKEN` | Geheimnis für den internen TLS-Endpunkt (Django und Caddy lesen denselben Wert) |
 | `STATICHUB_CADDY_BIN` | Pfad zu `caddy` im Django-Container, aktiviert Prüfung und Reload (im Compose gesetzt) |
 | `STATICHUB_CADDY_ADMIN` | Adresse der Caddy-Admin-Schnittstelle (`caddy:2019`). Django lädt Caddy darüber im internen Docker-Netz neu, der Port wird nie veröffentlicht |
