@@ -123,6 +123,27 @@
         {% include "portal/tabs/_stats_paths.html" with rows=stats.top_files caption="Häufigste Dateien (Bilder, Skripte, Stylesheets und andere)" %}
       </section>
     </div>
-    <p class="muted">Seiten sind Adressen mit <code>/</code> am Ende, mit <code>.html</code> oder ohne Dateiendung. Alle anderen Adressen zählen als Dateien. Mitgezählt werden auch Aufrufe, die mit einem Fehler endeten.</p>
+    {% if stats.status_filter %}
+      <p class="muted">
+        Gezählt werden nur erfolgreiche Aufrufe (Status 200). Seiten sind Adressen mit <code>/</code> am Ende, mit <code>.html</code> oder ohne Dateiendung. Alle anderen Adressen zählen als Dateien.
+      </p>
+      <div class="pair">
+        <section aria-labelledby="not-found">
+          <h3 id="not-found">404-Fehler</h3>
+          {% include "portal/tabs/_stats_paths.html" with rows=stats.not_found caption="Häufigste Adressen, die nicht gefunden wurden" empty="Keine 404-Fehler im Zeitraum." %}
+        </section>
+        <section aria-labelledby="server-errors">
+          <h3 id="server-errors">Serverfehler</h3>
+          {% include "portal/tabs/_stats_paths.html" with rows=stats.server_errors caption="Häufigste Adressen mit Serverfehler (5xx)" empty="Keine Serverfehler im Zeitraum." show_status=True %}
+        </section>
+      </div>
+    {% else %}
+      <p class="muted">
+        Seiten sind Adressen mit <code>/</code> am Ende, mit <code>.html</code> oder ohne Dateiendung. Alle anderen Adressen zählen als Dateien. Mitgezählt werden auch Aufrufe, die mit einem Fehler endeten.
+      </p>
+      <output class="msg">
+        Die Listen „404-Fehler“ und „Serverfehler“ brauchen eine LogLynx-Version mit Statusfilter. Ein Plattform-Admin findet die Details in der Dokumentation unter „Statistik“.
+      </output>
+    {% endif %}
   {% endif %}
 </div>

@@ -34,6 +34,10 @@ def test_real_loglynx_returns_only_the_requested_host(db: None, settings: Any) -
     assert result.top_pages or result.top_files
     assert sum(row["requests"] for row in result.timeline) >= 1
     assert result.chart is not None
+    assert all(row["status"] == 404 for row in result.not_found)
+    assert all(500 <= row["status"] < 600 for row in result.server_errors)
+    if os.environ.get("STATICHUB_TEST_LOGLYNX_STATUS"):  # Image mit Statusfilter
+        assert result.status_filter
 
     other = services.domain_stats(admin, foreign, "24h")
     assert other.status == "ok"

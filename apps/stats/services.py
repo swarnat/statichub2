@@ -28,6 +28,9 @@ class StatsResult:
     timeline: list[dict[str, Any]] = field(default_factory=list)
     top_pages: list[dict[str, Any]] = field(default_factory=list)
     top_files: list[dict[str, Any]] = field(default_factory=list)
+    not_found: list[dict[str, Any]] = field(default_factory=list)
+    server_errors: list[dict[str, Any]] = field(default_factory=list)
+    status_filter: bool = True
     peak_requests: int = 0
     chart: Chart | None = None
 
@@ -114,6 +117,47 @@ def _split_paths(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list
     return pages, files
 
 
+def _clean_errors(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    result = []
+    for row in rows[:_MAX_PATHS]:
+        path = row.get("path")
+        if isinstance(path, str):
+            result.append(
+                {
+                    "path": path[:200],
+                    "hits": int(_num(row.get("hits"))),
+                    "status": int(row["status_code"]),
+                }
+            )
+    return result
+
+
+@dataclass
+class _PathLists:
+    pages: list[dict[str, Any]]
+    files: list[dict[str, Any]]
+    not_found: list[dict[str, Any]] = field(default_factory=list)
+    server_errors: list[dict[str, Any]] = field(default_factory=list)
+    status_filter: bool = True
+
+
+def _paths(host: str, hours: int) -> _PathLists:
+    """Seiten und Dateien mit Status 200, dazu 404- und 5xx-Pfade.
+
+    Ohne Statusfilter in LogLynx bleiben die Fehlerlisten leer und Seiten und
+    Dateien zählen alle Aufrufe wie bisher.
+    """
+    try:
+        ok = client.top_paths_by_status(host, hours, client.STATUS_OK, client.TOP_PATHS_LIMIT)
+        missing = client.top_paths_by_status(host, hours, client.STATUS_NOT_FOUND, _MAX_PATHS)
+        failed = client.top_paths_by_status(host, hours, client.STATUS_SERVER_ERROR, _MAX_PATHS)
+    except client.StatusFilterUnsupportedError:
+        pages, files = _split_paths(client.top_paths(host, hours))
+        return _PathLists(pages, files, status_filter=False)
+    pages, files = _split_paths(ok)
+    return _PathLists(pages, files, _clean_errors(missing), _clean_errors(failed))
+
+
 def domain_stats(user: User, domain: Domain, period: str) -> StatsResult:
     """Liefert Statistik für genau diese Domain. Die Rechteprüfung steht vor jedem Zugriff."""
     if not has_domain_permission(user, domain, DomainPermission.STATS):
@@ -121,7 +165,7 @@ def domain_stats(user: User, domain: Domain, period: str) -> StatsResult:
     period = normalize_period(period)
     if not domain.loglynx_enabled:
         return StatsResult("disabled", period)
-    key = f"stats:v2:{domain.uuid}:{domain.hostname}:{period}"
+    key = f"stats:v3:{domain.uuid}:{domain.hostname}:{period}"
     cached: StatsResult | None = cache.get(key)
     if cached is not None:
         return cached
@@ -129,7 +173,7 @@ def domain_stats(user: User, domain: Domain, period: str) -> StatsResult:
     try:
         summary = _clean_summary(client.summary(domain.hostname, hours))
         rows = _bucket(client.timeline(domain.hostname, hours), hours)
-        pages, files = _split_paths(client.top_paths(domain.hostname, hours))
+        paths = _paths(domain.hostname, hours)
     except client.StatsUnavailableError:
         return StatsResult("unavailable", period)
     result = StatsResult(
@@ -137,8 +181,11 @@ def domain_stats(user: User, domain: Domain, period: str) -> StatsResult:
         period,
         summary=summary,
         timeline=rows,
-        top_pages=pages,
-        top_files=files,
+        top_pages=paths.pages,
+        top_files=paths.files,
+        not_found=paths.not_found,
+        server_errors=paths.server_errors,
+        status_filter=paths.status_filter,
         peak_requests=max((r["requests"] for r in rows), default=0),
         chart=build_chart(rows),
     )

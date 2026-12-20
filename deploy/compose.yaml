@@ -192,7 +192,8 @@ services:
 
   # Optional: Zugriffsstatistik. Start mit `--profile statistik`.
   loglynx:
-    image: k0lin/loglynx:latest
+    # Eigenes Image mit Statusfilter für die Pfadlisten (siehe pages/statistik.md).
+    image: ${STATICHUB_LOGLYNX_IMAGE:-swarnat/loglynx:latest}
     profiles: ["statistik"]
     restart: unless-stopped
     environment:
