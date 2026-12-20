@@ -223,14 +223,14 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Browser über Unix-Socket vom Review-Worker trennen und Berechtigungen begrenzen
 - [ ] Docker-Abnahme des isolierten Browsers und der aktualisierten Compose-Datei auf der Ziel-VM
 
-## Domainbezogener Speicher und Review-Laufzeit
-
-- [x] Unveränderte Vergleichsbilder nach Prüfung wiederverwenden
-- [x] Abgebrochene Reviews seitenweise fortsetzen und veraltete Versuche abweisen
-- [x] Datei- und Artefaktdeduplizierung pro Domain mit Altbestandsübernahme und Restore-Prüfung
-
 ## Optionale Wildcard-Zertifikate für Vorschauen
 
 - [x] On-Demand als Standard erhalten und DNS-01 über einen optionalen Compose-Startdienst anbieten
 - [x] Provider-Modul für Django-Validierung und Caddy aus demselben Volume lesen
 - [x] DNS-Token nur für Caddy bereitstellen, dns_persist bis zur Unterstützung ausdrücklich ablehnen
+
+## Domainbezogener Speicher und Review-Laufzeit
+
+- [x] Unveränderte Vergleichsbilder nach Prüfung wiederverwenden
+- [x] Abgebrochene Reviews seitenweise fortsetzen und veraltete Versuche abweisen
+- [x] Datei- und Artefaktdeduplizierung pro Domain mit Altbestandsübernahme und Restore-Prüfung
