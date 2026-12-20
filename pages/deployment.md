@@ -23,14 +23,25 @@ Die Domain ergibt sich ausschließlich aus dem Token. Ein Token kann nur für se
 
 ## Antworten
 
+Die Produktionskonfiguration nutzt eine eigene Upload-API und einen Hintergrundprozess. HTTP 202 bestätigt nur den Empfang. Frage die relative Adresse aus `status_url` am selben API-Host mit einem gültigen Token derselben Domain ab.
+
+```bash
+curl -fsS -H "Authorization: Bearer $STATICHUB_TOKEN" "https://api.example.net$status_url"
+```
+
+Warte bei `queued` oder `running` zwei Sekunden. Nur `completed` mit Revisionsnummer bestätigt die Verarbeitung. `failed` enthält `error` und `message`. Dann muss der CI-Job fehlschlagen. Das GitLab-Beispiel wartet höchstens 300 Abfragen. Ein CI-Timeout storniert keinen Auftrag. Pro Domain sind vier offene Aufträge möglich. Ein Widerruf des Tokens oder ein Wechsel des Freigabemodus vor Verarbeitung verhindert die Veröffentlichung.
+
+
 | Status | Bedeutung |
 |---|---|
-| `201` / `200` | Revision angenommen / identische Wiederholung |
-| `400` | Archiv ungültig, unvollständig oder Prüfsumme falsch |
+| `202` | Auftrag angenommen oder wiedergefunden |
+| `200` | Statusabfrage |
+| `201` / `200` | Lokaler synchroner Modus ohne `STATICHUB_ASYNC_DEPLOYMENTS` |
+| `400` | Prüfsumme oder Metadaten ungültig. Archivfehler erscheinen im Jobstatus |
 | `401` | Token fehlt, ist ungültig oder widerrufen |
 | `409` | Idempotenzkennung mit anderen Daten verwendet |
 | `413` | Archiv zu groß |
-| `507` | Zu wenig freier Speicher, der bisherige Stand bleibt unverändert |
+| `507` | Warteschlange voll oder zu wenig freier Speicher, der bisherige Stand bleibt unverändert |
 
 ## Archivprüfung
 
@@ -49,22 +60,22 @@ domains/<domain-uuid>/live                   Live-Zeiger, maßgeblicher Live-Sta
 .staging/                                    private Zwischenablage laufender Uploads
 ```
 
-Die Auslieferung zeigt pro Domain auf `domains/<domain-uuid>/live`. Die Zuordnung Hostname zu UUID erzeugt die Caddy-Konfiguration aus der Datenbank (folgt in Etappe 5). Revisionen werden nie automatisch gelöscht, auch ersetzte nicht.
+Die Auslieferung zeigt pro Domain auf `domains/<domain-uuid>/live`. Die Zuordnung Hostname zu UUID erzeugt die Caddy-Konfiguration aus der Datenbank. Revisionen werden nie automatisch gelöscht, auch ersetzte nicht.
 
 ## Rollback
 
 ```bash
-uv run python manage.py rollback_domain verein.example.de 3
+docker compose exec django python manage.py rollback_domain verein.example.de 3
 ```
 
-Aktiviert Revision 3 ohne Neubau und schreibt einen Audit-Eintrag (im Admin unter „Release events“). Die Revision muss zur Domain gehören.
+Aktiviert Revision 3 ohne Neubau und schreibt einen Audit-Eintrag (im Admin unter „Release events“). Zulässig sind nur zuvor direkt veröffentlichte oder freigegebene Revisionen derselben Domain. Das gilt auch mit `--allow-missing`.
 
 ## Wiederherstellung nach einem Abbruch
 
 Dateisystem-Wechsel und Datenbank-Commit lassen sich nicht gemeinsam abschließen. Der Live-Zeiger ist deshalb maßgeblich. Nach einem Absturz oder Neustart gleicht dieser Befehl beides an:
 
 ```bash
-uv run python manage.py reconcile_releases
+docker compose exec django python manage.py reconcile_releases
 ```
 
 Der Befehl legt außerdem fehlende Revisionsverweise neu an. Zeigt der Zeiger auf eine bekannte Revision, übernimmt die Datenbank ihn. Fehlt der Zeiger oder zeigt er auf eine unbekannte Revision, wird er aus der Datenbank neu gesetzt. Jede Korrektur steht im Audit.

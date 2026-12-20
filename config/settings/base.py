@@ -163,3 +163,7 @@ REVIEW_MAX_SHOT_HEIGHT = env.int("STATICHUB_REVIEW_MAX_SHOT_HEIGHT", default=160
 # Externe Hosts, die der Review-Browser laden darf (Standard: keine, alles Externe wird blockiert)
 REVIEW_ALLOWED_EXTERNAL_HOSTS: list[str] = env.list("STATICHUB_REVIEW_ALLOWED_HOSTS", default=[])
 REVIEW_STALE_AFTER_SECONDS = env.int("STATICHUB_REVIEW_STALE_SECONDS", default=600)
+
+ASYNC_DEPLOYMENTS = env.bool("STATICHUB_ASYNC_DEPLOYMENTS", default=False)
+DEPLOY_UPSTREAM = env.str("STATICHUB_DEPLOY_UPSTREAM", default="")
+RENDER_SOCKET = env.str("STATICHUB_RENDER_SOCKET", default="")

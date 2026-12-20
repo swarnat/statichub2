@@ -101,3 +101,19 @@ class RevisionReport(models.Model):
 
     def __str__(self) -> str:
         return f"Bericht zu {self.revision}"
+
+
+class DeploymentJob(models.Model):
+    """Dauerhafte Warteschlange. Der Token bleibt als Fremdschlüssel erhalten."""
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True)
+    token = models.ForeignKey(DeployToken, on_delete=models.PROTECT)
+    digest = models.CharField(max_length=64)
+    meta = models.JSONField()
+    mode = models.CharField(max_length=16)
+    state = models.CharField(max_length=20, default="queued", db_index=True)
+    result = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.uuid} ({self.state})"

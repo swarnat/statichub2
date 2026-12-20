@@ -1,6 +1,6 @@
 # Setup
 
-Für den Start brauchst du zwei Dateien im selben Verzeichnis, `docker-compose.yml` und `.env`. Docker Compose lädt das fertige Image `swarnat/statichub:latest` von Docker Hub. Git, Quellcode und ein eigener Build entfallen.
+Für den Start brauchst du drei Dateien im selben Verzeichnis, `docker-compose.yml`, `seccomp_profile.json` und `.env`. Docker Compose lädt das fertige Image `swarnat/statichub:latest` von Docker Hub. Git, Quellcode und ein eigener Build entfallen.
 
 ## 1. Server und DNS vorbereiten
 
@@ -16,7 +16,7 @@ Angenommen, dir gehört `example.net` und dein Server hat die öffentliche IPv4-
 
 Für `review` brauchst du **keinen öffentlichen DNS-Eintrag**. Die späteren Websites erhalten jeweils ihren eigenen DNS-Eintrag auf denselben Server. [Mehr zu DNS und TLS](caddy.md)
 
-## 2. Zwei Dateien herunterladen
+## 2. Drei Dateien herunterladen
 
 Führe die Befehle einmalig für eine **Neuinstallation** aus. Sie laden die Produktionskonfiguration aus `deploy/`. `docker-compose.yml` im Stammverzeichnis des Repositorys ist für die Entwicklung.
 
@@ -25,6 +25,7 @@ mkdir -m 700 statichub && cd statichub
 umask 077
 quelle=https://raw.githubusercontent.com/swarnat/statichub2/main/deploy
 curl -fsSL "$quelle/compose.yaml" -o docker-compose.yml
+curl -fsSL "$quelle/seccomp_profile.json" -o seccomp_profile.json
 curl -fsSL "$quelle/env.example" -o .env
 chmod 600 .env
 ```
@@ -84,7 +85,7 @@ docker compose up -d
 docker compose ps
 ```
 
-PostgreSQL legt Datenbank und Anwendungsrolle an. Django führt die Migrationen aus, sammelt statische Dateien und schreibt die Caddy-Konfiguration. Danach starten Caddy und die Worker. Alle sechs Dienste sollten laufen, `postgres` und `django` den Status `healthy` zeigen. Bei Problemen hilft die [Fehlersuche im Betrieb](betrieb.md).
+PostgreSQL legt Datenbank und Anwendungsrolle an. Django führt die Migrationen aus, sammelt statische Dateien und schreibt die Caddy-Konfiguration. Danach starten Caddy und die Worker. Alle neun regulären Dienste sollten laufen, `postgres` und `django` den Status `healthy` zeigen. Bei Problemen hilft die [Fehlersuche im Betrieb](betrieb.md).
 
 ## 5. Ersten Administrator anlegen und anmelden
 
@@ -94,7 +95,7 @@ docker compose exec django python manage.py createsuperuser
 
 Folge den Eingabeaufforderungen. Öffne anschließend deinen Admin-Host im Browser, hier `https://admin.example.net/`. Du solltest ein gültiges Zertifikat sehen und dich mit dem neuen Konto im [Portal](portal.md) anmelden können.
 
-Für einen ersten Test lege eine Website mit passendem DNS-Eintrag im Direktmodus an. Erzeuge ein Deploy-Token und lade die [Beispielseite](https://github.com/swarnat/statichub2/raw/main/examples/plain-site.zip) wie unter [Deployment und Rollback](deployment.md) beschrieben hoch. Die API liefert eine Revision und die Website zeigt den neuen Stand.
+Für einen ersten Test lege eine Website mit passendem DNS-Eintrag im Direktmodus an. Erzeuge ein Deploy-Token und lade die [Beispielseite](https://github.com/swarnat/statichub2/raw/main/examples/plain-site.zip) wie unter [Deployment und Rollback](deployment.md) beschrieben hoch. Die API liefert HTTP 202. Rufe die Statusadresse bis `completed` ab und prüfe dann die Website.
 
 ## Updates einspielen
 
@@ -105,6 +106,8 @@ docker compose pull django
 docker compose up -d
 docker compose ps
 ```
+
+Vor dem Update die Compose-Datei und das [Seccomp-Profil](https://github.com/swarnat/statichub2/blob/main/deploy/seccomp_profile.json) gemeinsam aktualisieren. Die CI muss ab jetzt den Auftragsstatus prüfen. Caddy nach der Migration neu starten, damit die neuen API-Routen greifen.
 
 Django und die Worker verwenden dasselbe Image. Prüfe bei Änderungen an der Compose-Datei oder neuen Umgebungsvariablen auch die [aktuellen Vorlagen](https://github.com/swarnat/statichub2/tree/main/deploy).
 
@@ -117,6 +120,7 @@ Alle Daten liegen in benannten Docker-Volumes (Projektname `statichub-prod`). Ei
 | `statichub-prod_pgdata` | PostgreSQL-Daten |
 | `statichub-prod_releases` | Artefakte, Revisionen und Live-Zeiger aller Domains |
 | `statichub-prod_reviews` | Screenshots und Review-Ergebnisse |
+| `statichub-prod_render-ipc` | Unix-Socket für den Browser |
 | `statichub-prod_static` | statische Dateien des Portals |
 | `statichub-prod_caddy-config` | von StaticHub erzeugte Caddyfile |
 | `statichub-prod_caddy-data` | Zertifikate und ACME-Konto von Caddy |

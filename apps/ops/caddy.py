@@ -80,12 +80,12 @@ def _admin_block(opts: RenderOptions) -> str:
 
 def _api_block(opts: RenderOptions) -> str:
     return f"""{_addr(settings.API_HOST, opts)} {{
-	@deploy path /api/v1/deployments /api/v1/deployments/
+	@deploy path /api/v1/deployments /api/v1/deployments/*
 	handle @deploy {{
 		request_body {{
 			max_size {settings.UPLOAD_MAX_BYTES}
 		}}
-		reverse_proxy {settings.DJANGO_UPSTREAM}
+		reverse_proxy {settings.DEPLOY_UPSTREAM or settings.DJANGO_UPSTREAM}
 	}}
 	handle {{
 		respond 404

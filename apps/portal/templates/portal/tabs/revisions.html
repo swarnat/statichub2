@@ -23,7 +23,7 @@
             <td><code>{{ rev.git_commit|default:"–"|slice:":10" }}</code></td>
             <td>{{ rev.file_count }}</td>
             <td>
-              {% if can_review and state != "live" %}
+              {% if can_review and state == "früher live" %}
                 <form method="post"
                       class="inline"
                       action="{% url 'portal:rollback' domain.uuid rev.uuid %}"

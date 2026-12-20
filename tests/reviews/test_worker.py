@@ -14,7 +14,7 @@ from django.utils import timezone
 from apps.domains.models import DeployToken, Domain, DomainMembership
 from apps.releases.errors import StaleReviewError
 from apps.releases.models import Revision
-from apps.releases.services import UploadMeta, accept_upload, approve_draft
+from apps.releases.services import UploadMeta, accept_upload, approve_draft, rollback_revision
 from apps.reviews import services
 from apps.reviews.models import ReviewJob, ReviewPage, ReviewShot
 from apps.reviews.worker import claim_next, requeue_stale_jobs, run_next_job
@@ -264,23 +264,16 @@ def test_confirmation_only_counts_for_its_revision_pair(
 
 
 def test_review_for_wrong_pair_does_not_count(domain: Domain, reviewer: Any, settings: Any) -> None:
+
+    other = go_live(domain, reviewer, site(), settings)
+    current = deploy(domain, site({"style.css": b"zz{}"}))
+    approve_draft(reviewer, domain, current, other)
     settings.REVIEW_GATE_ENABLED = True
     draft = deploy(domain, site())
-    run(domain, draft)  # Review gegen "kein Live-Stand"
-    other = go_live_other(domain, reviewer, settings)
-    settings.REVIEW_GATE_ENABLED = True
-    with pytest.raises(StaleReviewError):
+    run(domain, draft)
+    rollback_revision(reviewer, domain, other)
+    with pytest.raises(StaleReviewError, match="kein Review"):
         approve_draft(reviewer, domain, draft, other)
-
-
-def go_live_other(domain: Domain, reviewer: Any, settings: Any) -> Revision:
-    settings.REVIEW_GATE_ENABLED = False
-    rev = deploy(domain, site({"style.css": b"zz{}"}))
-    # direkt live schalten, ohne den bestehenden Draft zu verdrängen
-    from apps.releases.services import rollback_revision  # noqa: PLC0415
-
-    rollback_revision(reviewer, domain, rev)
-    return rev
 
 
 def test_expected_path_normalization_and_matching() -> None:

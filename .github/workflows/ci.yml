@@ -74,10 +74,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Dockerfile prüfen
         run: docker run --rm -i hadolint/hadolint < Dockerfile
-      - name: Erststart mit zwei Dateien prüfen
+      - name: Erststart mit drei Dateien prüfen
         run: |
           setup=$(mktemp -d)
           cp deploy/compose.yaml "$setup/docker-compose.yml"
+          cp deploy/seccomp_profile.json "$setup/"
           cp deploy/env.example "$setup/.env"
           cd "$setup"
           docker compose config --format json | jq -e 'all(.services[]; has("build") | not)'
@@ -97,4 +98,29 @@ jobs:
               for device in ("desktop", "mobile"):
                   result = renderer.render("test", "/", device)
                   assert result.png, (device, result.error)
+          PY
+      - name: Isolierten Browser mit Unix-Socket prüfen
+        run: |
+          docker run --rm -i --network none --read-only --cap-drop ALL --init \
+            --security-opt no-new-privileges --security-opt seccomp=deploy/seccomp_profile.json \
+            --tmpfs /tmp:mode=1777 -e HOME=/tmp --tmpfs /ipc:uid=10001 \
+            -v "$PWD/examples/plain-site:/data/releases/artifacts/test:ro" \
+            statichub:ci python - <<'PY'
+          import subprocess, sys, time
+          from pathlib import Path
+          from django.conf import settings
+          from apps.reviews.isolated import remote_renderer
+          settings.configure(RENDER_SOCKET="/ipc/render.sock")
+          process = subprocess.Popen([sys.executable, "-m", "apps.reviews.isolated"])
+          try:
+              for _ in range(100):
+                  if Path(settings.RENDER_SOCKET).is_socket():
+                      break
+                  time.sleep(0.1)
+              with remote_renderer({"test": Path("/data/releases/artifacts/test")}) as browser:
+                  result = browser.render("test", "/", "desktop")
+                  assert result.png, result.error
+          finally:
+              process.terminate()
+              process.wait(timeout=10)
           PY

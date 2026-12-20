@@ -8,8 +8,8 @@ import pytest
 from django.test import Client
 
 from apps.domains.models import DeployToken, Domain
-from apps.releases import storage
-from apps.releases.models import ReleaseEvent, Revision
+from apps.releases import jobs, storage
+from apps.releases.models import DeploymentJob, ReleaseEvent, Revision
 
 from .helpers import SITE, make_tar, make_zip
 
@@ -201,3 +201,62 @@ def test_insufficient_storage_rejected_with_clear_message(
     domain.refresh_from_db()
     assert domain.live_revision is not None
     assert domain.live_revision.number == 1
+
+
+def test_jobs(
+    client: Client, token: tuple[DeployToken, str], approval_domain: Domain, settings: Any
+) -> None:
+    settings.ASYNC_DEPLOYMENTS = True
+    plain = token[1]
+    archive = make_zip(SITE)
+    headers = {"Idempotency-Key": "unique"}
+    response = post(client, plain, archive, **headers)
+    assert response.status_code == 202
+    path = response["Location"]
+    assert post(client, plain, archive, **headers)["Location"] == path
+    assert post(client, plain, b"other", **headers).status_code == 409
+    assert not Revision.objects.exists()
+    assert client.get(path).status_code == 401
+    foreign = DeployToken.issue(approval_domain, "other")[1]
+    assert client.get(path, HTTP_AUTHORIZATION=f"Bearer {foreign}").status_code == 404
+    assert client.get(path, HTTP_AUTHORIZATION=f"Bearer {plain}").json()["status"] == "queued"
+    assert jobs.run_next()
+    assert not jobs.run_next()
+    result = client.get(path, HTTP_AUTHORIZATION=f"Bearer {plain}").json()
+    assert result["status"] == "completed"
+    assert result["state"] == "live"
+    assert Revision.objects.count() == 1
+    assert post(client, plain, archive, **headers)["Location"] == path
+    assert not jobs.run_next()
+
+
+def test_job_errors(client: Client, token: tuple[DeployToken, str], settings: Any) -> None:
+    settings.ASYNC_DEPLOYMENTS = True
+    tok, plain = token
+    assert post(client, plain, b"abc", **{"X-StaticHub-SHA256": "bad"}).status_code == 400
+    assert post(client, plain, b"bad").status_code == 202
+    assert jobs.run_next()
+    assert DeploymentJob.objects.get().state == "failed"
+    for _ in range(4):
+        assert post(client, plain, make_zip(SITE)).status_code == 202
+    assert post(client, plain, make_zip(SITE)).status_code == 507
+    tok.revoke()
+    assert jobs.run_next()
+    assert DeploymentJob.objects.filter(state="failed").count() == 2
+    assert not Revision.objects.exists()
+
+
+def test_job_restart_and_mode(client: Client, approval_domain: Domain, settings: Any) -> None:
+    settings.ASYNC_DEPLOYMENTS = True
+    plain = DeployToken.issue(approval_domain, "other")[1]
+    assert post(client, plain, make_zip(SITE)).status_code == 202
+    DeploymentJob.objects.update(state="running")
+    assert jobs.run_next()
+    approval_domain.refresh_from_db()
+    assert approval_domain.draft_revision_id
+    assert post(client, plain, make_zip(SITE)).status_code == 202
+    approval_domain.mode = Domain.Mode.DIRECT
+    approval_domain.save()
+    assert jobs.run_next()
+    assert DeploymentJob.objects.latest("pk").state == "failed"
+    assert not storage.read_live_pointer(approval_domain.uuid)

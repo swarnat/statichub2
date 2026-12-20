@@ -1,15 +1,21 @@
 """Deploy-API für die CI."""
 
 import logging
+import uuid
+from typing import IO, cast
 
+from django.conf import settings
 from django.http import HttpRequest, JsonResponse
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from apps.domains.models import DeployToken
 
 from .errors import ReleaseError
-from .services import UploadMeta, accept_upload
+from .jobs import enqueue
+from .models import DeploymentJob
+from .services import UploadMeta, accept_upload, result_data
 
 logger = logging.getLogger(__name__)
 _BEARER = "bearer "
@@ -45,18 +51,27 @@ def create_deployment(request: HttpRequest) -> JsonResponse:
     if meta.idempotency_key and len(meta.idempotency_key) > 128:  # noqa: PLR2004
         return _error(400, "invalid_idempotency_key", "Die Idempotenzkennung ist zu lang.")
     try:
-        result = accept_upload(token, request, meta, content_length)  # type: ignore[arg-type]
+        stream = cast(IO[bytes], request)
+        if settings.ASYNC_DEPLOYMENTS:
+            job = enqueue(token, stream, meta, content_length)
+            url = reverse("deployment-status", args=[job.uuid])
+            return JsonResponse(
+                {"job_id": job.uuid, "status_url": url, "status": job.state},
+                status=202,
+                headers={"Location": url},
+            )
+        result = accept_upload(token, stream, meta, content_length)
     except ReleaseError as exc:
         return _error(exc.status, exc.code, str(exc))
-    revision = result.revision
-    return JsonResponse(
-        {
-            "revision": revision.number,
-            "revision_id": revision.pk,
-            "artifact_hash": revision.artifact_hash,
-            "files": revision.file_count,
-            "state": "live" if result.live else "draft_or_superseded",
-            "created": result.created,
-        },
-        status=201 if result.created else 200,
-    )
+    return JsonResponse(result_data(result), status=201 if result.created else 200)
+
+
+@require_GET
+def deployment_status(request: HttpRequest, job_id: uuid.UUID) -> JsonResponse:
+    token = _token_from(request)
+    if token is None:
+        return _error(401, "unauthorized", "Token fehlt oder ist ungültig.")
+    job = DeploymentJob.objects.filter(uuid=job_id, token__domain=token.domain).first()
+    if not job:
+        return _error(404, "not_found", "Unbekannter Auftrag.")
+    return JsonResponse({"status": job.state, **job.result}, headers={"Cache-Control": "no-store"})
