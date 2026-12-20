@@ -11,7 +11,7 @@ from django.db import connection
 
 from apps.domains.models import DeployToken, Domain, DomainMembership
 from apps.releases import services, storage
-from apps.releases.errors import NoDraftError, StaleReviewError
+from apps.releases.errors import NoDraftError, RollbackError, StaleReviewError
 from apps.releases.models import ReleaseEvent, Revision, RevisionReport
 from apps.releases.services import (
     UploadMeta,
@@ -249,3 +249,17 @@ def test_approval_races_with_new_upload(approval_domain: Domain) -> None:
         assert approval_domain.live_revision is None
         assert approval_domain.draft_revision is not None
         assert approval_domain.draft_revision.number == 2
+
+
+def test_unpublished_rollback_denied(
+    approval_domain: Domain, tok: DeployToken, reviewer: Any
+) -> None:
+    first = upload(tok, b"first")
+    second = upload(tok, b"second")
+    for revision in (first, second):
+        with pytest.raises(RollbackError):
+            services.rollback_revision(reviewer, approval_domain, revision, allow_missing=True)
+    discard_draft(reviewer, approval_domain, second)
+    with pytest.raises(RollbackError):
+        services.rollback_revision_as_operator(approval_domain, second, allow_missing=True)
+    assert storage.read_live_pointer(approval_domain.uuid) is None

@@ -6,13 +6,16 @@ Alle Dienste laufen als Docker-Container auf einer VM (2 vCPU, 8 GB RAM), verwal
 |---|---|
 | `postgres` | Datenbank |
 | `caddy` | TLS, statische Dateien, Reverse Proxy, einziger Dienst mit veröffentlichten Ports |
-| `django` | Portal, Deploy-API, interne Endpunkte (gunicorn) |
-| `review-worker` | Playwright, visueller Review |
+| `django` | Portal, interne Endpunkte (gunicorn) |
+| `review-worker` | Vergleich und Speicherung der Ergebnisse |
+| `browser` | Chromium ohne Netzwerk oder Anwendungssecrets |
+| `deploy-api` | Empfang der Archive und Statusabfragen |
+| `deployment-worker` | Entpacken, Analyse und Veröffentlichung |
 | `function-worker` | E-Mail-Zustellung |
 | `purge` | löscht täglich alte Funktionsprotokolle und erledigte Mail-Jobs |
 | `loglynx` | optional, liest das Access-Log, interne Statistik-API (Profil `statistik`) |
 
-Außer Caddy veröffentlicht kein Container einen Port. Die Dienste erreichen sich im internen Docker-Netz. Caddy liest die Release-Dateien nur lesend, Django verwaltet die Schreibzugriffe.
+Außer Caddy veröffentlicht kein Container einen Port. Außer dem Browser erreichen sich die Dienste im internen Docker-Netz. Caddy liest die Release-Dateien nur lesend, Django und die Deployment-Dienste verwalten die Schreibzugriffe. Der Deployment-Worker nimmt nach einem Abbruch den ältesten offenen Auftrag wieder auf. Vor einer Wiederherstellung die Uploads pausieren und die Warteschlange leeren.
 
 ## Neustart
 

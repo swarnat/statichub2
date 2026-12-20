@@ -23,7 +23,7 @@ from apps.previews.models import ShareLink
 from apps.previews.services import create_link, preview_url, revoke_link
 from apps.releases.errors import MissingPrerequisitesError, ReleaseError
 from apps.releases.models import ReleaseEvent, Revision, RevisionReport
-from apps.releases.services import approve_draft, discard_draft, rollback_revision
+from apps.releases.services import PUBLICATIONS, approve_draft, discard_draft, rollback_revision
 from apps.reviews import services as review_services
 from apps.reviews.models import ReviewJob, ReviewPage, ReviewShot
 
@@ -37,7 +37,7 @@ from .forms import (
 )
 
 _PAGE_SIZE = 25
-_LIVE_ACTIONS = (ReleaseEvent.Action.UPLOAD_LIVE, ReleaseEvent.Action.ROLLBACK)
+
 
 View = Callable[..., HttpResponseBase]
 
@@ -124,7 +124,7 @@ def _revision_states(domain: Domain, revisions: list[Revision]) -> list[tuple[Re
     ids = [r.pk for r in revisions]
     was_live = set(
         ReleaseEvent.objects.filter(
-            domain=domain, revision_id__in=ids, action__in=_LIVE_ACTIONS
+            domain=domain, revision_id__in=ids, action__in=PUBLICATIONS
         ).values_list("revision_id", flat=True)
     )
     discarded = set(

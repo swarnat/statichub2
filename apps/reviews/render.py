@@ -121,6 +121,7 @@ class PlaywrightRenderer:
     """Echter Browser. Ein Browser pro Job, ein Kontext pro Gerät."""
 
     roots: dict[str, Path]
+    sandbox: bool = False
     blocked_hosts: set[str] = field(default_factory=set)
     _server: ReviewServer | None = None
     _pw: Any = None
@@ -136,7 +137,8 @@ class PlaywrightRenderer:
         exclude = ", ".join(["*.localhost", *allowed])
         self._pw = sync_playwright().start()
         self._browser = self._pw.chromium.launch(
-            args=[*_LAUNCH_ARGS, f"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE {exclude}"]
+            chromium_sandbox=self.sandbox,
+            args=[*_LAUNCH_ARGS, f"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE {exclude}"],
         )
         return self
 

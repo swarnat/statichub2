@@ -11,6 +11,8 @@ x-app: &app
     DATABASE_URL: postgres://statichub_app:${STATICHUB_DB_PASSWORD}@postgres:5432/statichub
     STATICHUB_RELEASE_ROOT: /data/releases
     STATICHUB_REVIEW_ROOT: /data/reviews
+    STATICHUB_DEPLOY_UPSTREAM: deploy-api:8000
+    STATICHUB_ASYNC_DEPLOYMENTS: "true"
     STATICHUB_UPSTREAM: django:8000
     STATICHUB_CADDY_BIN: /usr/local/bin/caddy
     STATICHUB_CADDY_CONFIG: /caddy-config/Caddyfile
@@ -73,16 +75,80 @@ services:
       retries: 12
       start_period: 30s
 
-  review-worker:
+  deploy-api:
     <<: *app
-    command: ["python", "manage.py", "run_review_worker"]
+    command: ["gunicorn", "config.wsgi:application", "--bind=0.0.0.0:8000", "--workers=2", "--threads=2", "--timeout=120"]
     depends_on:
       django:
         condition: service_healthy
     volumes:
       - releases:/data/releases
+
+  deployment-worker:
+    <<: *app
+    environment:
+      <<: *app-env
+      STATICHUB_CADDY_AUTO_SYNC: "false"
+    command: ["python", "manage.py", "run_deployment_worker"]
+    depends_on:
+      django:
+        condition: service_healthy
+    volumes:
+      - releases:/data/releases
+
+  browser:
+    image: swarnat/statichub:latest
+    command: ["python", "-m", "apps.reviews.isolated"]
+    restart: unless-stopped
+    network_mode: none
+    user: "10001"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./seccomp_profile.json
+    mem_limit: 2g
+    cpus: 1.0
+    pids_limit: 256
+    shm_size: 256m
+    environment:
+      HOME: /tmp
+      STATICHUB_REVIEW_PAGE_TIMEOUT_MS: ${STATICHUB_REVIEW_PAGE_TIMEOUT_MS:-20000}
+      STATICHUB_REVIEW_MAX_SHOT_HEIGHT: ${STATICHUB_REVIEW_MAX_SHOT_HEIGHT:-16000}
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    volumes:
+      - render-ipc:/ipc
+      - releases:/data/releases:ro
+    healthcheck:
+      test: ["CMD", "test", "-S", "/ipc/render.sock"]
+      interval: 5s
+      retries: 12
+
+  review-worker:
+    image: swarnat/statichub:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://statichub_app:${STATICHUB_DB_PASSWORD}@postgres:5432/statichub
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      STATICHUB_RELEASE_ROOT: /data/releases
+      STATICHUB_REVIEW_ROOT: /data/reviews
+      STATICHUB_REVIEW_MAX_PAGES: ${STATICHUB_REVIEW_MAX_PAGES:-200}
+      STATICHUB_REVIEW_MIN_DIFF_PIXELS: ${STATICHUB_REVIEW_MIN_DIFF_PIXELS:-50}
+      STATICHUB_REVIEW_PIXEL_TOLERANCE: ${STATICHUB_REVIEW_PIXEL_TOLERANCE:-8}
+      STATICHUB_REVIEW_STALE_SECONDS: ${STATICHUB_REVIEW_STALE_SECONDS:-600}
+      STATICHUB_RENDER_SOCKET: /ipc/render.sock
+    command: ["python", "manage.py", "run_review_worker"]
+    depends_on:
+      browser:
+        condition: service_healthy
+      django:
+        condition: service_healthy
+    volumes:
+      - render-ipc:/ipc:ro
+      - releases:/data/releases:ro
       - reviews:/data/reviews
-    # SIGTERM beendet den Worker erst nach dem laufenden Job.
     stop_grace_period: 300s
 
   function-worker:
@@ -138,6 +204,7 @@ services:
       - loglynx-data:/app/data
 
 volumes:
+  render-ipc:
   pgdata:
   releases:
   reviews:

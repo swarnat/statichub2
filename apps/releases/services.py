@@ -30,14 +30,16 @@ from .errors import (
     IdempotencyConflictError,
     MissingPrerequisitesError,
     NoDraftError,
+    ReleaseError,
     RollbackError,
     StaleReviewError,
     UploadTooLargeError,
 )
 from .inventory import analyze_site
-from .models import ReleaseEvent, Revision, RevisionReport
+from .models import DeploymentJob, ReleaseEvent, Revision, RevisionReport
 
 logger = logging.getLogger(__name__)
+PUBLICATIONS = (ReleaseEvent.Action.UPLOAD_LIVE, ReleaseEvent.Action.APPROVED)
 _CHUNK = 1024 * 1024
 
 
@@ -58,7 +60,7 @@ class UploadResult:
     live: bool
 
 
-def _save_upload(stream: IO[bytes], destination: Path) -> tuple[str, int]:
+def save_upload(stream: IO[bytes], destination: Path) -> tuple[str, int]:
     digest = hashlib.sha256()
     size = 0
     with destination.open("wb") as out:
@@ -99,19 +101,36 @@ def accept_upload(
     storage.check_free_space(content_length or 0)
     with storage.staging_dir() as staging:
         archive_file = staging / "upload.bin"
-        archive_sha256, _size = _save_upload(stream, archive_file)
+        archive_sha256, _size = save_upload(stream, archive_file)
         if meta.expected_sha256 and meta.expected_sha256.lower() != archive_sha256:
             raise ChecksumMismatchError("Die Prüfsumme des Archivs stimmt nicht überein.")
         replayed = _replay(domain, meta, archive_sha256)
         if replayed is not None:
             return UploadResult(replayed, created=False, live=_is_live(replayed))
-        extracted_dir = staging / "content"
-        extracted_dir.mkdir(mode=0o755)
-        extracted = extract_archive(archive_file, extracted_dir)
-        artifact = storage.install_artifact(extracted_dir, extracted.content_hash)
-        hosts = {domain.hostname, domain.draft_hostname}
-        report = analyze_site(artifact, hosts)
-        return _register_revision(token, meta, archive_sha256, extracted, report)
+        return process_archive(token, meta, Archive(archive_file, archive_sha256), staging)
+
+
+@dataclass(frozen=True)
+class Archive:
+    path: Path
+    digest: str
+    job: DeploymentJob | None = None
+
+
+def process_archive(
+    token: DeployToken,
+    meta: UploadMeta,
+    archive: Archive,
+    staging: Path,
+) -> UploadResult:
+    domain = token.domain
+    extracted_dir = staging / "content"
+    extracted_dir.mkdir(mode=0o755)
+    extracted = extract_archive(archive.path, extracted_dir)
+    artifact = storage.install_artifact(extracted_dir, extracted.content_hash)
+    hosts = {domain.hostname, domain.draft_hostname}
+    report = analyze_site(artifact, hosts)
+    return _register_revision(token, meta, archive, extracted, report)
 
 
 def _is_live(revision: Revision) -> bool:
@@ -121,15 +140,23 @@ def _is_live(revision: Revision) -> bool:
 def _register_revision(
     token: DeployToken,
     meta: UploadMeta,
-    archive_sha256: str,
+    archive: Archive,
     extracted: ExtractResult,
     report: dict[str, object],
 ) -> UploadResult:
+    job, archive_sha256 = archive.job, archive.digest
     with transaction.atomic():
         domain = Domain.objects.select_for_update().get(pk=token.domain_id)
+        if job and (
+            domain.mode != job.mode
+            or not DeployToken.objects.select_for_update()
+            .filter(pk=token.pk, domain=domain, revoked_at__isnull=True)
+            .exists()
+        ):
+            raise ReleaseError("Token widerrufen oder Veröffentlichungsmodus geändert.")
         replayed = _replay(domain, meta, archive_sha256)
         if replayed is not None:
-            return UploadResult(replayed, created=False, live=_is_live(replayed))
+            return finish(job, UploadResult(replayed, created=False, live=_is_live(replayed)))
         number = (domain.revisions.aggregate(m=Max("number"))["m"] or 0) + 1
         revision = Revision.objects.create(
             domain=domain,
@@ -147,11 +174,32 @@ def _register_revision(
         RevisionReport.objects.create(revision=revision, data=report)
         storage.link_revision(domain.uuid, revision.uuid, revision.artifact_hash)
         if domain.mode == Domain.Mode.DIRECT:
+            result = finish(job, UploadResult(revision, created=True, live=True))
             _switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE, actor_token=token)
-            return UploadResult(revision, created=True, live=True)
+            return result
         _set_draft(domain, revision, actor_token=token)
         transaction.on_commit(lambda: _enqueue_review(domain.pk, revision.pk))
-        return UploadResult(revision, created=True, live=False)
+        return finish(job, UploadResult(revision, created=True, live=False))
+
+
+def result_data(result: UploadResult) -> dict[str, object]:
+    revision = result.revision
+    return {
+        "revision": revision.number,
+        "revision_id": revision.pk,
+        "artifact_hash": revision.artifact_hash,
+        "files": revision.file_count,
+        "state": "live" if result.live else "draft_or_superseded",
+        "created": result.created,
+    }
+
+
+def finish(job: DeploymentJob | None, result: UploadResult) -> UploadResult:
+    if job:
+        job.state = "completed"
+        job.result = result_data(result)
+        job.save(update_fields=["state", "result"])
+    return result
 
 
 def _enqueue_review(domain_id: int, revision_id: int) -> None:
@@ -216,6 +264,15 @@ def _rollback(
             raise RollbackError("Die Revision gehört nicht zu dieser Domain.")
         if domain.live_revision_id == revision.pk:
             raise RollbackError("Diese Revision ist bereits live.")
+        if (
+            domain.draft_revision_id == revision.pk
+            or not ReleaseEvent.objects.filter(
+                domain=domain, revision=revision, action__in=PUBLICATIONS
+            ).exists()
+        ):
+            raise RollbackError(
+                "Nur früher veröffentlichte Revisionen sind für Rollbacks zugelassen."
+            )
         if not allow_missing:
             from apps.functions.snapshot import runtime_problems  # noqa: PLC0415
 

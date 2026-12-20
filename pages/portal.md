@@ -18,7 +18,7 @@ Alle Prüfungen laufen serverseitig am konkreten Objekt. Ein ausgeblendeter Knop
 
 ## Revisionen und Rollback
 
-Die Revisionsliste zeigt pro Revision den Stand: **live**, **draft**, **früher live** oder **ersetzt**. „Live schalten“ aktiviert eine vorhandene Revision ohne Neubau, nach Rückfrage. Darunter steht der Verlauf der letzten Ereignisse (Upload, Rollback, Wiederherstellung) mit Urheber.
+Die Revisionsliste zeigt pro Revision den Stand: **live**, **draft**, **früher live** oder **ersetzt**. „Live schalten“ aktiviert eine früher veröffentlichte Revision ohne Neubau, nach Rückfrage. Darunter steht der Verlauf der letzten Ereignisse (Upload, Rollback, Wiederherstellung) mit Urheber.
 
 ## Deploy-Tokens
 

@@ -29,7 +29,7 @@ Eine Freigabe nennt **ausdrücklich** den geprüften Draft und die Vergleichsbas
 - sich die geprüfte Funktionskonfiguration geändert hat oder
 - der visuelle Review die Veröffentlichung sperrt.
 
-Dann ist ein neuer Review nötig. Eine Freigabe schreibt einen Audit-Eintrag mit Benutzer. Ein Rollback bleibt jederzeit über die Revisionsliste möglich.
+Dann ist ein neuer Review nötig. Eine Freigabe schreibt einen Audit-Eintrag mit Benutzer. Ein Rollback ist nur für früher veröffentlichte Revisionen möglich.
 
 ## Hinweise zur Revision
 

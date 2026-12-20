@@ -34,8 +34,8 @@ COPY . .
 
 # Feste Benutzerkennung, damit Volumes mit den richtigen Rechten angelegt werden.
 RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin statichub \
-    && mkdir -p /data/releases /data/reviews /caddy-config /var/log/statichub /app/var/static \
-    && chown -R statichub:statichub /data /caddy-config /var/log/statichub /app/var
+    && mkdir -p /ipc /data/releases /data/reviews /caddy-config /var/log/statichub /app/var/static \
+    && chown -R statichub:statichub /ipc /data /caddy-config /var/log/statichub /app/var
 
 USER 10001
 EXPOSE 8000

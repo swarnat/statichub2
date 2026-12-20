@@ -2,7 +2,6 @@
 
 import hashlib
 import logging
-import uuid
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager
@@ -20,6 +19,7 @@ from apps.releases.inventory import html_files
 from apps.releases.models import Revision
 
 from .compare import PageStructure, compare_images, diff_structure, read_structure
+from .isolated import remote_renderer
 from .models import Device, ReviewJob, ReviewPage, ReviewShot
 from .render import PlaywrightRenderer, Renderer, RenderResult
 
@@ -47,6 +47,10 @@ class _ThreadedRenderer:
 
 @contextmanager
 def playwright_renderer(roots: dict[str, Path]) -> Iterator[Renderer]:
+    if settings.RENDER_SOCKET:
+        with remote_renderer(roots) as remote:
+            yield remote
+        return
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="review-browser")
     inner = PlaywrightRenderer(roots)
     try:
@@ -117,11 +121,10 @@ def _inventory(root: Path | None) -> dict[str, Path]:
     return dict(html_files(root)) if root is not None else {}
 
 
-def _root_for(domain_uuid: uuid.UUID, revision: Revision | None) -> Path | None:
+def _root_for(revision: Revision | None) -> Path | None:
     if revision is None:
         return None
-    storage.link_revision(domain_uuid, revision.uuid, revision.artifact_hash)
-    return storage.revision_path(domain_uuid, revision.uuid)
+    return storage.artifact_path(revision.artifact_hash)
 
 
 def _save_png(job: ReviewJob, key: str, name: str, data: bytes) -> str:
@@ -133,9 +136,8 @@ def _save_png(job: ReviewJob, key: str, name: str, data: bytes) -> str:
 
 
 def _execute(job: ReviewJob, factory: RendererFactory) -> None:
-    domain = job.domain
-    draft_root = _root_for(domain.uuid, job.draft)
-    base_root = _root_for(domain.uuid, job.baseline)
+    draft_root = _root_for(job.draft)
+    base_root = _root_for(job.baseline)
     draft_inv, base_inv = _inventory(draft_root), _inventory(base_root)
     urls = sorted(set(draft_inv) | set(base_inv))
     if len(urls) > settings.REVIEW_MAX_PAGES:

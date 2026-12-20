@@ -215,3 +215,10 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Abschlussbericht mit Testergebnissen, Annahmen und offenen Punkten (in der letzten Antwort der Umsetzung)
 - [x] Setup mit fertigem Docker-Image und zwei Dateien, DNS und alle Werte der Produktionsvorlage erklärt
 - [x] Produktionsimage ohne uv-Cache und zweiten Chromium-Browser bauen, Screenshots im Image prüfen
+
+## Nacharbeit zu Deployment und Review
+
+- [x] Freigabehistorie für Rollbacks in Portal und Kommandozeile erzwingen
+- [x] Uploads getrennt annehmen und über persistente Jobs ausführen
+- [x] Browser über Unix-Socket vom Review-Worker trennen und Berechtigungen begrenzen
+- [ ] Docker-Abnahme des isolierten Browsers und der aktualisierten Compose-Datei auf der Ziel-VM

@@ -37,7 +37,7 @@ Das Portal zeigt die Gründe an. „Erneut prüfen“ startet den Review neu und
 
 ## Worker-Betrieb
 
-Compose startet den Dienst `review-worker` automatisch. Das gemeinsame StaticHub-Image enthält die Chromium Headless Shell und alle benötigten Schriftarten. Auf dem Server ist keine Browserinstallation erforderlich.
+Compose startet `review-worker` und `browser`. Beide lesen die Releases schreibgeschützt. Der Browser kommuniziert nur über einen Unix-Socket und läuft mit Chromium-Sandbox. Das [Playwright-Seccomp-Profil](https://github.com/microsoft/playwright/blob/main/utils/docker/seccomp_profile.json) und vom Host erlaubte Benutzer-Namespaces sind erforderlich. Bei Startfehlern die Browser-Logs prüfen. Das gemeinsame StaticHub-Image enthält die Chromium Headless Shell und alle benötigten Schriftarten. Auf dem Server ist keine Browserinstallation erforderlich.
 
 ```bash
 docker compose ps review-worker
@@ -50,19 +50,19 @@ Hängengebliebene Jobs (Worker abgestürzt, Heartbeat älter als `STATICHUB_REVI
 
 | Variable | Bedeutung |
 |---|---|
-| `STATICHUB_REVIEW_GATE_ENABLED` | Sperre aktiv (Standard: an). Nur für Tests abschalten. |
+| `STATICHUB_REVIEW_GATE` | Sperre aktiv (Standard: an). Nur für Tests abschalten. |
 | `STATICHUB_REVIEW_ROOT` | Speicherort der Screenshots |
 | `STATICHUB_REVIEW_MAX_PAGES` | Maximale Seitenzahl je Review. Mehr Seiten lassen den Job fehlschlagen. |
 | `STATICHUB_REVIEW_MIN_DIFF_PIXELS` | Ab so vielen abweichenden Pixeln gilt eine Seite als geändert |
 | `STATICHUB_REVIEW_PIXEL_TOLERANCE` | Farbtoleranz je Kanal gegen Rauschen |
 | `STATICHUB_REVIEW_PAGE_TIMEOUT_MS` | Zeitlimit je Seite |
 | `STATICHUB_REVIEW_MAX_SHOT_HEIGHT` | Höhenlimit der Screenshots |
-| `STATICHUB_REVIEW_ALLOWED_EXTERNAL_HOSTS` | Externe Hosts, die der Browser erreichen darf (Standard: keine) |
+| `STATICHUB_REVIEW_ALLOWED_HOSTS` | Externe Hosts, die der Browser erreichen darf (Standard: keine) |
 
 ## Isolation und Reproduzierbarkeit
 
 - Der Browser lädt beide Revisionen von einem internen Server auf `127.0.0.1`, jede unter `<revisions-uuid>.localhost`. Er erreicht weder Caddy noch Django, hat keine Admin-Sitzung und erzeugt keine Besucherstatistik.
-- Externe Hosts sind gesperrt, außer sie stehen ausdrücklich in der Allowlist. Die Sperre gilt doppelt: per DNS-Regel des Browsers und per Request-Abfangung.
+- Im Produktionscontainer sind externe Hosts immer gesperrt. Die Allowlist gilt nur im lokalen Betrieb. Die Sperre gilt doppelt: per DNS-Regel des Browsers und per Request-Abfangung.
 - Feste Umgebung: Locale `de-DE`, Zeitzone `Europe/Berlin`, reduzierte Bewegung, abgeschaltete Animationen, feste Viewports. Gleicher Browser und gleiche Seite liefern byte-gleiche Screenshots.
 - Screenshots sind nur für Mitglieder mit dem Recht „Freigeben“ der jeweiligen Domain abrufbar.
 
