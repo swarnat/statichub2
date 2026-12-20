@@ -94,7 +94,8 @@ services:
         esac
         case "$$PROVIDER" in
           cloudflare)
-            printf '%s' "$$STATICHUB_DNS_TOKEN" | grep -Eq '^([A-Za-z0-9_-]{35,50}|cf(ut|at)_[A-Za-z0-9_-]{32,256})$$' || fail ;;
+            # musl begrenzt Wiederholungen auf 255. Zwei Gruppen ergeben 32 bis 256 Zeichen.
+            printf '%s' "$$STATICHUB_DNS_TOKEN" | grep -Eq '^([A-Za-z0-9_-]{35,50}|cf(ut|at)_([A-Za-z0-9_-]{16,128}){2})$$' || fail ;;
           hetzner|digitalocean|desec|duckdns)
             case "$$STATICHUB_DNS_TOKEN" in *[!A-Za-z0-9_-]*) fail ;; esac ;;
           ionos)

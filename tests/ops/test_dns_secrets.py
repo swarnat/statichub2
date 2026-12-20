@@ -30,6 +30,8 @@ def _start(tmp_path: Path, provider: str, data: str) -> subprocess.CompletedProc
         ("inwx", "user\npass", "SHARED_SECRET="),
         ("inwx", "user\npass\noptional", "SHARED_SECRET=optional"),
         ("rfc2136", "ns:53\nkey\nhmac-sha256\nYWJjZA==", "KEY=YWJjZA=="),
+        ("cloudflare", "0" * 35, "TOKEN=" + "0" * 35),
+        ("cloudflare", "cfut_" + "0" * 256, "TOKEN=cfut_" + "0" * 256),
         ("ionos", "prefix.value", "TOKEN=prefix.value"),
     ],
 )
@@ -45,6 +47,8 @@ def test_literal_fields(tmp_path: Path, provider: str, data: str, expected: str)
         ("inwx", "user\n"),
         ("netcup", "123\n\nprivate"),
         ("rfc2136", "ns:53\nkey\nhmac-sha256"),
+        ("cloudflare", "0" * 34),
+        ("cloudflare", "cfat_" + "0" * 257),
         ("ionos", "private"),
         ("desec", "private\nextra"),
         ("acmedns", ""),
