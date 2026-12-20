@@ -85,6 +85,7 @@ Qualitätsvorgaben für jede Etappe:
 ### Beispiele und Auslieferung
 - [x] Kleine statische Beispielwebsite
 - [x] Zweites Beispiel mit anderem Generator und anderem Ausgabeordner
+- [x] CI/CD-Anleitung mit gemeinsamem Upload-Skript, Statusprüfung und Beispielen für 19 Plattformen
 - [x] Kopierbare GitLab-CI-Konfiguration mit frei wählbarem Ausgabeordner
 - [x] Caddy-Grundkonfiguration: statische Auslieferung nach registriertem Hostnamen
 - [x] Interner Freigabe-Endpunkt für On-Demand-TLS

@@ -5,6 +5,8 @@ docs_dir: pages
 theme:
   name: material
   language: de
+  features:
+    - content.code.copy
 nav:
   - Überblick: index.md
   - Architektur: architektur.md
@@ -12,6 +14,7 @@ nav:
   - Lokales Setup: lokales-setup.md
   - Benutzerportal: portal.md
   - Deployment und Rollback: deployment.md
+  - CI/CD-Integrationen: ci.md
   - Freigabemodus und Vorschau: freigabe.md
   - Visueller Review: review.md
   - Dynamische Funktionen: funktionen.md
