@@ -1,7 +1,7 @@
 """Statistik pro Domain: Rechteprüfung zuerst, dann Cache, dann LogLynx."""
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from django.conf import settings
@@ -13,6 +13,7 @@ from apps.domains.models import Domain
 from apps.domains.permissions import DomainPermission, has_domain_permission
 
 from . import client
+from .chart import Chart, build_chart
 
 _MAX_PATHS = 10
 _MAX_BUCKETS = 31
@@ -25,8 +26,10 @@ class StatsResult:
     period: str
     summary: dict[str, Any] = field(default_factory=dict)
     timeline: list[dict[str, Any]] = field(default_factory=list)
-    top_paths: list[dict[str, Any]] = field(default_factory=list)
+    top_pages: list[dict[str, Any]] = field(default_factory=list)
+    top_files: list[dict[str, Any]] = field(default_factory=list)
     peak_requests: int = 0
+    chart: Chart | None = None
 
 
 def normalize_period(period: str) -> str:
@@ -47,31 +50,68 @@ def _clean_summary(raw: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
 def _bucket(rows: list[dict[str, Any]], hours: int) -> list[dict[str, Any]]:
-    """Fasst Zeitreihen auf höchstens 31 Punkte zusammen (stündlich bis 48 h, sonst täglich)."""
+    """Ordnet die Zeitreihe in lückenlose Zeitfenster (UTC): stündlich bis 48 h, sonst täglich.
+
+    LogLynx liefert Zeitfenster ohne Zugriffe nicht mit. Für das Diagramm werden sie
+    mit 0 ergänzt, sonst rückten die Säulen zusammen und verfälschten den Verlauf.
+    """
     daily = hours > _HOURLY_LIMIT
-    buckets: dict[str, int] = {}
+    end = _now().astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+    start = end - timedelta(hours=hours)
+    if daily:
+        end = end.replace(hour=0)
+        start = start.replace(hour=0)
+    step = timedelta(days=1) if daily else timedelta(hours=1)
+    buckets: dict[datetime, int] = {}
+    moment = start
+    while moment <= end:
+        buckets[moment] = 0
+        moment += step
     for row in rows:
-        stamp = str(row.get("hour", ""))
         try:
-            moment = datetime.fromisoformat(stamp)
+            moment = datetime.fromisoformat(str(row.get("hour", "")))
         except ValueError:
             continue
-        label = moment.strftime("%d.%m.") if daily else moment.strftime("%d.%m. %H:00")
-        buckets[label] = buckets.get(label, 0) + int(_num(row.get("requests")))
-    items = (
-        list(buckets.items())[-_MAX_BUCKETS:] if daily else list(buckets.items())[-_HOURLY_LIMIT:]
-    )
-    return [{"label": label, "requests": count} for label, count in items]
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=UTC)
+        moment = moment.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+        if daily:
+            moment = moment.replace(hour=0)
+        if moment in buckets:
+            buckets[moment] += int(_num(row.get("requests")))
+    limit = _MAX_BUCKETS if daily else _HOURLY_LIMIT
+    return [
+        {
+            "label": moment.strftime("%d.%m.") if daily else moment.strftime("%d.%m. %H:00"),
+            "tick": moment.strftime("%d.%m.") if daily else moment.strftime("%H:00"),
+            "requests": count,
+        }
+        for moment, count in list(buckets.items())[-limit:]
+    ]
 
 
-def _clean_paths(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    result = []
-    for row in rows[:_MAX_PATHS]:
+def is_page(path: str) -> bool:
+    """Seite: Verzeichnis (`/`), HTML-Datei oder Pfad ohne Endung. Sonst eine Datei."""
+    last = path.split("?", 1)[0].split("#", 1)[0].rsplit("/", 1)[-1].lower()
+    return last == "" or "." not in last or last.endswith((".html", ".htm"))
+
+
+def _split_paths(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    pages: list[dict[str, Any]] = []
+    files: list[dict[str, Any]] = []
+    for row in rows:
         path = row.get("path")
-        if isinstance(path, str):
-            result.append({"path": path[:200], "hits": int(_num(row.get("hits")))})
-    return result
+        if not isinstance(path, str):
+            continue
+        target = pages if is_page(path) else files
+        if len(target) < _MAX_PATHS:
+            target.append({"path": path[:200], "hits": int(_num(row.get("hits")))})
+    return pages, files
 
 
 def domain_stats(user: User, domain: Domain, period: str) -> StatsResult:
@@ -81,7 +121,7 @@ def domain_stats(user: User, domain: Domain, period: str) -> StatsResult:
     period = normalize_period(period)
     if not domain.loglynx_enabled:
         return StatsResult("disabled", period)
-    key = f"stats:{domain.uuid}:{domain.hostname}:{period}"
+    key = f"stats:v2:{domain.uuid}:{domain.hostname}:{period}"
     cached: StatsResult | None = cache.get(key)
     if cached is not None:
         return cached
@@ -89,7 +129,7 @@ def domain_stats(user: User, domain: Domain, period: str) -> StatsResult:
     try:
         summary = _clean_summary(client.summary(domain.hostname, hours))
         rows = _bucket(client.timeline(domain.hostname, hours), hours)
-        paths = _clean_paths(client.top_paths(domain.hostname, hours))
+        pages, files = _split_paths(client.top_paths(domain.hostname, hours))
     except client.StatsUnavailableError:
         return StatsResult("unavailable", period)
     result = StatsResult(
@@ -97,8 +137,10 @@ def domain_stats(user: User, domain: Domain, period: str) -> StatsResult:
         period,
         summary=summary,
         timeline=rows,
-        top_paths=paths,
+        top_pages=pages,
+        top_files=files,
         peak_requests=max((r["requests"] for r in rows), default=0),
+        chart=build_chart(rows),
     )
     cache.set(key, result, settings.STATS_CACHE_SECONDS)
     return result

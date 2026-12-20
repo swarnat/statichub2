@@ -1,6 +1,6 @@
 """Interner HTTP-Client für die LogLynx-API.
 
-Der Client kennt nur drei feste Abfragen. Ziel, Pfad und Filter setzt der Server:
+Der Client kennt nur drei feste Abfragen. Ziel, Pfad, Filter und Limit setzt der Server:
 Der Hostname kommt aus dem geprüften Domain-Objekt, der Zeitraum aus einer festen
 Auswahl. Browser-Eingaben erreichen diese Datei nicht.
 """
@@ -16,6 +16,8 @@ from django.conf import settings
 # Zeiträume, die der Benutzer wählen darf (Schlüssel -> Stunden).
 PERIODS: dict[str, int] = {"24h": 24, "7d": 168, "30d": 720}
 DEFAULT_PERIOD = "7d"
+# So viele Pfade holt StaticHub, um daraus Seiten und Dateien zu trennen.
+TOP_PATHS_LIMIT = 500
 _MAX_RESPONSE = 2 * 1024 * 1024
 _UNEXPECTED = "Unerwartete Antwort von LogLynx."
 
@@ -24,12 +26,15 @@ class StatsUnavailableError(Exception):
     """LogLynx ist nicht erreichbar oder liefert Unbrauchbares."""
 
 
-def _get(endpoint: str, host: str, hours: int) -> Any:
+def _get(endpoint: str, host: str, hours: int, limit: int | None = None) -> Any:
     """Fragt einen festen Endpunkt für genau einen Host ab."""
     base = settings.LOGLYNX_URL.rstrip("/")
     if not base.startswith(("http://", "https://")):
         raise StatsUnavailableError("Die LogLynx-Adresse ist ungültig konfiguriert.")
-    query = urllib.parse.urlencode({"service": host, "service_type": "host", "hours": hours})
+    params: dict[str, Any] = {"service": host, "service_type": "host", "hours": hours}
+    if limit is not None:
+        params["limit"] = limit
+    query = urllib.parse.urlencode(params)
     request = urllib.request.Request(f"{base}{endpoint}?{query}")  # noqa: S310 (Schema geprüft)
     try:
         with urllib.request.urlopen(request, timeout=settings.LOGLYNX_TIMEOUT) as response:  # nosec B310  # noqa: S310 (Schema oben auf http/https geprüft)
@@ -60,8 +65,12 @@ def timeline(host: str, hours: int) -> list[dict[str, Any]]:
     return [row for row in data if isinstance(row, dict)]
 
 
-def top_paths(host: str, hours: int) -> list[dict[str, Any]]:
-    data = _get("/stats/top/paths", host, hours)
+def top_paths(host: str, hours: int, limit: int = TOP_PATHS_LIMIT) -> list[dict[str, Any]]:
+    """Häufigste Pfade.
+
+    Ohne `limit` liefert LogLynx nur 10, zu wenig zum Trennen von Seiten und Dateien.
+    """
+    data = _get("/stats/top/paths", host, hours, limit)
     if data is None:  # siehe timeline
         return []
     if not isinstance(data, list):

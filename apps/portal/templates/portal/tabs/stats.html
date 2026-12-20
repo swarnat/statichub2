@@ -49,53 +49,80 @@
         </tr>
       </tbody>
     </table>
-    <h3>Verlauf</h3>
-    <table>
-      <caption class="sr">Anfragen im Zeitverlauf</caption>
-      <thead>
-        <tr>
-          <th scope="col">Zeitpunkt</th>
-          <th scope="col">Anfragen</th>
-          <th scope="col">Anteil am Maximum</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for row in stats.timeline %}
+    <h3 id="verlauf">Anfragen im Verlauf</h3>
+    {% with chart=stats.chart %}
+      {% if chart %}
+        <figure class="chart">
+          <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}"
+               role="img"
+               aria-labelledby="verlauf chart-desc"
+               focusable="false">
+            <desc id="chart-desc">Säulendiagramm der Anfragen je {% if period == "24h" %}Stunde{% else %}Tag{% endif %}, Höchstwert {{ chart.peak.label }}. Die Werte stehen auch in der Tabelle unter dem Diagramm.</desc>
+            <g class="chart-grid">
+            {% for t in chart.ticks %}
+              <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ t.y|stringformat:'.1f' }}" y2="{{ t.y|stringformat:'.1f' }}" />
+              <text x="{{ chart.left|add:'-6' }}" y="{{ t.y|stringformat:'.1f' }}" class="chart-y">{{ t.label }}</text>
+            {% endfor %}
+            </g>
+            <g class="chart-bars">
+            {% for bar in chart.bars %}
+              <g class="chart-slot">
+              <title>{{ bar.tooltip }}</title>
+              <rect class="chart-hit" x="{{ bar.slot_x|stringformat:'.1f' }}" y="0" width="{{ bar.slot_width|stringformat:'.1f' }}" height="{{ chart.baseline }}" />
+              {% if bar.path %}<path d="{{ bar.path }}" />{% endif %}
+              </g>
+            {% endfor %}
+            </g>
+            <line class="chart-axis" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.baseline }}" y2="{{ chart.baseline }}" />
+            {% for l in chart.x_labels %}
+              <text x="{{ l.x|stringformat:'.1f' }}" y="{{ chart.height|add:'-8' }}" class="chart-x">{{ l.label }}</text>
+            {% endfor %}
+            {% if chart.peak %}
+              <text x="{{ chart.peak.x|stringformat:'.1f' }}" y="{{ chart.peak_y|stringformat:'.1f' }}" class="chart-peak">{{ chart.peak.label }}</text>
+            {% endif %}
+          </svg>
+          <figcaption class="muted">
+            Anfragen je {% if period == "24h" %}Stunde{% else %}Tag{% endif %}, Zeiten in UTC. Mit der Maus über eine Säule fahren zeigt den genauen Wert.
+          </figcaption>
+        </figure>
+      {% else %}
+        <p class="muted">Noch keine Daten im Zeitraum.</p>
+      {% endif %}
+    {% endwith %}
+    <details>
+      <summary>Verlauf als Tabelle</summary>
+      <table>
+        <caption class="sr">Anfragen im Zeitverlauf</caption>
+        <thead>
           <tr>
-            <th scope="row">{{ row.label }}</th>
-            <td>{{ row.requests }}</td>
-            <td>
-              <meter min="0" max="{{ stats.peak_requests }}" value="{{ row.requests }}">{{ row.requests }}</meter>
-            </td>
+            <th scope="col">Zeitpunkt (UTC)</th>
+            <th scope="col">Anfragen</th>
           </tr>
-        {% empty %}
-          <tr>
-            <td colspan="3" class="muted">Noch keine Daten im Zeitraum.</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    <h3>Häufigste Seiten</h3>
-    <table>
-      <caption class="sr">Häufigste Pfade</caption>
-      <thead>
-        <tr>
-          <th scope="col">Pfad</th>
-          <th scope="col">Aufrufe</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for row in stats.top_paths %}
-          <tr>
-            <th scope="row"><code>{{ row.path }}</code></th>
-            <td>{{ row.hits }}</td>
-          </tr>
-        {% empty %}
-          <tr>
-            <td colspan="2" class="muted">Noch keine Daten im Zeitraum.</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {% for row in stats.timeline %}
+            <tr>
+              <th scope="row">{{ row.label }}</th>
+              <td>{{ row.requests }}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="2" class="muted">Noch keine Daten im Zeitraum.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </details>
+    <div class="pair">
+      <section aria-labelledby="top-pages">
+        <h3 id="top-pages">Häufigste Seiten</h3>
+        {% include "portal/tabs/_stats_paths.html" with rows=stats.top_pages caption="Häufigste Seiten (HTML und Verzeichnisse)" %}
+      </section>
+      <section aria-labelledby="top-files">
+        <h3 id="top-files">Häufigste Dateien</h3>
+        {% include "portal/tabs/_stats_paths.html" with rows=stats.top_files caption="Häufigste Dateien (Bilder, Skripte, Stylesheets und andere)" %}
+      </section>
+    </div>
+    <p class="muted">Seiten sind Adressen mit <code>/</code> am Ende, mit <code>.html</code> oder ohne Dateiendung. Alle anderen Adressen zählen als Dateien. Mitgezählt werden auch Aufrufe, die mit einem Fehler endeten.</p>
   {% endif %}
 </div>

@@ -196,6 +196,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Interner HTTP-Client für `stats/summary`, `stats/timeline`, `stats/top/paths`
 - [x] Serverseitig gesetzte Filter für Dienst und Typ, keine freien Hosts, Pfade oder Hostfilter aus dem Browser
 - [x] Statistikansicht pro Domain mit Rechteprüfung vor jeder Abfrage
+- [x] Statistik: Säulendiagramm der Anfragen (SVG ohne JavaScript), Seiten und Dateien getrennt
 - [x] Cache berücksichtigt Domain und Zeitraum und umgeht keine Rechteprüfung
 - [x] Portal bleibt nutzbar, wenn die Statistik nicht erreichbar ist
 - [x] Statistikadapter nutzt Domainrechte, allgemeine Funktionskonfiguration hat keinen LogLynx-Zugang
