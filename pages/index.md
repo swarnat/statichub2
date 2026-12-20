@@ -16,7 +16,7 @@ Diese Dokumentation richtet sich an Plattform-Admins.
 |---|---|
 | Domains, Rechte, Portal | [Benutzerportal](portal.md) |
 | Deployments, Revisionen, Rollback | [Deployment und Rollback](deployment.md) |
-| CI/CD, Deploy-Image und BusyBox-Shell | [CI/CD-Integrationen](ci.md) |
+| CI/CD mit curl, Deploy-Image oder BusyBox-Shell | [CI/CD-Integrationen](ci.md) |
 | Freigabemodus und Draft-Vorschau | [Freigabemodus und Vorschau](freigabe.md) |
 | Visueller Review | [Visueller Review](review.md) |
 | Formular-Mail und HTTP-Lesen | [Dynamische Funktionen](funktionen.md) |

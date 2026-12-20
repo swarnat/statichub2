@@ -85,6 +85,7 @@ Qualitätsvorgaben für jede Etappe:
 ### Beispiele und Auslieferung
 - [x] Kleine statische Beispielwebsite
 - [x] Zweites Beispiel mit anderem Generator und anderem Ausgabeordner
+- [x] Minimalen curl-Upload und Deploy-Client mit Vor- und Nachteilen für CI, Prüfsumme und Token-Schutz vergleichen
 - [x] CI/CD-Anleitung mit gemeinsamem BusyBox-Skript, Statusprüfung und Beispielen für 19 Plattformen
 - [x] Separates Alpine-Deploy-Image mit versionierter Veröffentlichung und Tests beider Varianten
 - [ ] Nach dem Merge den Docker-Hub-Tag deploy-1 prüfen und mit einer Testdomain abnehmen (lokal kein Docker oder Live-LogLynx)
