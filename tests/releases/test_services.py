@@ -1,6 +1,7 @@
 """Tests für Rollback, Wiederherstellung, Unveränderlichkeit und Konkurrenz."""
 
 import io
+import shutil
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -13,7 +14,7 @@ from django.core.management.base import CommandError
 from django.db import connection
 
 from apps.domains.models import DeployToken, Domain, DomainMembership
-from apps.releases import storage
+from apps.releases import blobs, storage
 from apps.releases.errors import RollbackError
 from apps.releases.models import ImmutableRevisionError, ReleaseEvent, Revision
 from apps.releases.services import (
@@ -163,7 +164,7 @@ def test_read_live_pointer_without_link(domain: Domain) -> None:
 
 def test_artifact_path_validates_hash() -> None:
     with pytest.raises(ValueError, match="Hash"):
-        storage.artifact_path("../etc")
+        storage.artifact_path(uuid.uuid4(), "../etc")
 
 
 @pytest.mark.django_db(transaction=True)
@@ -217,3 +218,60 @@ def test_reconcile_relinks_all_revisions(
     storage.revision_path(domain.uuid, first.uuid).unlink()
     assert reconcile(domain) == "unchanged"
     assert (storage.revision_path(domain.uuid, first.uuid) / "index.html").read_bytes() == b"v1"
+
+
+def test_domain_scoped_links(
+    domain: Domain, token: tuple[DeployToken, str], approval_domain: Domain
+) -> None:
+    one = upload(token[0], b"v1")
+    two = upload(token[0], b"v2")
+    other = upload(DeployToken.issue(approval_domain, "ci")[0], b"v1")
+    assert one.artifact_hash == other.artifact_hash
+    old = storage.revision_path(domain.uuid, one.uuid)
+    new = storage.revision_path(domain.uuid, two.uuid)
+    foreign = storage.revision_path(approval_domain.uuid, other.uuid)
+    assert (old / "a.css").samefile(new / "a.css")
+    assert not (old / "index.html").samefile(new / "index.html")
+    assert not (old / "a.css").samefile(foreign / "a.css")
+    assert not (old / "a.css").stat().st_mode & 0o222
+
+
+@pytest.mark.parametrize("damage", ["symlink", "bytes", "writable"])
+def test_damaged_pool_rejected(domain: Domain, token: tuple[DeployToken, str], damage: str) -> None:
+    rev = upload(token[0], b"v1")
+    original = storage.live_path(domain.uuid) / "a.css"
+    digest = blobs.checksum(original)
+    blob = storage.root() / "blobs" / domain.uuid.hex / digest[:2] / digest
+    blob.unlink()
+    if damage == "symlink":
+        blob.symlink_to(original)
+    else:
+        blob.write_bytes(b"y{}" if damage == "bytes" else b"x{}")
+        if damage == "bytes":
+            blob.chmod(0o444)
+    with pytest.raises(blobs.ArtifactIntegrityError):
+        upload(token[0], b"v2")
+    assert storage.read_live_pointer(domain.uuid) == rev.uuid
+    assert original.read_bytes() == b"x{}"
+
+
+def test_upgrade_shared_legacy(
+    domain: Domain, token: tuple[DeployToken, str], approval_domain: Domain
+) -> None:
+    first = upload(token[0], b"old")
+    second = upload(DeployToken.issue(approval_domain, "ci")[0], b"old")
+    legacy = storage.root() / "artifacts" / first.artifact_hash
+    shutil.copytree(storage.artifact_path(domain.uuid, first.artifact_hash), legacy)
+    for rev in (first, second):
+        shutil.rmtree(storage.artifact_path(rev.domain.uuid, rev.artifact_hash))
+        link = storage.revision_path(rev.domain.uuid, rev.uuid)
+        link.unlink()
+        link.symlink_to(legacy)
+    shutil.rmtree(storage.root() / "blobs")
+    call_command("scope_artifacts")
+    call_command("scope_artifacts")
+    left = storage.live_path(domain.uuid) / "a.css"
+    right = storage.revision_path(approval_domain.uuid, second.uuid) / "a.css"
+    assert left.read_bytes() == right.read_bytes() == b"x{}"
+    assert not left.samefile(right)
+    assert not left.samefile(legacy / "a.css")

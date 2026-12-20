@@ -30,6 +30,9 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     && playwright install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/*
 
+# Das Renderprofil ändert sich auch bei neuen Schriften oder Browserdateien.
+RUN find /opt/browsers /usr/share/fonts -type f -exec sha256sum {} + > /opt/render-profile
+
 COPY . .
 
 # Feste Benutzerkennung, damit Volumes mit den richtigen Rechten angelegt werden.

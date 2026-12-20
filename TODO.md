@@ -222,3 +222,9 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Uploads getrennt annehmen und über persistente Jobs ausführen
 - [x] Browser über Unix-Socket vom Review-Worker trennen und Berechtigungen begrenzen
 - [ ] Docker-Abnahme des isolierten Browsers und der aktualisierten Compose-Datei auf der Ziel-VM
+
+## Domainbezogener Speicher und Review-Laufzeit
+
+- [x] Unveränderte Vergleichsbilder nach Prüfung wiederverwenden
+- [x] Abgebrochene Reviews seitenweise fortsetzen und veraltete Versuche abweisen
+- [x] Datei- und Artefaktdeduplizierung pro Domain mit Altbestandsübernahme und Restore-Prüfung

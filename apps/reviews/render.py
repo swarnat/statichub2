@@ -118,7 +118,7 @@ class ReviewServer:
 
 @dataclass
 class PlaywrightRenderer:
-    """Echter Browser. Ein Browser pro Job, ein Kontext pro Gerät."""
+    """Echter Browser. Ein Browser pro Job, ein frischer Kontext pro Aufnahme."""
 
     roots: dict[str, Path]
     sandbox: bool = False
@@ -126,7 +126,6 @@ class PlaywrightRenderer:
     _server: ReviewServer | None = None
     _pw: Any = None
     _browser: Any = None
-    _contexts: dict[str, Any] = field(default_factory=dict)
 
     def __enter__(self) -> "PlaywrightRenderer":
         from playwright.sync_api import sync_playwright  # noqa: PLC0415
@@ -151,9 +150,6 @@ class PlaywrightRenderer:
         self.close()
 
     def close(self) -> None:
-        for context in self._contexts.values():
-            context.close()
-        self._contexts = {}
         if self._browser is not None:
             self._browser.close()
             self._browser = None
@@ -163,13 +159,6 @@ class PlaywrightRenderer:
         if self._server is not None:
             self._server.stop()
             self._server = None
-
-    def _context(self, device: str) -> Any:
-        if device not in self._contexts:
-            self._contexts[device] = self._browser.new_context(
-                **_CONTEXT_OPTIONS, **DEVICES[device]
-            )
-        return self._contexts[device]
 
     def _allow(self, route: Any) -> None:
         host = (urlsplit(route.request.url).hostname or "").lower()
@@ -183,9 +172,10 @@ class PlaywrightRenderer:
     def render(self, revision_key: str, url: str, device: str) -> RenderResult:
         if self._server is None:
             raise RuntimeError("Der Renderer wurde nicht gestartet.")
-        page = self._context(device).new_page()
+        context = self._browser.new_context(**_CONTEXT_OPTIONS, **DEVICES[device])
         timeout = settings.REVIEW_PAGE_TIMEOUT_MS
         try:
+            page = context.new_page()
             page.route("**/*", self._allow)
             page.set_default_timeout(timeout)
             response = page.goto(
@@ -221,7 +211,7 @@ class PlaywrightRenderer:
         except Exception as exc:
             return RenderResult(error=f"{type(exc).__name__}: {str(exc)[:300]}")
         finally:
-            page.close()
+            context.close()
 
 
 def new_revision_key() -> str:

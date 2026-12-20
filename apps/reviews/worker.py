@@ -18,6 +18,7 @@ from apps.releases import storage
 from apps.releases.inventory import html_files
 from apps.releases.models import Revision
 
+from . import cache
 from .compare import PageStructure, compare_images, diff_structure, read_structure
 from .isolated import remote_renderer
 from .models import Device, ReviewJob, ReviewPage, ReviewShot
@@ -64,9 +65,10 @@ def playwright_renderer(roots: dict[str, Path]) -> Iterator[Renderer]:
         executor.shutdown(wait=True)
 
 
-def _heartbeat(job: ReviewJob) -> None:
-    job.heartbeat_at = timezone.now()
-    job.save(update_fields=["heartbeat_at", "done_pages"])
+def _lock_attempt(job: ReviewJob) -> None:
+    ReviewJob.objects.select_for_update().get(
+        pk=job.pk, status=ReviewJob.Status.RUNNING, attempts=job.attempts
+    )
 
 
 def requeue_stale_jobs() -> int:
@@ -113,7 +115,9 @@ def run_next_job(factory: RendererFactory = playwright_renderer) -> bool:
     else:
         job.status = ReviewJob.Status.DONE
     job.finished_at = timezone.now()
-    job.save(update_fields=["status", "error", "finished_at"])
+    ReviewJob.objects.filter(
+        pk=job.pk, status=ReviewJob.Status.RUNNING, attempts=job.attempts
+    ).update(status=job.status, error=job.error, finished_at=job.finished_at)
     return True
 
 
@@ -121,14 +125,19 @@ def _inventory(root: Path | None) -> dict[str, Path]:
     return dict(html_files(root)) if root is not None else {}
 
 
-def _root_for(revision: Revision | None) -> Path | None:
+def _root_for(job: ReviewJob, revision: Revision | None) -> Path | None:
     if revision is None:
         return None
-    return storage.artifact_path(revision.artifact_hash)
+    if revision.domain_id != job.domain_id:
+        raise ValueError("Revision gehört nicht zur Review-Domain.")
+    root = storage.artifact_path(job.domain.uuid, revision.artifact_hash)
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("Release fehlt oder ist ungültig.")
+    return root
 
 
 def _save_png(job: ReviewJob, key: str, name: str, data: bytes) -> str:
-    relative = f"{job.pk}/{key}/{name}.png"
+    relative = f"{job.pk}/{job.attempts}/{key}/{name}.png"
     target = Path(settings.REVIEW_ROOT) / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
@@ -136,8 +145,8 @@ def _save_png(job: ReviewJob, key: str, name: str, data: bytes) -> str:
 
 
 def _execute(job: ReviewJob, factory: RendererFactory) -> None:
-    draft_root = _root_for(job.draft)
-    base_root = _root_for(job.baseline)
+    draft_root = _root_for(job, job.draft)
+    base_root = _root_for(job, job.baseline)
     draft_inv, base_inv = _inventory(draft_root), _inventory(base_root)
     urls = sorted(set(draft_inv) | set(base_inv))
     if len(urls) > settings.REVIEW_MAX_PAGES:
@@ -149,37 +158,54 @@ def _execute(job: ReviewJob, factory: RendererFactory) -> None:
         lowered.setdefault(url.lower(), []).append(url)
     collisions = {u for group in lowered.values() if len(group) > 1 for u in group}
 
-    pages: dict[str, ReviewPage] = {}
-    for url in urls:
-        pages[url] = ReviewPage.objects.create(
-            job=job,
-            url=url,
-            change_type=ReviewPage.Change.COLLISION
-            if url in collisions
-            else ReviewPage.Change.UNCHANGED,
-            error="URL kollidiert mit einer anderen Datei (Groß-/Kleinschreibung)."
-            if url in collisions
-            else "",
-            processed=url in collisions,
-        )
-    job.total_pages = len(urls)
-    job.done_pages = 0
-    job.save(update_fields=["total_pages", "done_pages"])
-
+    pages = _prepare(job, urls, collisions)
+    pending = [page for page in pages if not page.processed]
+    if not pending:
+        return
     roots: dict[str, Path] = {}
     if draft_root:
         roots[job.draft.uuid.hex] = draft_root
     if base_root and job.baseline:
         roots[job.baseline.uuid.hex] = base_root
-    with factory(roots) as renderer:
-        for url in urls:
-            if url in collisions:
-                job.done_pages += 1
-                _heartbeat(job)
-                continue
-            _process_page(job, pages[url], renderer, draft_inv.get(url), base_inv.get(url))
-            job.done_pages += 1
-            _heartbeat(job)
+    with factory(roots) as inner:
+        renderer = cache.CachedRenderer(job, inner)
+        for page in pending:
+            _process_page(job, page, renderer, draft_inv.get(page.url), base_inv.get(page.url))
+
+
+def _prepare(job: ReviewJob, urls: list[str], collisions: set[str]) -> list[ReviewPage]:
+    profile = cache.profile()
+    existing = {p.url: p for p in job.pages.prefetch_related("shots")}
+    keep = {
+        url for url, p in existing.items() if job.render_profile == profile and cache.reusable(p)
+    }
+    with transaction.atomic():
+        _lock_attempt(job)
+        if existing:
+            job.pages.exclude(url__in=keep.intersection(urls)).delete()
+        new = [
+            ReviewPage(
+                job=job,
+                url=url,
+                processed=url in collisions,
+                change_type=ReviewPage.Change.COLLISION
+                if url in collisions
+                else ReviewPage.Change.UNCHANGED,
+                error="URL kollidiert mit einer anderen Datei (Groß-/Kleinschreibung)."
+                if url in collisions
+                else "",
+            )
+            for url in urls
+            if url not in keep
+        ]
+        existing.update({p.url: p for p in ReviewPage.objects.bulk_create(new)})
+        pages = [existing[url] for url in urls]
+        job.render_profile = profile
+        job.total_pages = len(pages)
+        job.done_pages = sum(p.processed for p in pages)
+        job.heartbeat_at = timezone.now()
+        job.save(update_fields=["render_profile", "total_pages", "done_pages", "heartbeat_at"])
+        return pages
 
 
 def _read(path: Path | None) -> PageStructure | None:
@@ -216,17 +242,23 @@ def _process_page(
     base_file: Path | None,
 ) -> None:
     struct = _structure_change(page, draft_file, base_file)
-    key = hashlib.sha1(page.url.encode(), usedforsecurity=False).hexdigest()[:12]
+    key = hashlib.sha256(page.url.encode()).hexdigest()
     failed = False
     pixel_changed = False
     ctx = _PageContext(job, page, renderer, key, draft_file is not None, base_file is not None)
-    for device in Device.values:
-        shot = _shoot(ctx, device)
+    shots = [_shoot(ctx, device) for device in Device.values]
+    for shot in shots:
         failed = failed or shot.status == ReviewShot.ShotStatus.FAILED
         pixel_changed = pixel_changed or shot.diff_pixels >= settings.REVIEW_MIN_DIFF_PIXELS
     page.struct = _classify(ctx, struct, failed=failed, pixel_changed=pixel_changed)
     page.processed = True
-    page.save()
+    with transaction.atomic():
+        _lock_attempt(job)
+        ReviewShot.objects.bulk_create(shots)
+        page.save()
+        job.done_pages += 1
+        job.heartbeat_at = timezone.now()
+        job.save(update_fields=["heartbeat_at", "done_pages"])
 
 
 @dataclass(frozen=True)
@@ -265,7 +297,6 @@ def _shoot(ctx: _PageContext, device: str) -> ReviewShot:
     if page.redirect_to:
         shot.status = ReviewShot.ShotStatus.SKIPPED
         shot.error = f"Weiterleitung nach {page.redirect_to}"
-        shot.save()
         return shot
     base_png = draft_png = None
     errors: list[str] = []
@@ -276,6 +307,7 @@ def _shoot(ctx: _PageContext, device: str) -> ReviewShot:
             errors.append(f"Vergleichsbasis: {result.error}")
         else:
             shot.baseline_path = _save_png(job, ctx.key, f"{device}-baseline", result.png)
+            shot.checksums["baseline"] = hashlib.sha256(result.png).hexdigest()
     if ctx.has_draft:
         result = ctx.renderer.render(job.draft.uuid.hex, page.url, device)
         draft_png = result.png
@@ -283,6 +315,7 @@ def _shoot(ctx: _PageContext, device: str) -> ReviewShot:
             errors.append(f"Draft: {result.error}")
         else:
             shot.draft_path = _save_png(job, ctx.key, f"{device}-draft", result.png)
+            shot.checksums["draft"] = hashlib.sha256(result.png).hexdigest()
     if errors:
         shot.status = ReviewShot.ShotStatus.FAILED
         shot.error = "; ".join(errors)
@@ -290,5 +323,5 @@ def _shoot(ctx: _PageContext, device: str) -> ReviewShot:
         diff = compare_images(base_png, draft_png, settings.REVIEW_PIXEL_TOLERANCE)
         shot.diff_pixels, shot.diff_ratio = diff.pixels, diff.ratio
         shot.diff_path = _save_png(job, ctx.key, f"{device}-diff", diff.image)
-    shot.save()
+        shot.checksums["diff"] = hashlib.sha256(diff.image).hexdigest()
     return shot

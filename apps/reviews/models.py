@@ -32,6 +32,7 @@ class ReviewJob(models.Model):
     total_pages = models.PositiveIntegerField(default=0)
     done_pages = models.PositiveIntegerField(default=0)
     attempts = models.PositiveIntegerField(default=0)
+    render_profile = models.CharField(max_length=64, blank=True)
     error = models.TextField(blank=True)
     expected_paths = models.JSONField(default=list, blank=True)
     expected_set_by = models.ForeignKey(
@@ -112,6 +113,7 @@ class ReviewShot(models.Model):
     baseline_path = models.CharField(max_length=300, blank=True)
     draft_path = models.CharField(max_length=300, blank=True)
     diff_path = models.CharField(max_length=300, blank=True)
+    checksums = models.JSONField(default=dict, blank=True)
     error = models.TextField(blank=True)
 
     class Meta:

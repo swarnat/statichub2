@@ -53,7 +53,7 @@ def test_empty_installation_passes(db: None) -> None:
 def test_missing_artifact_is_reported(domain: Domain) -> None:
     revision = domain.live_revision
     assert revision is not None
-    shutil.rmtree(storage.artifact_path(revision.artifact_hash))
+    shutil.rmtree(storage.artifact_path(domain.uuid, revision.artifact_hash))
     report = restore.check()
     assert not report.ok
     assert any("Artefakt von Revision 1 fehlt" in p for p in report.problems)
@@ -97,3 +97,10 @@ def test_unreadable_secrets_after_restore_with_wrong_key(domain: Domain, setting
         "production/API_TOKEN ist nicht lesbar (secret_unreadable)" in p for p in report.problems
     )
     assert "streng-geheim" not in " ".join(report.problems)
+
+
+def test_modified_artifact_detected(domain: Domain) -> None:
+    page = storage.live_path(domain.uuid) / "index.html"
+    page.chmod(0o644)
+    page.write_bytes(b"changed")
+    assert any("Prüfsummenfehler" in problem for problem in restore.check().problems)

@@ -26,6 +26,8 @@ compose exec -T postgres pg_restore -U statichub_app -d statichub --clean --if-e
 
 compose run --rm --no-deps -T --entrypoint tar django -C /data -xf - < "$SRC/releases-$STAMP.tar"
 
+compose run --rm --no-deps --entrypoint python django manage.py migrate --noinput
+compose run --rm --no-deps --entrypoint python django manage.py scope_artifacts
 compose run --rm --no-deps --entrypoint python django manage.py reconcile_releases
 compose run --rm --no-deps --entrypoint python django manage.py verify_restore
 echo "Restore $STAMP eingespielt und geprüft. Jetzt: docker compose up -d"

@@ -46,11 +46,18 @@ docker compose logs --tail 100 review-worker
 
 Hängengebliebene Jobs (Worker abgestürzt, Heartbeat älter als `STATICHUB_REVIEW_STALE_AFTER_SECONDS`) werden automatisch neu eingereiht. SIGTERM beendet den Worker nach dem laufenden Job.
 
+### Vergleichsbilder und Wiederaufnahme
+
+Neue Drafts werden für jede URL und beide Geräte frisch gerendert. Für die Live-Seite darf der Worker ein erfolgreiches Bild aus einem abgeschlossenen Review derselben Domain und Revision übernehmen. URL, Gerät, Renderprofil und SHA-256 des gespeicherten Bildes müssen stimmen. Das Profil berücksichtigt unter anderem Browser, Fonts im Docker-Image, Rendercode und Vergleichseinstellungen. Bei fehlenden oder beschädigten Bildern rendert der Worker die betroffene Ansicht erneut. Pro Job bleiben eigene Bilddateien erhalten. Bei zeitabhängigen Inhalten kann ein gespeichertes Live-Bild älter sein. Ein manueller Neustart erzeugt beide Seiten neu.
+
+Nach einem Prozessabbruch übernimmt der nächste Versuch nur abgeschlossene Seiten mit vollständigen, geprüften Bildern und passendem Profil. Unvollständige Seiten werden für beide Geräte wiederholt. Jeder Versuch schreibt in ein eigenes Verzeichnis. Ein überholter Worker kann den neueren Versuch nicht abschließen. Beim ersten Neustart nach dem Upgrade fehlen alten Ergebnissen die Prüfsummen. Angefangene Reviews werden dann vollständig neu verarbeitet.
+
 ### Einstellungen
 
 | Variable | Bedeutung |
 |---|---|
 | `STATICHUB_REVIEW_GATE` | Sperre aktiv (Standard: an). Nur für Tests abschalten. |
+| `STATICHUB_REVIEW_CACHE_VERSION` | Bei zusätzlichen Änderungen der Renderumgebung den Wert erhöhen und den Review-Worker neu erstellen. Standard ist 1. |
 | `STATICHUB_REVIEW_ROOT` | Speicherort der Screenshots |
 | `STATICHUB_REVIEW_MAX_PAGES` | Maximale Seitenzahl je Review. Mehr Seiten lassen den Job fehlschlagen. |
 | `STATICHUB_REVIEW_MIN_DIFF_PIXELS` | Ab so vielen abweichenden Pixeln gilt eine Seite als geändert |
@@ -63,7 +70,7 @@ Hängengebliebene Jobs (Worker abgestürzt, Heartbeat älter als `STATICHUB_REVI
 
 - Der Browser lädt beide Revisionen von einem internen Server auf `127.0.0.1`, jede unter `<revisions-uuid>.localhost`. Er erreicht weder Caddy noch Django, hat keine Admin-Sitzung und erzeugt keine Besucherstatistik.
 - Im Produktionscontainer sind externe Hosts immer gesperrt. Die Allowlist gilt nur im lokalen Betrieb. Die Sperre gilt doppelt: per DNS-Regel des Browsers und per Request-Abfangung.
-- Feste Umgebung: Locale `de-DE`, Zeitzone `Europe/Berlin`, reduzierte Bewegung, abgeschaltete Animationen, feste Viewports. Gleicher Browser und gleiche Seite liefern byte-gleiche Screenshots.
+- Feste Umgebung: Locale `de-DE`, Zeitzone `Europe/Berlin`, reduzierte Bewegung, abgeschaltete Animationen, feste Viewports. Jede Aufnahme startet in einem frischen Browserkontext.
 - Screenshots sind nur für Mitglieder mit dem Recht „Freigeben“ der jeweiligen Domain abrufbar.
 
 ## Grenzen

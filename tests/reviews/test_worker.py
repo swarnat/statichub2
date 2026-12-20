@@ -15,7 +15,7 @@ from apps.domains.models import DeployToken, Domain, DomainMembership
 from apps.releases.errors import StaleReviewError
 from apps.releases.models import Revision
 from apps.releases.services import UploadMeta, accept_upload, approve_draft, rollback_revision
-from apps.reviews import services
+from apps.reviews import services, worker
 from apps.reviews.models import ReviewJob, ReviewPage, ReviewShot
 from apps.reviews.worker import claim_next, requeue_stale_jobs, run_next_job
 from tests.releases.helpers import make_zip
@@ -397,3 +397,72 @@ def test_summary_counts(domain: Domain) -> None:
     assert str(job).startswith("Review")
     assert str(job.pages.first()).startswith("/")
     assert "desktop" in str(ReviewShot.objects.first())
+
+
+def test_cache_exact_revision(domain: Domain, reviewer: Any, settings: Any) -> None:
+    base = deploy(domain, site())
+    initial = run(domain, base)
+    approve_draft(reviewer, domain, base, None)
+    domain.refresh_from_db()
+    draft = deploy(domain, site({"style.css": b"new{}"}))
+    calls: list[FakeRenderer] = []
+    job = run(domain, draft, make_factory(holder=calls))
+    assert len(calls[0].calls) == 6
+    assert all(key == draft.uuid.hex for key, _, _ in calls[0].calls)
+    assert set(changes(job).values()) == {"changed"}
+    shot = job.pages.get(url="/").shots.get(device="desktop")
+    (settings.REVIEW_ROOT / shot.baseline_path).write_bytes(b"corrupt")
+    calls.clear()
+    run(domain, deploy(domain, site()), make_factory(holder=calls))
+    assert len(calls[0].calls) == 7
+    assert (base.uuid.hex, "/", "desktop") in calls[0].calls
+    assert initial.pages.count() == 3
+    settings.REVIEW_CACHE_VERSION = "new fonts"
+    calls.clear()
+    run(domain, deploy(domain, site()), make_factory(holder=calls))
+    assert len(calls[0].calls) == 12
+
+
+def test_resume_partial_job(domain: Domain, settings: Any) -> None:
+    job = run(domain, deploy(domain, site()))
+    keep = job.pages.get(url="/")
+    partial = job.pages.get(url="/kontakt/")
+    partial.processed = False
+    partial.save()
+    partial.shots.get(device="desktop").delete()
+    lost = job.pages.get(url="/impressum.html").shots.get(device="mobile")
+    (settings.REVIEW_ROOT / lost.draft_path).unlink()
+    job.status = ReviewJob.Status.RUNNING
+    job.heartbeat_at = timezone.now() - timedelta(hours=1)
+    job.save()
+    holder: list[FakeRenderer] = []
+    assert run_next_job(make_factory(holder=holder))
+    assert len(holder[0].calls) == 4
+    assert all(url != "/" for _, url, _ in holder[0].calls)
+    job.refresh_from_db()
+    assert job.pages.get(url="/").pk == keep.pk
+    assert (job.status, job.done_pages, job.attempts) == ("done", 3, 2)
+    assert ReviewShot.objects.filter(page__job=job).count() == 6
+
+
+def test_old_attempt_cannot_commit(domain: Domain) -> None:
+    job = services.enqueue_review(domain, deploy(domain, site()))
+    old = claim_next()
+    assert old
+    ReviewJob.objects.filter(pk=job.pk).update(heartbeat_at=timezone.now() - timedelta(hours=1))
+    assert run_next_job(make_factory())
+    with pytest.raises(ReviewJob.DoesNotExist):
+        worker._execute(old, make_factory())
+    job.refresh_from_db()
+    assert job.status == "done"
+    assert job.pages.count() == 3
+
+
+def test_foreign_revision_rejected(domain: Domain) -> None:
+    other = Domain.objects.create(hostname="different.example.net", mode=Domain.Mode.APPROVAL)
+    job = ReviewJob.objects.create(domain=domain, draft=deploy(other, site()))
+    calls: list[FakeRenderer] = []
+    assert run_next_job(make_factory(holder=calls))
+    job.refresh_from_db()
+    assert job.status == "failed"
+    assert not calls

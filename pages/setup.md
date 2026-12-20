@@ -99,6 +99,10 @@ Für einen ersten Test lege eine Website mit passendem DNS-Eintrag im Direktmodu
 
 ## Updates einspielen
 
+Beim ersten Wechsel zum domainbezogenen Speicher ein Wartungsfenster einplanen. Uploads pausieren und die Jobs abschließen lassen. Vor dem Update Compose-Datei und Restore-Skript aktualisieren und die Datensicherung prüfen. Alte und neue Artefakte liegen zunächst parallel auf dem Volume. Plane zusätzlich Platz für die Daten jeder Domain und die größte entpackte Revision ein. Stoppe vor der Migration die bisherigen Worker und die API mit `docker compose down` nach dem Backup. Verzichte auf `-v`.
+
+Der Django-Start übernimmt bestehende Revisionen per `scope_artifacts`. Er prüft alte Inhalte und Kopien, erstellt je Domain eigene Hardlinks und ersetzt jeden Revisionsverweis atomar. Bei Fehlern die Logs mit `docker compose logs django` prüfen, die Ursache beheben und den Start wiederholen. Bereits übernommene Artefakte bleiben erhalten. Die ursprünglichen globalen Webroots bleiben zur Sicherheit liegen. Nach der Migration `docker compose exec django python manage.py verify_restore` ausführen und die Live- und Draft-Seiten prüfen.
+
 Erstelle zuerst ein [Backup](betrieb.md#backup-und-restore). Behalte deine `.env` und führe im Installationsverzeichnis diese Befehle aus.
 
 ```bash

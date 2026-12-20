@@ -127,7 +127,7 @@ def process_archive(
     extracted_dir = staging / "content"
     extracted_dir.mkdir(mode=0o755)
     extracted = extract_archive(archive.path, extracted_dir)
-    artifact = storage.install_artifact(extracted_dir, extracted.content_hash)
+    artifact = storage.install_artifact(domain.uuid, extracted_dir, extracted.files)
     hosts = {domain.hostname, domain.draft_hostname}
     report = analyze_site(artifact, hosts)
     return _register_revision(token, meta, archive, extracted, report)

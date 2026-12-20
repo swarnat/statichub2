@@ -60,7 +60,7 @@ def rerun(user: User, job: ReviewJob) -> ReviewJob:
         locked.started_at = None
         locked.finished_at = None
         locked.save()
-    shutil.rmtree(settings.REVIEW_ROOT / str(job.pk), ignore_errors=True)
+        shutil.rmtree(settings.REVIEW_ROOT / str(job.pk), ignore_errors=True)
     return locked
 
 
