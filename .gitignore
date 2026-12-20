@@ -13,3 +13,4 @@ node_modules/
 /var/
 *.sqlite3
 mutants/
+caddy-dns.token

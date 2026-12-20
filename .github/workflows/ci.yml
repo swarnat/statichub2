@@ -124,3 +124,28 @@ jobs:
               process.terminate()
               process.wait(timeout=10)
           PY
+  preview-dns:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        provider: [hetzner, cloudflare]
+    env:
+      STATICHUB_PREVIEW_TLS_MODE: dns
+      STATICHUB_DNS_PROVIDER: ${{ matrix.provider }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: DNS-Modul vorbereiten, wiederverwenden und ohne echten DNS-Zugriff prüfen
+        run: |
+          cd deploy
+          cp env.example .env
+          mv compose.yaml docker-compose.yml
+          cp compose.dns.yaml docker-compose.override.yml
+          printf '%040d' 0 > caddy-dns.token
+          docker compose config --format json | jq -e '.services.django.environment.STATICHUB_CADDY_BIN == "/modules/caddy"'
+          docker compose run --rm --no-deps caddy-modules
+          docker compose run --rm --no-deps caddy-modules
+          printf '*.preview.example.net {\n tls {\n dns %s {env.STATICHUB_DNS_TOKEN}\n }\n respond "OK"\n}\n' \
+            "$STATICHUB_DNS_PROVIDER" > Caddyfile
+          docker compose run --rm --no-deps --entrypoint /modules/caddy \
+            -e STATICHUB_DNS_TOKEN="$(cat caddy-dns.token)" -v "$PWD/Caddyfile:/tmp/Caddyfile:ro" \
+            caddy validate --config /tmp/Caddyfile --adapter caddyfile

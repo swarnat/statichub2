@@ -228,3 +228,9 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Unveränderte Vergleichsbilder nach Prüfung wiederverwenden
 - [x] Abgebrochene Reviews seitenweise fortsetzen und veraltete Versuche abweisen
 - [x] Datei- und Artefaktdeduplizierung pro Domain mit Altbestandsübernahme und Restore-Prüfung
+
+## Optionale Wildcard-Zertifikate für Vorschauen
+
+- [x] On-Demand als Standard erhalten und DNS-01 über einen optionalen Compose-Startdienst anbieten
+- [x] Provider-Modul für Django-Validierung und Caddy aus demselben Volume lesen
+- [x] DNS-Token nur für Caddy bereitstellen, dns_persist bis zur Unterstützung ausdrücklich ablehnen

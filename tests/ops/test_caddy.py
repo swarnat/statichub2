@@ -293,3 +293,47 @@ def test_dynamic_endpoints_are_proxied_with_server_set_headers(db: None) -> None
     assert "rewrite * /internal/functions{uri}" in text
     assert "header_up X-StaticHub-Internal {$STATICHUB_INTERNAL_TOKEN}" in text
     assert "header_up X-StaticHub-Domain " in text
+
+
+@pytest.mark.parametrize("provider", ["cloudflare", "hetzner"])
+def test_wildcard_dns_only_for_preview(
+    domains: tuple[Domain, Domain], settings: Any, provider: str
+) -> None:
+    settings.PREVIEW_TLS_MODE = "dns"
+    settings.DNS_PROVIDER = provider
+    text = render_caddyfile()
+    assert "on_demand" not in text
+    assert "/internal/tls/ask" not in text
+    assert text.count("env.STATICHUB_DNS_TOKEN") == 1
+    preview = text.split("*.preview.example.net {")[1].split("\n}")[0]
+    assert f"dns {provider} {{env.STATICHUB_DNS_TOKEN}}" in preview
+    assert "dns " not in render_caddyfile(RenderOptions(https=False))
+
+
+@pytest.mark.parametrize(
+    ("mode", "provider"), [("dns", ""), ("dns", "hetzner\n}"), ("dns_persist", ""), ("typo", "")]
+)
+def test_bad_tls_mode_preserves_config(
+    db: None, tmp_path: Path, settings: Any, mode: str, provider: str
+) -> None:
+    settings.PREVIEW_TLS_MODE = mode
+    settings.DNS_PROVIDER = provider
+    path = tmp_path / "Caddyfile"
+    path.write_text("before")
+    settings.CADDY_CONFIG_PATH = path
+    with pytest.raises(caddy.CaddyError):
+        caddy.sync()
+    assert path.read_text() == "before"
+
+
+def test_validate_dns_uses_dummy_token(settings: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings.PREVIEW_TLS_MODE = "dns"
+    settings.CADDY_BIN = "caddy"
+    monkeypatch.setenv("STATICHUB_DNS_TOKEN", "not-for-validation")
+
+    def capture(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        assert kwargs["env"]["STATICHUB_DNS_TOKEN"] == "0" * 40
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(subprocess, "run", capture)
+    caddy.validate("test")

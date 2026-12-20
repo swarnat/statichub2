@@ -44,12 +44,13 @@ def _addr(host: str, opts: RenderOptions) -> str:
 def _global(opts: RenderOptions) -> str:
     lines = ["{"]
     if opts.https:
-        lines += [
-            f"\temail {settings.ACME_EMAIL}",
-            "\ton_demand_tls {",
-            f"\t\task http://{settings.DJANGO_UPSTREAM}/internal/tls/ask?token={{$STATICHUB_INTERNAL_TOKEN}}",
-            "\t}",
-        ]
+        lines.append(f"\temail {settings.ACME_EMAIL}")
+        if settings.PREVIEW_TLS_MODE == "on_demand":
+            lines += [
+                "\ton_demand_tls {",
+                f"\t\task http://{settings.DJANGO_UPSTREAM}/internal/tls/ask?token={{$STATICHUB_INTERNAL_TOKEN}}",
+                "\t}",
+            ]
         if settings.CADDY_ADMIN:
             # Nur im internen Container-Netz erreichbar, es wird nie ein Port veröffentlicht.
             lines += [
@@ -93,8 +94,23 @@ def _api_block(opts: RenderOptions) -> str:
 }}"""
 
 
+def _preview_tls() -> str:
+    mode = settings.PREVIEW_TLS_MODE
+    if mode == "on_demand":
+        directive = "on_demand"
+    elif mode == "dns":
+        if settings.DNS_PROVIDER not in {"cloudflare", "hetzner"}:
+            raise CaddyError("STATICHUB_DNS_PROVIDER muss cloudflare oder hetzner sein.")
+        directive = f"dns {settings.DNS_PROVIDER} {{env.STATICHUB_DNS_TOKEN}}"
+    elif mode == "dns_persist":
+        raise CaddyError("dns_persist ist reserviert. Caddy unterstützt dns-persist-01 noch nicht.")
+    else:
+        raise CaddyError("STATICHUB_PREVIEW_TLS_MODE muss on_demand oder dns sein.")
+    return f"\ttls {{\n\t\t{directive}\n\t}}\n"
+
+
 def _preview_block(opts: RenderOptions) -> str:
-    tls = "\ttls {\n\t\ton_demand\n\t}\n" if opts.https else ""
+    tls = _preview_tls() if opts.https else ""
     addr = _addr("*." + settings.PREVIEW_BASE_DOMAIN, opts)
     return f"""{addr} {{
 {tls}	encode zstd gzip
@@ -158,6 +174,9 @@ def _caddy_cmd(*args: str) -> list[str]:
 
 def _run(cmd: list[str]) -> None:
     env = {**os.environ, "STATICHUB_INTERNAL_TOKEN": settings.INTERNAL_TOKEN or "unset"}
+    # validate provisioniert Provider lokal. Nur der Caddy-Server erhält den echten Wert.
+    if settings.PREVIEW_TLS_MODE == "dns":
+        env["STATICHUB_DNS_TOKEN"] = "0" * 40
     try:
         result = subprocess.run(  # nosec B603  # noqa: S603
             cmd, capture_output=True, text=True, timeout=_TIMEOUT, check=False, env=env

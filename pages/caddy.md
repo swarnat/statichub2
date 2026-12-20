@@ -35,7 +35,53 @@ Neue Produktionsdomains müssen vor der Auslieferung im Portal registriert sein,
 
 - **Produktionsdomains:** Caddy holt die Zertifikate automatisch (ACME), sobald die Domain in der Konfiguration steht. Dafür müssen Port 80 und 443 erreichbar und der DNS-Eintrag gesetzt sein.
 - **Preview-Hosts:** Standardmäßig nutzt Caddy On-Demand-TLS. Vor jeder Zertifikatsanfrage fragt Caddy den internen Endpunkt `/internal/tls/ask`. Django antwortet nur für registrierte Hosts mit 200, für alles andere mit 404. Der Endpunkt verlangt zusätzlich das Token aus `STATICHUB_INTERNAL_TOKEN` und ist öffentlich über Caddy nicht erreichbar.
-- **Wildcard-Zertifikat (alternativ):** Wer lieber ein Zertifikat für `*.preview.example.net` verwendet, braucht eine DNS-Challenge und ein Caddy-Build mit dem Plugin des DNS-Anbieters. Dann ersetzt man im Preview-Block `tls { on_demand }` durch `tls { dns <anbieter> {env.DNS_API_TOKEN} }`. Das Token gehört in die Umgebung des Caddy-Containers, nie in die Datei.
+- **Wildcard für Vorschauen:** Mit dem optionalen DNS-Modus verwaltet Caddy ein Zertifikat für alle direkten Subdomains der Vorschau. Die Konfiguration der anderen Websites bleibt unverändert. Unbekannte Draft-Adressen werden weiterhin von Django abgewiesen.
+
+## Wildcard über DNS-01 aktivieren
+
+Der Standard `STATICHUB_PREVIEW_TLS_MODE=on_demand` benötigt keine zusätzlichen Dateien. Für `dns` brauchst du den oben gezeigten Wildcard-DNS-Eintrag, Zugang zur DNS-Zone und das folgende Compose-Override. Die Basisdomain selbst wird vom Wildcard-Zertifikat nicht abgedeckt.
+
+1. Wähle genau einen Anbieter und erzeuge ein separates API-Token mit möglichst engem Zugriff.
+
+    | Wert für `STATICHUB_DNS_PROVIDER` | DNS-Zugang |
+    |---|---|
+    | `hetzner` | [Hetzner Cloud DNS](https://github.com/caddy-dns/hetzner), Token mit Lese- und Schreibrecht für das Projekt mit der DNS-Zone. Möglichst ein eigenes Projekt verwenden. |
+    | `cloudflare` | [Cloudflare](https://github.com/caddy-dns/cloudflare), Token mit Zone Read und DNS Edit nur für die betroffene Zone. |
+
+2. Setze in der bestehenden `.env` die folgenden Werte. Das Token selbst gehört ausschließlich in die separate Datei aus Schritt 3.
+
+    ```dotenv
+    STATICHUB_PREVIEW_TLS_MODE=dns
+    STATICHUB_DNS_PROVIDER=hetzner
+    ```
+
+3. Lade das Override neben die `docker-compose.yml` aus dem Setup. Das Beispiel nutzt Bash und fragt das Token ohne Anzeige ab. Vorhandene eigene Overrides vorher zusammenführen.
+
+    ```bash
+    umask 077
+    quelle=https://raw.githubusercontent.com/swarnat/statichub2/main/deploy
+    curl -fsSL "$quelle/compose.dns.yaml" -o docker-compose.override.yml
+    read -rsp 'DNS-Token eingeben: ' dns_token
+    printf '%s' "$dns_token" > caddy-dns.token
+    unset dns_token
+    chmod 600 caddy-dns.token
+    docker compose config --services
+    ```
+
+4. Prüfe, dass `caddy-modules` aufgeführt wird. Starte das neue Image und prüfe die Ausstellung.
+
+    ```bash
+    docker compose pull django caddy caddy-modules
+    docker compose up -d
+    docker compose logs --tail 100 caddy-modules caddy
+    docker compose exec caddy /modules/caddy list-modules | grep dns.providers
+    ```
+
+Der einmalige Dienst `caddy-modules` erstellt mit dem offiziellen Builder und xcaddy eine Caddy-Binärdatei für den gewählten Provider. Dazu braucht er Internetzugang, CPU und freien Speicher. Beim ersten Start kann das einige Minuten dauern. Exit-Code 0 ist normal. Weitere Starts verwenden das Volume `caddy-modules`, solange Caddy-Version, Modulversion und Architektur passen. Bei Updates auch das Override aktualisieren. Die Versionen stehen in `compose.dns.yaml`. Django und Caddy lesen dieselbe Binärdatei. Nur Caddy erhält das DNS-Token. Die lokale Konfigurationsprüfung testet keine DNS-Rechte.
+
+Das Token separat sichern. Es ist nicht Teil von `backup.sh`. Nach einem Restore muss es vor dem Start wieder vorliegen. Nach einer Token-Rotation den Container mit `docker compose up -d --force-recreate caddy` neu erstellen. Bei Anbieterwechsel auch Django neu erstellen. Für die Rückkehr zum Standard das DNS-Override entfernen, `STATICHUB_PREVIEW_TLS_MODE=on_demand` setzen und `docker compose up -d --force-recreate django caddy` ausführen.
+
+`dns_persist` ist für eine spätere Unterstützung von dns-persist-01 reserviert. Die Konfigurationsprüfung lehnt diesen Wert ausdrücklich ab. Es gibt keinen stillen Wechsel auf ein anderes Verfahren.
 
 ## Umgebung
 

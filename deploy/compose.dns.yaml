@@ -1,0 +1,77 @@
+# Optional als docker-compose.override.yml neben docker-compose.yml ablegen.
+services:
+  caddy-modules:
+    image: caddy:2.11.9-builder
+    restart: "no"
+    environment:
+      PROVIDER: ${STATICHUB_DNS_PROVIDER:?DNS-Anbieter fehlt}
+      MODE: ${STATICHUB_PREVIEW_TLS_MODE:?TLS-Modus fehlt}
+      CGO_ENABLED: "0"
+      GOMAXPROCS: "2"
+    volumes:
+      - caddy-modules:/modules
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        test "$$MODE" = dns || { echo "DNS-Override nur im Modus dns verwenden" >&2; exit 1; }
+        case "$$PROVIDER" in
+          cloudflare) plugin=github.com/caddy-dns/cloudflare@v0.2.4 ;;
+          hetzner) plugin=github.com/caddy-dns/hetzner/v2@v2.0.1 ;;
+          *) echo "Unbekannter DNS-Anbieter" >&2; exit 1 ;;
+        esac
+        key="$$CADDY_VERSION-$$plugin-$$(uname -m)"
+        if [ -x /modules/caddy ] && [ "$$(cat /modules/build-id 2>/dev/null)" = "$$key" ] &&
+          /modules/caddy list-modules | grep -Fxq "dns.providers.$$PROVIDER"; then
+          exit 0
+        fi
+        work=$$(mktemp -d /modules/build.XXXXXX)
+        trap 'rm -rf "$$work"' EXIT
+        xcaddy build "$$CADDY_VERSION" --with "$$plugin" --output "$$work/caddy"
+        "$$work/caddy" list-modules | grep -Fx "dns.providers.$$PROVIDER"
+        chmod 755 "$$work/caddy"
+        echo "$$key" > "$$work/build-id"
+        mv -f "$$work/caddy" /modules/caddy
+        mv -f "$$work/build-id" /modules/build-id
+
+  django:
+    environment:
+      STATICHUB_CADDY_BIN: /modules/caddy
+      STATICHUB_PREVIEW_TLS_MODE: ${STATICHUB_PREVIEW_TLS_MODE}
+      STATICHUB_DNS_PROVIDER: ${STATICHUB_DNS_PROVIDER}
+    depends_on:
+      caddy-modules:
+        condition: service_completed_successfully
+    volumes:
+      - caddy-modules:/modules:ro
+
+  caddy:
+    image: caddy:2.11.9
+    depends_on:
+      caddy-modules:
+        condition: service_completed_successfully
+    volumes:
+      - caddy-modules:/modules:ro
+    secrets:
+      - caddy_dns_token
+    environment:
+      PROVIDER: ${STATICHUB_DNS_PROVIDER}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        token=$$(cat /run/secrets/caddy_dns_token)
+        case "$$token" in
+          ''|*[!A-Za-z0-9_-]*) echo "Ungültiges DNS-Token" >&2; exit 1 ;;
+        esac
+        if [ "$$PROVIDER" = cloudflare ]; then
+          printf '%s' "$$token" | grep -Eq '^([A-Za-z0-9_-]{35,50}|cf(ut|at)_[A-Za-z0-9_-]{32,256})$$' ||
+            { echo "Ungültiges Cloudflare-Token" >&2; exit 1; }
+        fi
+        export STATICHUB_DNS_TOKEN="$$token"
+        exec /modules/caddy run --config /caddy-config/Caddyfile --adapter caddyfile
+
+volumes:
+  caddy-modules:
+
+secrets:
+  caddy_dns_token:
+    file: ./caddy-dns.token
