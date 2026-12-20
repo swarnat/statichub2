@@ -1,0 +1,48 @@
+name: StaticHub Deploy-Client
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - deploy/client/**
+      - tests/ops/deploy-client.sh
+      - .github/workflows/deploy-client.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-client-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-client:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: swarnat/statichub:deploy-1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell prüfen
+        run: shellcheck deploy/client/statichub-deploy tests/ops/deploy-client.sh
+      - name: Alpine-Image bauen und ohne Netzwerk testen
+        run: |
+          docker build --pull -t "$IMAGE" deploy/client
+          docker run --rm --network none -v "$PWD/tests/ops:/checks:ro" "$IMAGE" sh /checks/deploy-client.sh
+      - name: Variante ohne Deploy-Image unter BusyBox testen
+        run: |
+          docker run --rm -v "$PWD:/src:ro" alpine:3.23 sh -ec '
+            apk add --no-cache ca-certificates curl jq tar
+            sh /src/tests/ops/deploy-client.sh /src/deploy/client/statichub-deploy
+          '
+      - uses: docker/login-action@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Geprüftes Image versioniert veröffentlichen
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          pinned="$IMAGE-$GITHUB_SHA"
+          docker tag "$IMAGE" "$pinned"
+          docker push "$pinned"
+          docker push "$IMAGE"

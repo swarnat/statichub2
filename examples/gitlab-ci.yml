@@ -1,49 +1,26 @@
-# Kopierbare GitLab-CI-Konfiguration für StaticHub.
-# In GitLab als maskierte Variablen setzen:
-#   STATICHUB_URL    z. B. https://api.example.com
-#   STATICHUB_TOKEN  Deploy-Token der Domain (nur Upload-Recht)
-variables:
-  OUTPUT_DIR: dist          # frei wählbar: public, build, _site, out, ...
-
+# STATICHUB_TOKEN als geschützte Variable für die Umgebung production hinterlegen.
 stages: [build, deploy]
 
 build:
   stage: build
+  image: node:24-bookworm
   script:
-    - echo "Hier den projektspezifischen Build ausführen, z. B. npm ci && npm run build"
+    - npm ci
+    - npm run build
   artifacts:
-    paths: [$OUTPUT_DIR]
+    paths: [dist/]
+    expire_in: 1 day
 
 deploy:
   stage: deploy
-  image: alpine:3.20
+  image: swarnat/statichub:deploy-1
+  variables:
+    STATICHUB_URL: https://api.example.com
   needs: [build]
+  environment: production
+  resource_group: statichub-production
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  before_script:
-    - apk add --no-cache curl tar jq
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
-    - tar -czf site.tar.gz -C "$OUTPUT_DIR" .
-    - |
-      set -eu
-      response=$(curl --fail-with-body --silent --show-error \
-        -X POST "$STATICHUB_URL/api/v1/deployments/" \
-        -H "Authorization: Bearer $STATICHUB_TOKEN" \
-        -H "Idempotency-Key: $CI_PIPELINE_ID-$CI_JOB_ID" \
-        -H "X-StaticHub-Commit: $CI_COMMIT_SHA" \
-        -H "X-StaticHub-Pipeline: $CI_PIPELINE_URL" \
-        -H "X-StaticHub-SHA256: $(sha256sum site.tar.gz | cut -d' ' -f1)" \
-        -H "Content-Type: application/octet-stream" \
-        --data-binary @site.tar.gz)
-      path=$(printf '%s' "$response" | jq -er '.status_url')
-      for attempt in $(seq 1 300); do
-        result=$(curl --max-time 20 --fail-with-body --silent --show-error \
-          -H "Authorization: Bearer $STATICHUB_TOKEN" "$STATICHUB_URL$path")
-        case $(printf '%s' "$result" | jq -er '.status') in
-          completed) echo "$result"; exit 0 ;;
-          queued|running) sleep 2 ;;
-          *) echo "$result" >&2; exit 1 ;;
-        esac
-      done
-      echo "Zeitlimit für Deployment überschritten" >&2
-      exit 1
+    - export DEPLOY_COMMIT="$CI_COMMIT_SHA" DEPLOY_RUN="$CI_PIPELINE_URL"
+    - statichub-deploy

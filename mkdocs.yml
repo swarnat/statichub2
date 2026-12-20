@@ -26,3 +26,7 @@ markdown_extensions:
   - admonition
   - pymdownx.superfences
   - tables
+  - pymdownx.snippets:
+      base_path: [deploy/client]
+      check_paths: true
+      restrict_base_path: true

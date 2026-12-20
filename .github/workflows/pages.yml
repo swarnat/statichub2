@@ -2,7 +2,7 @@ name: Docs
 on:
   push:
     branches: [main]
-    paths: ["pages/**", "mkdocs.yml"]
+    paths: ["pages/**", "mkdocs.yml", "deploy/client/statichub-deploy"]
   workflow_dispatch:
 
 permissions:
