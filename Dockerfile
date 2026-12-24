@@ -3,7 +3,7 @@
 FROM caddy:2 AS caddy
 FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
