@@ -63,5 +63,6 @@ def test_create_and_limits():
     ],
 )
 def test_paths_even_without_scope_limit(name):
+    workspace = Workspace({}, writable=None)
     with pytest.raises(ValueError, match="Quellpfad"):
-        Workspace({}, writable=None).create_file(name, "invalid")
+        workspace.create_file(name, "invalid")

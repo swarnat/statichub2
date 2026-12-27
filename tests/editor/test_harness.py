@@ -34,6 +34,7 @@ from apps.editor.workspace import Workspace
 from apps.functions.crypto import encrypt, generate_key
 from apps.releases.errors import InvalidArchiveError
 from apps.reviews import isolated
+from apps.reviews.compare import parse_structure
 from apps.reviews.render import PlaywrightRenderer
 
 
@@ -587,3 +588,18 @@ def test_reject_unsolicited_image(url, setup_run, client, data):
     gateway = agent.Gateway(run, images=True)
     with pytest.raises(HarnessError, match="nicht autorisiert"):
         gateway({"kind": "image", "args": {"prompt": "Photo", "filename": "x"}})
+
+
+@pytest.mark.parametrize(
+    ("base", "missing"),
+    [
+        ('<base href="/">', set()),
+        ('<base href="../"><base href="other/">', set()),
+        ('<base href="https://external.example/">', set()),
+        ('<base href=""><base href="/">', {"Link fehlt: /contact/about/"}),
+        ("", {"Link fehlt: /contact/about/"}),
+    ],
+)
+def test_review_document_base(base, missing):
+    page = parse_structure(base + '<a href="about/">About</a>')
+    assert review.missing("/contact/", page, {"about/index.html": b"About"}) == missing

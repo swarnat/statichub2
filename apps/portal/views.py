@@ -800,31 +800,44 @@ def _draft_context(request: HttpRequest, domain: Domain, *, submit: bool = False
     if run:
         if submit:
             messages.error(request, "Bitte zuerst die laufende Bearbeitung beenden.")
-        review = EditReview.objects.filter(suggestion__turn=run.turn, suggestion__run=run).first()
-        publication = Publication.objects.filter(turn=run.turn).first()
-        context.update(
-            publication=publication,
-            target=repo.branch,
-            revision=Revision.objects.filter(domain=domain, git_commit=publication.merged).first()
-            if publication and publication.merged
-            else None,
-            can_publish=has_domain_permission(
-                request.user, domain, DomainPermission.PUBLISH_SOURCE
-            ),
-            unexpected=review and review.shots.filter(unexpected=True).exists(),
-            issues=review and review.shots.exclude(issues=[]).exists(),
-            review=review,
-            shots=review.shots.defer("before", "after", "difference")
-            if review and review.finished and not review.error
-            else [],
-            run=run,
-            suggestions=run.suggestions.defer("changes").order_by("-pk"),
-            attachments=draft.media.defer("payload") if draft else [],
-        )
+        _add_run_context(request, repo, run, context)
         return context
     if not probe or not probe.commit:
         return context
     return _draft_form(request, repo, probe, context, submit=submit)
+
+
+def _add_run_context(
+    request: HttpRequest, repo: SourceRepository, run: EditRun, context: dict[str, Any]
+) -> None:
+    domain = repo.domain
+    review = EditReview.objects.filter(suggestion__turn=run.turn, suggestion__run=run).first()
+    publication = Publication.objects.filter(turn=run.turn).first()
+    context.update(
+        publication=publication,
+        target=repo.branch,
+        revision=Revision.objects.filter(domain=domain, git_commit=publication.merged).first()
+        if publication and publication.merged
+        else None,
+        can_publish=has_domain_permission(request.user, domain, DomainPermission.PUBLISH_SOURCE),
+        unexpected=review and review.shots.filter(unexpected=True).exists(),
+        issues=review and review.shots.exclude(issues=[]).exists(),
+        review=review,
+        shots=review.shots.defer("before", "after", "difference")
+        if review and review.finished and not review.error
+        else [],
+        run=run,
+        suggestions=run.suggestions.defer("changes").order_by("-pk"),
+        attachments=run.draft.media.defer("payload"),
+    )
+
+
+def _discard_editor_draft(request: HttpRequest, draft: EditDraft | None) -> None:
+    if draft and request.POST.get("version") == draft.updated.isoformat():
+        draft.delete()
+        messages.success(request, "Auftragsentwurf verworfen.")
+    else:
+        messages.error(request, "Der Entwurf wurde inzwischen geändert.")
 
 
 def _draft_form(
@@ -837,11 +850,7 @@ def _draft_form(
 ) -> dict[str, Any]:
     draft: EditDraft | None = context["draft"]
     if submit and request.POST.get("action") == "discard":
-        if draft and request.POST.get("version") == draft.updated.isoformat():
-            draft.delete()
-            messages.success(request, "Auftragsentwurf verworfen.")
-        else:
-            messages.error(request, "Der Entwurf wurde inzwischen geändert.")
+        _discard_editor_draft(request, draft)
         return {"saved": True}
     form = DraftForm(request.POST if submit else None, probe=probe, instance=draft)
     if submit and form.is_valid():

@@ -275,3 +275,4 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [ ] Abgleich nach unterbrochener PR/MR-Erstellung automatisieren. Bis dahin Git-Stand manuell prüfen.
 - [x] CVE-2026-137940 ausschließlich für Pillow 13.0.0 ausnehmen und tägliche uv-Updates einrichten
 - [ ] Nach dem ersten korrigierten Pillow-Update die inaktive Ausnahme aus dem Audit entfernen.
+- [x] PR #25 · Relative Links je Dokumentbasis prüfen und Hinweise aus der ersten Analyse bearbeiten.

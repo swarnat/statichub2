@@ -146,40 +146,48 @@ def test_github_subtree(repo, api):
 )
 def test_bad_gitlab_tree(repo, api, entries):
     api(BRANCH, entries)
+    reader = GitReader(repo)
     with pytest.raises(GitError):
-        GitReader(repo).inventory()
+        reader.inventory()
 
 
 def test_github_incomplete(repo, api):
     repo.provider = "github"
     api(GH_BRANCH, tree([]), GH_BRANCH, {"truncated": True})
+    reader = GitReader(repo)
     with pytest.raises(GitError, match="nicht gefunden"):
-        GitReader(repo).inventory()
+        reader.inventory()
     repo.webroot = ""
+    reader = GitReader(repo)
     with pytest.raises(GitError, match="gekürzt"):
-        GitReader(repo).inventory()
+        reader.inventory()
 
 
 def test_bad_blob(repo, api, monkeypatch):
     api(BRANCH, [blob()], b"wrong", BRANCH, [blob(data=b"\xff")], b"\xff", BRANCH, [blob()], HTML)
+    reader = GitReader(repo)
     with pytest.raises(GitError, match="Objekt-ID"):
-        GitReader(repo).checkout(writable=None)
+        reader.checkout(writable=None)
+    reader = GitReader(repo)
     with pytest.raises(GitError, match="UTF-8"):
-        GitReader(repo).checkout(writable=None)
+        reader.checkout(writable=None)
     monkeypatch.setattr(git, "MAX_TOTAL", 2)
+    reader = GitReader(repo)
     with pytest.raises(GitError, match="Größenlimit"):
-        GitReader(repo).checkout(writable=None)
+        reader.checkout(writable=None)
 
 
 def test_no_redirect_or_token_leak(repo, api):
     conn = api(b"private", status=302)
+    reader = GitReader(repo)
     with pytest.raises(GitError, match="HTTP 302") as exc:
-        GitReader(repo).inventory()
+        reader.inventory()
     assert "private" not in str(exc.value)
     assert conn.request.call_count == 1
     conn.request.side_effect = OSError("dummy-key")
+    reader = GitReader(repo)
     with pytest.raises(GitError, match="TLS"):
-        GitReader(repo).inventory()
+        reader.inventory()
     assert conn.close.call_count == 2
 
 

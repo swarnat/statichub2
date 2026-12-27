@@ -25,6 +25,7 @@ from .models import SourceRepository
 from .validators import validate_branch, validate_directory, validate_endpoint, validate_project
 from .workspace import MAX_FILE_BYTES, SOURCE_TYPES, Workspace
 
+JSON_MIME = "application/json"
 MAX_METADATA = 8 * 1024 * 1024
 MAX_ENTRIES = 20000
 MAX_TOTAL = 100 * 1024 * 1024
@@ -79,6 +80,20 @@ class Inventory:
     modes: dict[str, str] = field(default_factory=dict)
 
 
+def _is_website_file(name: str, entry: dict[str, Any]) -> bool:
+    if entry["type"] == "tree" and entry["mode"] == "040000":
+        return False
+    if entry["type"] != "blob" or entry["mode"] not in ("100644", "100755"):
+        raise GitError("Verknüpfungen und Submodule sind im Website-Ordner gesperrt.")
+    path = PurePosixPath(name)
+    if (
+        any(part.startswith(".") for part in path.parts)
+        or path.suffix.lower() not in SOURCE_TYPES | ASSETS
+    ):
+        return False
+    return not (path.parts[0].lower() == "media" and path.suffix.lower() in SOURCE_TYPES)
+
+
 def _inventory(commit: str, entries: Iterator[dict[str, Any]], prefix: str) -> Inventory:
     blobs: dict[str, str] = {}
     pages: dict[str, str] = {}
@@ -90,18 +105,9 @@ def _inventory(commit: str, entries: Iterator[dict[str, Any]], prefix: str) -> I
             raise GitError("Zu viele oder doppelte Einträge im Git-Baum.")
         seen.add(name)
         modes[name] = entry["mode"]
-        if entry["type"] == "tree" and entry["mode"] == "040000":
+        if not _is_website_file(name, entry):
             continue
-        if entry["type"] != "blob" or entry["mode"] not in ("100644", "100755"):
-            raise GitError("Verknüpfungen und Submodule sind im Website-Ordner gesperrt.")
         path = PurePosixPath(name)
-        if (
-            any(part.startswith(".") for part in path.parts)
-            or path.suffix.lower() not in SOURCE_TYPES | ASSETS
-        ):
-            continue
-        if path.parts[0].lower() == "media" and path.suffix.lower() in SOURCE_TYPES:
-            continue
         blobs[name] = _oid(entry.get("sha", entry.get("id")))
         if path.suffix.lower() in {".html", ".htm"}:
             pages[url_for_html_file(name)] = name
@@ -145,7 +151,7 @@ class GitReader:
             {"Authorization": f"Bearer {token}"} if self.github else {"PRIVATE-TOKEN": token}
         )
 
-    def _get(self, path: str, limit: int, accept: str = "application/json") -> bytes:
+    def _get(self, path: str, limit: int, accept: str = JSON_MIME) -> bytes:
         return self._request("GET", self.base + path, limit, accept)
 
     def _request(
@@ -153,7 +159,7 @@ class GitReader:
         method: str,
         path: str,
         limit: int = MAX_METADATA,
-        accept: str = "application/json",
+        accept: str = JSON_MIME,
         body: bytes | None = None,
     ) -> bytes:
         remaining = self.deadline - time.monotonic()
@@ -170,7 +176,7 @@ class GitReader:
                 headers={
                     **self._auth,
                     "Accept": accept,
-                    "Content-Type": "application/json",
+                    "Content-Type": JSON_MIME,
                     "User-Agent": "StaticHub",
                 },
             )

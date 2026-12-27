@@ -44,16 +44,18 @@ def test_formats(fmt, mime):
 
 def test_pdf_validation():
     assert inspect_media.inspect_media(pdf(), "application/pdf") == (None, None)
+    active_pdf = pdf(script=True)
     with pytest.raises(inspect_media.InvalidMediaError):
-        inspect_media.inspect_pdf(pdf(script=True))
+        inspect_media.inspect_pdf(active_pdf)
     with pytest.raises(inspect_media.InvalidMediaError):
         inspect_media.inspect_pdf(b"%PDF-1.6")
 
 
 def test_dimensions(monkeypatch):
     monkeypatch.setattr(inspect_media, "MAX_PIXELS", 10)
+    image = picture()
     with pytest.raises(inspect_media.InvalidMediaError):
-        inspect_media.inspect_media(picture(), "image/png")
+        inspect_media.inspect_media(image, "image/png")
 
 
 def test_private_media(client, site, data):

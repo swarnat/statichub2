@@ -14,7 +14,12 @@ from PIL import Image
 from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
 from apps.releases.inventory import url_for_html_file
-from apps.reviews.compare import compare_images, diff_structure, parse_structure
+from apps.reviews.compare import (
+    PageStructure,
+    compare_images,
+    diff_structure,
+    parse_structure,
+)
 from apps.reviews.isolated import editor_renderer
 from apps.reviews.models import ReviewJob
 from apps.reviews.render import DEVICES, Renderer, RenderResult, new_revision_key
@@ -85,10 +90,13 @@ def sites(review: EditReview) -> tuple[Site, Site]:
     return base, base | files
 
 
-def missing(url: str, links: list[str], files: Site) -> set[str]:
+def missing(url: str, page: PageStructure | None, files: Site) -> set[str]:
+    if page is None:
+        return set()
     errors = set()
-    for link in links:
-        parts = urlsplit(urljoin(url, link))
+    base_url = urljoin(url, page.base_href or "")
+    for link in page.links:
+        parts = urlsplit(urljoin(base_url, link))
         path = unquote(parts.path).lstrip("/")
         if (
             not parts.scheme
@@ -107,6 +115,13 @@ def capture(renderer: Renderer, key: str, url: str, device: str) -> RenderResult
     return shot
 
 
+def pixel_diff(before: RenderResult, after: RenderResult) -> tuple[int, bytes | None]:
+    if not before.png or not after.png:
+        return 0, None
+    delta = compare_images(before.png, after.png, settings.REVIEW_PIXEL_TOLERANCE)
+    return delta.pixels, delta.image
+
+
 def compare_page(
     review: EditReview, renderer: Renderer, versions: dict[str, Site], path: str
 ) -> list[EditShot]:
@@ -116,7 +131,7 @@ def compare_page(
     old = parse_structure(base[path].decode()) if path in base else None
     new = parse_structure(proposal[path].decode())
     structure = diff_structure(old, new)
-    broken = missing(url, new.links, proposal) - (missing(url, old.links, base) if old else set())
+    broken = missing(url, new, proposal) - missing(url, old, base)
     draft = review.suggestion.run.draft
     outside = draft.scope != EditDraft.Scope.SITE and url != draft.path
     results = []
@@ -124,17 +139,8 @@ def compare_page(
         before = capture(renderer, a, url, device) if old else RenderResult()
         after = capture(renderer, b, url, device)
         issues = sorted(broken | (set(after.issues) - set(before.issues)))
-        delta = (
-            compare_images(before.png, after.png, settings.REVIEW_PIXEL_TOLERANCE)
-            if before.png and after.png
-            else None
-        )
-        changed = (
-            not old
-            or structure
-            or issues
-            or (delta and delta.pixels >= settings.REVIEW_MIN_DIFF_PIXELS)
-        )
+        pixels, difference = pixel_diff(before, after)
+        changed = bool(not old or structure or issues or pixels >= settings.REVIEW_MIN_DIFF_PIXELS)
         if changed or url == draft.path or path in review.suggestion.changes:
             results.append(
                 EditShot(
@@ -144,10 +150,10 @@ def compare_page(
                     unexpected=bool(outside and changed),
                     issues=issues,
                     structure=structure,
-                    pixels=delta.pixels if delta else 0,
+                    pixels=pixels,
                     before=before.png,
                     after=after.png or b"",
-                    difference=delta.image if delta else None,
+                    difference=difference,
                 )
             )
     return results

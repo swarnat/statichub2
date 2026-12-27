@@ -24,6 +24,7 @@ class PageStructure:
     links: list[str] = field(default_factory=list)
     forms: list[str] = field(default_factory=list)
     redirect_to: str = ""
+    base_href: str | None = None
 
 
 class _StructureParser(HTMLParser):
@@ -36,6 +37,8 @@ class _StructureParser(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {k: (v or "") for k, v in attrs}
+        if tag == "base" and "href" in values and self.result.base_href is None:
+            self.result.base_href = values["href"].strip()
         if tag == "title":
             self._in_title = True
         elif tag in _SKIP_TAGS and tag != "head":

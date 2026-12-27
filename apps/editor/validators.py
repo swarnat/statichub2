@@ -31,11 +31,7 @@ def validate_endpoint(value: str) -> None:
 
 def validate_directory(value: str) -> None:
     for part in value.split("/"):
-        if (
-            not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", part)
-            or ".." in part
-            or part.endswith(".")
-        ):
+        if not re.fullmatch(r"\w[\w.-]*", part, re.ASCII) or ".." in part or part.endswith("."):
             raise ValidationError(
                 "Erwartet wird ein relativer Pfad ohne abschließenden Schrägstrich."
             )
