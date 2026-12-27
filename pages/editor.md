@@ -80,6 +80,11 @@ noch die spätere CI. Nach neuen Git-Commits musst du die Liste erneut einlesen.
 Der Worker verwendet für die gesamte Prüfung denselben Commit. Der Website-Ordner
 darf keine Symlinks oder Submodule enthalten. Versteckte Dateien, Konfigurationsdateien
 und Quellen im Medienordner stehen dem Editor nicht zur Bearbeitung zur Verfügung.
+Für den Browser lädt der Worker auch schreibgeschützte Dateien wie CSV oder JSON
+aus dem Website-Ordner. Versteckte Dateien bleiben ausgeschlossen. Verwende
+ausschließlich ein Verzeichnis mit öffentlich auslieferbaren Dateien. Die KI
+erhält nur HTML, CSS und JavaScript außerhalb des Medienordners sowie die
+Metadaten der Entwurfsmedien.
 Die Leseprüfung ist auf 20.000 Einträge begrenzt. Gib bei größeren Repositories
 das Unterverzeichnis der Website an. Eine gekürzte GitHub-Antwort gilt als Fehler.
 

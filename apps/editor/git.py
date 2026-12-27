@@ -31,21 +31,6 @@ MAX_ENTRIES = 20000
 MAX_TOTAL = 100 * 1024 * 1024
 MAX_ASSET = 20 * 1024 * 1024
 PAGE_SIZE = 100
-ASSETS = {
-    ".png",
-    ".jpg",
-    ".jpeg",
-    ".webp",
-    ".gif",
-    ".avif",
-    ".svg",
-    ".ico",
-    ".pdf",
-    ".woff",
-    ".woff2",
-    ".ttf",
-    ".otf",
-}
 INVALID = "Ungültige Antwort des Git-Dienstes."
 
 
@@ -85,13 +70,11 @@ def _is_website_file(name: str, entry: dict[str, Any]) -> bool:
         return False
     if entry["type"] != "blob" or entry["mode"] not in ("100644", "100755"):
         raise GitError("Verknüpfungen und Submodule sind im Website-Ordner gesperrt.")
-    path = PurePosixPath(name)
-    if (
-        any(part.startswith(".") for part in path.parts)
-        or path.suffix.lower() not in SOURCE_TYPES | ASSETS
-    ):
-        return False
-    return not (path.parts[0].lower() == "media" and path.suffix.lower() in SOURCE_TYPES)
+    return not any(part.startswith(".") for part in PurePosixPath(name).parts)
+
+
+def _editable(path: PurePosixPath) -> bool:
+    return path.parts[0].lower() != "media" and path.suffix.lower() in SOURCE_TYPES
 
 
 def _inventory(commit: str, entries: Iterator[dict[str, Any]], prefix: str) -> Inventory:
@@ -109,7 +92,7 @@ def _inventory(commit: str, entries: Iterator[dict[str, Any]], prefix: str) -> I
             continue
         path = PurePosixPath(name)
         blobs[name] = _oid(entry.get("sha", entry.get("id")))
-        if path.suffix.lower() in {".html", ".htm"}:
+        if _editable(path) and path.suffix.lower() in {".html", ".htm"}:
             pages[url_for_html_file(name)] = name
     if not pages:
         raise GitError("Keine HTML-Seiten im Website-Verzeichnis gefunden.")
@@ -249,8 +232,19 @@ class GitReader:
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
             raise GitError(INVALID) from None
 
+    def _blob(self, oid: str, limit: int) -> bytes:
+        if self.github:
+            data = self._get(f"/git/blobs/{oid}", limit, "application/vnd.github.raw+json")
+        else:
+            data = self._get(f"/blobs/{oid}/raw", limit, "application/octet-stream")
+        # SHA-1 ist das Git-Objektformat, kein Sicherheits- oder Passwort-Hash.
+        digest = hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False)
+        if digest.hexdigest() != oid:
+            raise GitError("Git-Datei stimmt nicht mit der Objekt-ID überein.")
+        return data
+
     def checkout(
-        self, *, writable: frozenset[str] | None
+        self, *, writable: frozenset[str] | None, include_assets: bool = True
     ) -> tuple[Inventory, Workspace, dict[str, bytes]]:
         """Quellen und statische Assets ausschließlich per festgehaltener Blob-ID lesen."""
         inventory = self.inventory()
@@ -258,17 +252,12 @@ class GitReader:
         assets: dict[str, bytes] = {}
         remaining = MAX_TOTAL
         for path, oid in inventory.blobs.items():
-            source = PurePosixPath(path).suffix.lower() in SOURCE_TYPES
+            source = _editable(PurePosixPath(path))
+            if not source and not include_assets:
+                continue
             limit = min(remaining, MAX_FILE_BYTES if source else MAX_ASSET)
-            if self.github:
-                data = self._get(f"/git/blobs/{oid}", limit, "application/vnd.github.raw+json")
-            else:
-                data = self._get(f"/blobs/{oid}/raw", limit, "application/octet-stream")
+            data = self._blob(oid, limit)
             remaining -= len(data)
-            # SHA-1 ist das Git-Objektformat, kein Sicherheits- oder Passwort-Hash.
-            digest = hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False)
-            if digest.hexdigest() != oid:
-                raise GitError("Git-Datei stimmt nicht mit der Objekt-ID überein.")
             if source:
                 try:
                     sources[path] = data.decode()

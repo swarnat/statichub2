@@ -49,11 +49,14 @@ class _StructureParser(HTMLParser):
             method = (values.get("method") or "get").lower()
             self.result.forms.append(f"{method.upper()} {values.get('action', '').strip()}")
         elif tag == "meta" and values.get("http-equiv", "").lower() == "refresh":
-            match = _META_REFRESH.match(values.get("content", ""))
-            if match and int(match.group(1)) == 0:
-                self.result.redirect_to = match.group(2).strip()
+            self._refresh(values.get("content", ""))
         if tag in {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section"}:
             self._flush()
+
+    def _refresh(self, content: str) -> None:
+        match = _META_REFRESH.match(content)
+        if match and int(match.group(1)) == 0:
+            self.result.redirect_to = match.group(2).strip()
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "title":

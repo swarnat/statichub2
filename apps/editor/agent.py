@@ -210,7 +210,7 @@ def _record(run: EditRun, result: Json, changes: dict[str, str], diff: str) -> N
 def _execute(run: EditRun) -> None:
     repo = authorize(run)
     allowed = None if run.draft.scope == EditDraft.Scope.SITE else [run.target, *run.extra_paths]
-    inventory, workspace, _ = GitReader(repo).checkout(writable=frozenset())
+    inventory, workspace, _ = GitReader(repo).checkout(writable=frozenset(), include_assets=False)
     if inventory.commit != run.draft.commit:
         raise HarnessError("Zielbranch geändert. Git-Leseprüfung wiederholen.")
     sources = {name: workspace.read_file(name).content for name in workspace.list_files()}

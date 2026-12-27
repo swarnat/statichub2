@@ -13,11 +13,12 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.domains.models import Domain
-from apps.editor import git, worker
+from apps.editor import git, review, worker
 from apps.editor.git import GitError, GitReader
 from apps.editor.git_write import Publisher
 from apps.editor.models import InferenceProfile, Publication, RepositoryCheck, SourceRepository
 from apps.functions.crypto import encrypt, generate_key
+from apps.reviews.compare import parse_structure
 
 API = "https://git.example.org/api/v4"
 COMMIT = "a" * 40
@@ -116,11 +117,12 @@ def test_github_subtree(repo, api):
             ]
         ),
         HTML,
+        HTML,
     )
     inventory, workspace, assets = GitReader(repo).checkout(writable=None)
     assert inventory.pages == {"/contact/": "contact/index.html"}
     assert workspace.list_files() == ["contact/index.html"]
-    assert not assets
+    assert assets == {"media/script.js": HTML}
     calls = conn.request.call_args_list
     assert calls[0].kwargs["headers"]["Authorization"] == "Bearer dummy-key"
     assert calls[1].args[1].endswith(f"/git/trees/{TREE}")
@@ -363,3 +365,18 @@ def test_merge_blocked(repo, api):
     with pytest.raises(GitError, match="geändert"):
         writer.prepare({"dir": b"foo"})
     guard.assert_not_called()
+
+
+def test_read_only_assets_for_review(repo, api):
+    files = {"downloads/prices.csv": b"price", "data.json": b"{}", "no-extension": b"data"}
+    entries = [blob(), *(blob("public/" + k, v) for k, v in files.items()), blob("public/.env")]
+    api(BRANCH, entries, HTML, *files.values())
+    _, workspace, assets = GitReader(repo).checkout(writable=None)
+    assert assets == files
+    assert workspace.list_files() == ["index.html"]
+    links = parse_structure('<a href="downloads/prices.csv">Preise</a>')
+    assert not review.missing("/", links, assets)
+    api(BRANCH, entries, HTML)
+    _, workspace, assets = GitReader(repo).checkout(writable=None, include_assets=False)
+    assert workspace.list_files() == ["index.html"]
+    assert not assets
