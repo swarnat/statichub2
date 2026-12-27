@@ -14,6 +14,21 @@ Alle Prüfungen laufen lokal über pre-commit und in GitHub Actions.
 uv run ruff check . && uv run mypy . && uv run pytest
 ```
 
+## Python-Abhängigkeiten
+
+Dependabot prüft täglich um 05:15 UTC die Python-Abhängigkeiten mit `uv`.
+Eine verfügbare neuere Version schlägt es per Pull Request für das Lockfile vor.
+Prüfe die CI vor dem Merge. Erst das aktualisierte Image und das anschließende
+[Update der Container](betrieb.md) bringen die Änderung auf den Server.
+
+Lokal führt `uv run --frozen python -m scripts.audit` dieselbe Sicherheitsprüfung
+wie die CI aus. Für Pillow 13.0.0 gilt eine Ausnahme für
+[CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9).
+StaticHub verwendet die betroffenen Rechenoperationen in `ImageMath` nicht.
+Jede andere Pillow-Version wird vollständig geprüft. Weitere Sicherheitsmeldungen
+bleiben auch bei 13.0.0 aktiv. Vor dem Einsatz von `ImageMath` muss die Ausnahme
+neu bewertet werden. Mit `uv run pip-audit` siehst du alle Befunde ohne Ausnahme.
+
 ## Mutation-Testing
 
 Coverage zeigt, welche Zeilen laufen, aber nicht, ob die Tests Fehler bemerken. Für die sicherheitsrelevanten Module (Rechteprüfung `apps/domains/permissions.py`, Archiv-Upload `apps/releases/archive.py`) verändert [mutmut](https://github.com/boxed/mutmut) den Code gezielt (zum Beispiel `>` zu `>=`) und prüft, ob mindestens ein Test fehlschlägt.
