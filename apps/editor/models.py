@@ -1,0 +1,409 @@
+"""Englische Promptvorlagen mit unveränderlicher Versionshistorie im Admin."""
+
+import uuid
+from typing import ClassVar
+
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+
+from apps.domains.models import Domain
+
+from .validators import validate_branch, validate_directory, validate_endpoint, validate_project
+
+
+class Purpose(models.TextChoices):
+    SYSTEM = "system", "Grundverhalten"
+    ANALYZE = "analyze_request", "Auftrag analysieren"
+    CLARIFY = "clarification", "Rückfragen"
+    EDIT = "edit_page", "Unterseite bearbeiten"
+    CREATE = "create_page", "Unterseite erstellen"
+    GLOBAL = "global_edit", "Website bearbeiten"
+    IMAGE = "image_generation", "Bild generieren"
+    VALIDATE = "validate_changes", "Änderungen prüfen"
+    SUMMARY = "summarize_changes", "Zusammenfassung"
+
+
+class PromptVersion(models.Model):
+    domain = models.ForeignKey(
+        Domain,
+        verbose_name="Domain",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        help_text="Leer lassen für eine globale Vorlage.",
+    )
+    purpose = models.CharField("Einsatz", choices=Purpose.choices, max_length=32)
+    text = models.TextField(
+        "Prompt (Englisch)", help_text="Nur englische Anweisungen. Keine Zugangsdaten eintragen."
+    )
+    created_at = models.DateTimeField("Erstellt", auto_now_add=True)
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Erstellt von",
+        null=True,
+        on_delete=models.SET_NULL,
+        editable=False,
+    )
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ["-id"]
+        verbose_name = "Promptversion"
+        verbose_name_plural = "Promptversionen"
+        indexes = (models.Index(fields=["domain", "purpose", "-id"]),)
+
+    def __str__(self) -> str:
+        return f"{self.get_purpose_display()} · {self.domain or 'Global'} · #{self.pk}"
+
+
+def prompt_versions(domain: Domain) -> dict[str, int]:
+    """Fixiert je Einsatz die letzte Domainversion oder die globale Version."""
+    versions: dict[str, int] = {}
+    rows = (
+        PromptVersion.objects.filter(models.Q(domain=domain) | models.Q(domain=None))
+        .order_by("domain_id", "purpose", "-id")
+        .distinct("domain_id", "purpose")
+    )
+    for purpose, pk in rows.values_list("purpose", "pk"):
+        # PostgreSQL sortiert NULL aufsteigend zuletzt.
+        versions.setdefault(purpose, pk)
+    missing = set(Purpose.values) - versions.keys()
+    if missing:
+        raise ValueError("Unvollständige Promptkonfiguration.")
+    return versions
+
+
+class Connection(models.Model):
+    endpoint = models.URLField("API-Basisadresse", validators=[validate_endpoint])
+    ciphertext = models.TextField(editable=False, blank=True)
+
+    class Meta:
+        abstract = True
+
+
+class InferenceProfile(Connection):
+    name = models.CharField("Name", unique=True, max_length=100)
+    model = models.CharField("Modell", max_length=160)
+    timeout = models.PositiveIntegerField(
+        "Zeitlimit in Sekunden", default=90, validators=[MinValueValidator(1)]
+    )
+    max_calls = models.PositiveSmallIntegerField("Aufrufe je Auftrag", default=20)
+    max_context = models.PositiveIntegerField("Kontextlimit in Token", default=32768)
+    max_output = models.PositiveIntegerField("Ausgabelimit in Token", default=4096)
+
+    class Meta:
+        verbose_name = "Textprofil"
+        verbose_name_plural = "Textprofile"
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class ImageGenerationProfile(Connection):
+    name = models.CharField("Name", unique=True, max_length=100)
+    model = models.CharField("Modell", max_length=160)
+    timeout = models.PositiveIntegerField(
+        "Zeitlimit in Sekunden", default=180, validators=[MinValueValidator(1)]
+    )
+    quality = models.CharField("Qualität", max_length=40, default="auto")
+    size = models.CharField("Bildgröße", max_length=40, default="auto")
+    output_format = models.CharField(
+        "Ausgabeformat",
+        max_length=4,
+        choices=[("webp", "WebP"), ("png", "PNG"), ("jpeg", "JPEG")],
+        default="webp",
+    )
+
+    class Meta:
+        verbose_name = "Bildprofil"
+        verbose_name_plural = "Bildprofile"
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class SourceRepository(Connection):
+    domain = models.OneToOneField(Domain, on_delete=models.CASCADE, verbose_name="Domain")
+    enabled = models.BooleanField("Editor aktivieren", default=False)
+    provider = models.CharField(
+        "Anbieter", choices=[("github", "GitHub"), ("gitlab", "GitLab")], max_length=6
+    )
+    project = models.CharField(
+        "Projektpfad",
+        max_length=255,
+        validators=[validate_project],
+        help_text="Beispiel: verein/website",
+    )
+    branch = models.CharField(
+        "Zielbranch", max_length=255, default="main", validators=[validate_branch]
+    )
+    webroot = models.CharField(
+        "Website-Verzeichnis",
+        max_length=255,
+        blank=True,
+        validators=[validate_directory],
+        help_text="Beispiel: public. Leer für das Repository-Stammverzeichnis.",
+    )
+    text_profile = models.ForeignKey(
+        InferenceProfile, verbose_name="Textprofil", on_delete=models.PROTECT
+    )
+    image_profile = models.ForeignKey(
+        ImageGenerationProfile,
+        verbose_name="Bildprofil",
+        blank=True,
+        null=True,
+        on_delete=models.PROTECT,
+        help_text="Leer lässt Bildgenerierung deaktiviert.",
+    )
+    images_per_job = models.PositiveSmallIntegerField("Bilder je Auftrag", default=3)
+    images_per_month = models.PositiveIntegerField(
+        "Bilder pro Monat für diese Domain", default=0, help_text="0 sperrt Bildgenerierung."
+    )
+
+    class Meta:
+        verbose_name = "Quellrepository"
+        verbose_name_plural = "Quellrepositorys"
+
+    def __str__(self) -> str:
+        return str(self.domain)
+
+
+class RepositoryCheck(models.Model):
+    """Je Repository nur die letzte angeforderte Leseprüfung."""
+
+    repository = models.OneToOneField(
+        SourceRepository, on_delete=models.CASCADE, related_name="probe"
+    )
+    requested = models.DateTimeField(auto_now_add=True)
+    started = models.DateTimeField(null=True)
+    finished = models.DateTimeField(null=True)
+    error = models.CharField(max_length=250, blank=True)
+    commit = models.CharField(max_length=40, blank=True)
+    pages = models.JSONField(default=dict)
+    media_paths = models.JSONField(default=list)
+
+    def __str__(self) -> str:
+        if self.finished:
+            return self.error or f"{len(self.pages)} Seiten · {self.commit[:12]}"
+        return "Prüfung läuft" if self.started else "Eingereiht"
+
+
+class EditDraft(models.Model):
+    """Privater Auftrag vor Ausführung. Nie ein Deployment-Draft."""
+
+    class Scope(models.TextChoices):
+        PAGE = "page", "Bestehende Unterseite"
+        SITE = "site", "Keine Einschränkung"
+        NEW = "new", "Neue Unterseite"
+
+    domain = models.ForeignKey(Domain, on_delete=models.CASCADE)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    commit = models.CharField(max_length=40)
+    scope = models.CharField(
+        "Bearbeitungsbereich", choices=Scope.choices, max_length=8, default=Scope.PAGE
+    )
+    path = models.CharField("URL-Pfad", max_length=1024, blank=True)
+    location = models.CharField("Welche Stelle?", max_length=500, blank=True)
+    title = models.CharField("Titel der neuen Unterseite", max_length=200, blank=True)
+    allow_images = models.BooleanField(
+        "KI darf Bilder im Rahmen des Kontingents generieren", default=False
+    )
+    instruction = models.TextField("Was möchtest du ändern?", max_length=8000)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["domain", "author"], name="one_private_editor_draft")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.domain} · {self.get_scope_display()}"
+
+
+class EditMedia(models.Model):
+    """Privater Upload. Nur geprüfte Dateien werden für Vorschau und Export freigegeben."""
+
+    draft = models.ForeignKey(EditDraft, on_delete=models.CASCADE, related_name="media")
+    original_name = models.CharField(max_length=255)
+    generated = models.BooleanField(default=False)
+    path = models.CharField(max_length=150)
+    mime = models.CharField(max_length=64)
+    size = models.PositiveIntegerField()
+    payload = models.BinaryField()
+    description = models.CharField(max_length=300, blank=True)
+    width = models.PositiveIntegerField(null=True)
+    height = models.PositiveIntegerField(null=True)
+    started = models.DateTimeField(null=True)
+    finished = models.DateTimeField(null=True)
+    error = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["draft", "path"], name="unique_draft_media_path")
+        ]
+
+    def __str__(self) -> str:
+        return self.path
+
+    @property
+    def ready(self) -> bool:
+        return self.finished is not None and not self.error
+
+
+class ImageUsage(models.Model):
+    """Ein Versuch je Werkzeugaufruf. Auch verworfene Entwürfe zählen zum Monatslimit."""
+
+    call_id = models.UUIDField(unique=True)
+    draft = models.ForeignKey(EditDraft, on_delete=models.SET_NULL, null=True)
+    domain = models.ForeignKey(Domain, on_delete=models.CASCADE)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    created = models.DateTimeField(auto_now_add=True)
+    model = models.CharField(max_length=160)
+    status = models.CharField(
+        max_length=20,
+        default="reserved",
+        choices=[
+            ("reserved", "Reserviert"),
+            ("done", "Erfolgreich"),
+            ("failed", "Fehlgeschlagen"),
+            ("unknown", "Ausgang unklar"),
+        ],
+    )
+    media = models.OneToOneField(EditMedia, on_delete=models.SET_NULL, null=True)
+
+    class Meta:
+        verbose_name = "Bildgenerierung"
+        verbose_name_plural = "Bildgenerierungen"
+        indexes = (models.Index(fields=["domain", "created"]),)
+
+    def __str__(self) -> str:
+        return f"{self.domain} · {self.get_status_display()}"
+
+
+class ImageRequest(models.Model):
+    """Je privatem Entwurf die zuletzt angestoßene Bildanfrage."""
+
+    draft = models.OneToOneField(EditDraft, on_delete=models.CASCADE, related_name="image_request")
+    call_id = models.UUIDField(default=uuid.uuid4, unique=True)
+    version = models.DateTimeField()
+    profile_id = models.PositiveBigIntegerField()
+    endpoint = models.URLField()
+    model = models.CharField(max_length=160)
+    prompt = models.TextField()
+    started = models.DateTimeField(null=True)
+    finished = models.DateTimeField(null=True)
+    error = models.CharField(max_length=250, blank=True)
+
+    def __str__(self) -> str:
+        return str(self.call_id)
+
+
+class EditRun(models.Model):
+    """Ein Bearbeitungslauf auf einem festgehaltenen Entwurf."""
+
+    class State(models.TextChoices):
+        QUEUED = "queued", "Eingereiht"
+        RUNNING = "running", "In Bearbeitung"
+        QUESTION = "question", "Rückfrage"
+        SCOPE = "scope", "Zusätzliche Datei angefordert"
+        READY = "ready", "Vorschlag verfügbar"
+        FAILED = "failed", "Fehlgeschlagen"
+
+    draft = models.OneToOneField(EditDraft, on_delete=models.CASCADE, related_name="run")
+    version = models.DateTimeField()
+    state = models.CharField(max_length=16, choices=State.choices, default=State.QUEUED)
+    requested = models.DateTimeField(auto_now_add=True)
+    heartbeat = models.DateTimeField(null=True)
+    turn = models.UUIDField(default=uuid.uuid4)
+    profile = models.JSONField()
+    prompts = models.JSONField()
+    target = models.CharField(max_length=1024, blank=True)
+    extra_paths = models.JSONField(default=list)
+    pending_path = models.CharField(max_length=1024, blank=True)
+    dialog = models.JSONField(default=list)
+    calls = models.PositiveIntegerField(default=0)
+    tokens = models.PositiveIntegerField(default=0)
+    error = models.CharField(max_length=300, blank=True)
+
+    def __str__(self) -> str:
+        return f"{self.draft} · {self.get_state_display()}"
+
+    @property
+    def busy(self) -> bool:
+        return self.state in {self.State.QUEUED, self.State.RUNNING}
+
+
+class EditSuggestion(models.Model):
+    """Unveränderlicher Zwischenstand je Dialogrunde, getrennt von Releases."""
+
+    run = models.ForeignKey(EditRun, on_delete=models.CASCADE, related_name="suggestions")
+    turn = models.UUIDField(unique=True)
+    created = models.DateTimeField(auto_now_add=True)
+    changes = models.JSONField()
+    diff = models.TextField()
+    summary = models.TextField()
+
+    def __str__(self) -> str:
+        return f"Vorschlag #{self.pk}"
+
+
+class EditReview(models.Model):
+    suggestion = models.OneToOneField(
+        EditSuggestion, on_delete=models.CASCADE, related_name="review"
+    )
+    started = models.DateTimeField(null=True)
+    finished = models.DateTimeField(null=True)
+    error = models.CharField(max_length=300, blank=True)
+    pages = models.PositiveIntegerField(default=0)
+    digest = models.CharField(max_length=64, blank=True, default="")
+
+    def __str__(self) -> str:
+        return f"Browserprüfung #{self.pk}"
+
+
+class EditShot(models.Model):
+    review = models.ForeignKey(EditReview, on_delete=models.CASCADE, related_name="shots")
+    url = models.TextField()
+    device = models.CharField(max_length=10)
+    unexpected = models.BooleanField()
+    issues = models.JSONField(default=list)
+    structure = models.JSONField(default=dict)
+    pixels = models.PositiveIntegerField(default=0)
+    before = models.BinaryField(null=True)
+    after = models.BinaryField()
+    difference = models.BinaryField(null=True)
+
+    def __str__(self) -> str:
+        return f"{self.url} · {self.device}"
+
+
+class Publication(models.Model):
+    """Freigabeprotokoll bleibt nach dem Verwerfen des Dialogs erhalten."""
+
+    class State(models.TextChoices):
+        QUEUED = "queued", "Git-Auftrag eingereiht"
+        RUNNING = "running", "Git-Auftrag läuft"
+        OPEN = "open", "Externe Prüfungen und Freigabe ausstehend"
+        FAILED = "failed", "Git-Stand beim Anbieter prüfen"
+        MERGED = "merged", "Ins Repository übernommen"
+
+    review = models.OneToOneField(EditReview, null=True, on_delete=models.SET_NULL)
+    domain = models.ForeignKey(Domain, on_delete=models.CASCADE)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    turn = models.UUIDField(unique=True)
+    created = models.DateTimeField(auto_now_add=True)
+    started = models.DateTimeField(null=True)
+    state = models.CharField(max_length=16, choices=State.choices, default=State.QUEUED)
+    base = models.CharField(max_length=40)
+    digest = models.CharField(max_length=64)
+    head = models.CharField(max_length=40, blank=True)
+    number = models.PositiveIntegerField(default=0)
+    merged = models.CharField(max_length=40, blank=True)
+    error = models.CharField(max_length=300, blank=True)
+
+    def __str__(self) -> str:
+        return f"{self.domain} · {self.get_state_display()}"
+
+    @property
+    def busy(self) -> bool:
+        return self.state in {self.State.QUEUED, self.State.RUNNING}

@@ -12,6 +12,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from apps.domains.models import DeployToken, Domain, DomainMembership
+from apps.editor.models import ImageGenerationProfile, InferenceProfile, SourceRepository
 from apps.functions import crypto
 from apps.functions.secrets import set_secret
 from apps.ops import restore
@@ -104,3 +105,35 @@ def test_modified_artifact_detected(domain: Domain) -> None:
     page.chmod(0o644)
     page.write_bytes(b"changed")
     assert any("Prüfsummenfehler" in problem for problem in restore.check().problems)
+
+
+def test_editor_credentials(domain: Domain, settings: Any) -> None:
+    profile = InferenceProfile.objects.create(
+        name="local", model="model", endpoint="https://local.example.org"
+    )
+    image = ImageGenerationProfile.objects.create(
+        name="pictures",
+        model="model",
+        endpoint="https://images.example.org",
+        ciphertext=crypto.encrypt("image-example"),
+    )
+    assert str(image) == "pictures"
+    repo = SourceRepository.objects.create(
+        domain=domain,
+        provider="github",
+        project="example/site",
+        endpoint="https://git.example.org",
+        text_profile=profile,
+        image_profile=image,
+        ciphertext=crypto.encrypt("git-example"),
+    )
+    report = restore.check()
+    assert report.ok
+    assert report.secrets == 2
+    settings.SECRETS_KEY = crypto.generate_key()
+    errors = restore.check().problems
+    assert len(errors) == 2
+    assert any("Quellrepository" in item for item in errors)
+    assert any("Bildprofil" in item for item in errors)
+    for value in (repo.ciphertext, image.ciphertext, "image-example", "git-example"):
+        assert value not in str(errors)

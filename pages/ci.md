@@ -71,7 +71,7 @@ Diese Variablen gelten für das Deploy-Image und das Shell-Skript. Beim direkten
 | `STATICHUB_URL` | Pflicht, zum Beispiel `https://api.example.com`. |
 | `STATICHUB_TOKEN` | Pflicht, Secret der Zieldomain. |
 | `STATICHUB_OUTPUT_DIR` | Standard `dist`. Ein Pfad als erstes Argument hat Vorrang. |
-| `DEPLOY_COMMIT` | Optionaler Commit-Hash für die Revisionshistorie. |
+| `DEPLOY_COMMIT` | Commit-Hash für die Revisionshistorie. Übermittle für die Zuordnung im KI-Editor die vollständige Commit-ID des Zielbranches nach dem Merge. |
 | `DEPLOY_RUN` | Eindeutige, öffentliche Laufkennung pro Ziel, etwa eine Pipeline-URL. Fehlt sie, erzeugt der Client eine zufällige Kennung. |
 
 Beide Varianten benötigen im temporären Verzeichnis Platz für das komprimierte Archiv. Beide senden ein `tar.gz` mit SHA-256-Prüfsumme. Die Kennung bestimmt den Idempotenzschlüssel. Bei einem wiederholten Upload mit gleicher Kennung erwartet StaticHub ein bytegleiches Archiv. Verwende dafür denselben Client und dasselbe Build-Artefakt. Für einen neuen Build wähle eine neue Kennung.

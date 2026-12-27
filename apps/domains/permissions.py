@@ -12,6 +12,8 @@ class DomainPermission(StrEnum):
     """Rechte pro Domain. Deploy-Tokens besitzen keines davon."""
 
     REVIEW = "can_review"
+    EDIT_SOURCE = "can_edit_source"
+    PUBLISH_SOURCE = "can_publish_source"
     STATS = "can_view_stats"
     FUNCTIONS = "can_configure_functions"
 

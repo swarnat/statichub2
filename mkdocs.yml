@@ -13,6 +13,7 @@ nav:
   - Setup: setup.md
   - Lokales Setup: lokales-setup.md
   - Benutzerportal: portal.md
+  - KI-Editor konfigurieren: editor.md
   - Deployment und Rollback: deployment.md
   - CI/CD-Integrationen: ci.md
   - Freigabemodus und Vorschau: freigabe.md

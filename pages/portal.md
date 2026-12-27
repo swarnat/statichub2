@@ -16,6 +16,20 @@ Jeder Benutzer sieht nur Domains, an denen er Mitglied ist. Plattform-Admins (Su
 
 Alle Prüfungen laufen serverseitig am konkreten Objekt. Ein ausgeblendeter Knopf ist nie die einzige Sicherung.
 
+## KI-Editor
+
+Bei aktiviertem Editor und dem Recht **Website-Quellen bearbeiten** erscheint der Reiter **KI-Editor**. Fehlt die Seitenliste, muss ein Plattform-Admin den [Git-Lesezugriff prüfen](editor.md#git-lesezugriff-prufen).
+
+Wähle eine vorhandene Seite anhand ihres URL-Pfads, **Keine Einschränkung** für eine globale Änderung oder **Neue Unterseite** mit einem freien Pfad wie `/team/` und einem Titel. Beschreibe die gewünschte Stelle und die Änderung. **Entwurf speichern** merkt sich deinen Auftrag pro Domain. Andere Mitglieder sehen ihn nicht. Eine Änderung in einem zweiten Browserfenster erfordert erneutes Laden. **Entwurf verwerfen** löscht nur diesen privaten Entwurf. Die aktive Vorschau und die Live-Website bleiben unverändert.
+
+Du kannst [Bilder und PDF-Dateien](editor.md#medien-in-auftragsentwurfen) mitspeichern. Nach der Prüfung durch den Editor-Worker siehst du die privaten Medien und die vorgesehenen Website-Pfade.
+
+Ist ein Bildprofil mit freiem Kontingent eingerichtet, kannst du [ein Bild generieren lassen](editor.md#bilder-generieren). Bei aktiviertem Bildschalter kann die KI auch während der Bearbeitung selbstständig kostenpflichtige Bilder innerhalb des Kontingents anfordern.
+
+Mit **Änderung mit KI vorbereiten** startest du die Bearbeitung. Beantworte Rückfragen und erlaube weitere Dateien nur bei Bedarf. Prüfe anschließend den Quellvergleich und die Playwright-Aufnahmen. Über **Weitere Änderung** kannst du Korrekturen anfordern. **Dialog und Vorschläge verwerfen** behält den Auftragsentwurf und seine Medien. Externe Git-Änderungen bleiben bestehen.
+
+Mit beiden Editorrechten kannst du [einen PR oder MR erstellen und übernehmen](editor.md#git-ubernahme). Prüfe vorher alle Medien und Auswirkungen auf weitere Seiten. Im Direktmodus kann das anschließende Deployment sofort live gehen.
+
 ## Vorschau öffnen
 
 Bei einem aktiven Draft zeigt die Domainansicht die [Vorschau-Zugangsdaten](freigabe.md#zugriffsschutz-der-vorschau) für Mitglieder mit Freigaberecht und Plattform-Admins. Externe Prüfer erhalten dieselbe Adresse mit eigenem, befristetem Gastpasswort.
@@ -30,7 +44,7 @@ Unter „Deploy-Tokens“ erzeugen Plattform-Admins Tokens, rotieren und widerru
 
 ## Mitglieder und Einstellungen
 
-Admins ordnen Benutzer einer Domain zu und vergeben die drei Rechte Release-Prüfung/Freigabe, Statistik und Funktionskonfiguration. In den Einstellungen wird zwischen Direkt- und Freigabemodus umgestellt.
+Admins ordnen Benutzer einer Domain zu und vergeben die Rechte für Release-Prüfung und Freigabe, Statistik, Funktionskonfiguration sowie die [beiden Rechte für den KI-Editor](editor.md). In den Einstellungen wird zwischen Direkt- und Freigabemodus umgestellt.
 
 ## Sicherheit
 

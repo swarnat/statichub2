@@ -1,0 +1,98 @@
+"""Auftrag, Dialog und Freigabe weiterer Dateien am privaten Entwurf."""
+
+import uuid
+
+from django.core.exceptions import ValidationError
+
+from .forms import new_page_path
+from .harness import MAX_MESSAGE, Json
+from .models import (
+    EditDraft,
+    EditRun,
+    ImageRequest,
+    RepositoryCheck,
+    SourceRepository,
+    prompt_versions,
+)
+from .workspace import source_path
+
+
+def configuration(repo: SourceRepository) -> Json:
+    text = repo.text_profile
+    image = repo.image_profile
+    return {
+        "repository": [
+            repo.pk,
+            repo.endpoint,
+            repo.project,
+            repo.branch,
+            repo.webroot,
+            repo.provider,
+        ],
+        "text": [
+            text.pk,
+            text.endpoint,
+            text.model,
+            text.max_calls,
+            text.max_context,
+            text.max_output,
+        ],
+        "image": [
+            image.pk,
+            image.endpoint,
+            image.model,
+            image.quality,
+            image.size,
+            image.output_format,
+        ]
+        if image
+        else None,
+    }
+
+
+def start_run(repo: SourceRepository, draft: EditDraft, probe: RepositoryCheck) -> EditRun:
+    """Nur nach validierter Formularübernahme unter Repository-Sperre."""
+    if ImageRequest.objects.filter(draft=draft, finished=None).exists():
+        raise ValidationError("Bitte die laufende Bildanfrage abwarten.")
+    if draft.media.exclude(error="").exists():
+        raise ValidationError("Abgelehnte Dateien zuerst entfernen.")
+    if draft.scope == EditDraft.Scope.NEW:
+        target = new_page_path(draft.path)
+    else:
+        target = probe.pages.get(draft.path, "")
+    if draft.scope != EditDraft.Scope.SITE and not target:
+        raise ValidationError("Zielseite fehlt im Git-Stand.")
+    try:
+        prompts = prompt_versions(draft.domain)
+    except ValueError as exc:
+        raise ValidationError("Englische Promptvorlagen unvollständig.") from exc
+    return EditRun.objects.create(
+        draft=draft,
+        version=draft.updated,
+        profile=configuration(repo),
+        prompts=prompts,
+        target=target,
+    )
+
+
+def reply(run: EditRun, turn: str, action: str, answer: str) -> None:
+    if str(run.turn) != turn or run.version != run.draft.updated:
+        raise ValidationError("Dieser Dialog ist veraltet.")
+    if run.state == EditRun.State.SCOPE and action in {"approve", "decline"}:
+        path = run.pending_path
+        if action == "approve":
+            source_path(path)
+            run.extra_paths = [*run.extra_paths, path]
+            answer = f"Bearbeitung von {path} erlaubt."
+        else:
+            answer = f"Bearbeitung von {path} abgelehnt."
+        run.pending_path = ""
+    elif run.state in {EditRun.State.QUESTION, EditRun.State.READY} and action == "answer":
+        if not answer.strip() or len(answer) > MAX_MESSAGE:
+            raise ValidationError("Bitte eine Antwort mit höchstens 8.000 Zeichen eingeben.")
+    else:
+        raise ValidationError("Diese Antwort passt nicht zum aktuellen Dialog.")
+    run.dialog = [*run.dialog, {"role": "user", "content": answer.strip()}]
+    run.state = EditRun.State.QUEUED
+    run.turn = uuid.uuid4()
+    run.save(update_fields=["dialog", "state", "turn", "pending_path", "extra_paths"])

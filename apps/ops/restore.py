@@ -8,6 +8,7 @@ Die Prüfung ändert nichts und gibt nie einen Secret-Wert aus.
 from dataclasses import dataclass, field
 
 from apps.domains.models import Domain
+from apps.editor.models import ImageGenerationProfile, InferenceProfile, SourceRepository
 from apps.functions import crypto
 from apps.functions.errors import FunctionError
 from apps.functions.models import Secret
@@ -79,16 +80,25 @@ def _check_pointer(domain: Domain, report: RestoreReport) -> None:
         report.problems.append(f"{domain.hostname}: Live-Zeiger zeigt ins Leere.")
 
 
+def _check_ciphertext(report: RestoreReport, label: str, ciphertext: str) -> None:
+    report.secrets += 1
+    try:
+        crypto.decrypt(ciphertext)
+    except FunctionError as exc:
+        report.problems.append(f"{label} ist nicht lesbar ({exc.code}).")
+
+
 def _check_secrets(report: RestoreReport) -> None:
     for secret in Secret.objects.select_related("domain"):
-        report.secrets += 1
-        try:
-            crypto.decrypt(secret.ciphertext)
-        except FunctionError as exc:
-            report.problems.append(
-                f"{secret.domain.hostname}: Secret {secret.environment}/{secret.name} "
-                f"ist nicht lesbar ({exc.code})."
-            )
+        label = f"{secret.domain.hostname}: Secret {secret.environment}/{secret.name}"
+        _check_ciphertext(report, label, secret.ciphertext)
+    for model, label in (
+        (SourceRepository, "Quellrepository"),
+        (InferenceProfile, "Textprofil"),
+        (ImageGenerationProfile, "Bildprofil"),
+    ):
+        for pk, value in model.objects.exclude(ciphertext="").values_list("pk", "ciphertext"):
+            _check_ciphertext(report, f"KI-Editor {label} #{pk}", value)
 
 
 def check() -> RestoreReport:

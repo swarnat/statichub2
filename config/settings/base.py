@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "apps.core",
     "apps.domains",
+    "apps.editor",
     "apps.releases",
     "apps.portal",
     "apps.ops",
@@ -42,6 +43,7 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "apps.previews.middleware.HostRoutingMiddleware",
+    "apps.portal.middleware.EditorUploadLimit",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -173,3 +175,10 @@ REVIEW_CACHE_VERSION = env.str("STATICHUB_REVIEW_CACHE_VERSION", default="1")
 
 PREVIEW_TLS_MODE = env.str("STATICHUB_PREVIEW_TLS_MODE", default="on_demand")
 DNS_PROVIDER = env.str("STATICHUB_DNS_PROVIDER", default="")
+
+# Nur explizit freigegebene, vollständige API-Basisadressen.
+EDITOR_ENDPOINTS: list[str] = env.list("STATICHUB_EDITOR_ENDPOINTS", default=[])
+EDITOR_MEDIA_COUNT = env.int("STATICHUB_EDITOR_MEDIA_COUNT", default=20)
+EDITOR_MEDIA_FILE_BYTES = env.int("STATICHUB_EDITOR_MEDIA_FILE_BYTES", default=20 * 1024 * 1024)
+EDITOR_MEDIA_TOTAL_BYTES = env.int("STATICHUB_EDITOR_MEDIA_TOTAL_BYTES", default=100 * 1024 * 1024)
+EDITOR_SOCKET = env.str("STATICHUB_EDITOR_SOCKET", default="/ipc/editor.sock")

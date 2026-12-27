@@ -1,0 +1,97 @@
+"""Dateiwerkzeuge für eine geprüfte Arbeitskopie. Kein Zugriff auf das Host-Dateisystem."""
+
+import hashlib
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+
+from apps.releases.archive import safe_relative_path
+from apps.releases.errors import InvalidArchiveError
+
+MAX_FILE_BYTES = 5 * 1024 * 1024
+MAX_MATCHES = 100
+SOURCE_TYPES = {".html", ".htm", ".css", ".js"}
+
+
+def source_path(name: str) -> PurePosixPath:
+    """Nur kanonische, relative Quellpfade außerhalb der Medienverwaltung."""
+    try:
+        path = safe_relative_path(name)
+    except InvalidArchiveError as exc:
+        raise ValueError("Ungültiger Quellpfad.") from exc
+    if (
+        str(path) != name
+        or path.suffix.lower() not in SOURCE_TYPES
+        or path.parts[0].lower() == "media"
+        or any(part.startswith(".") for part in path.parts)
+        or not name.isprintable()
+    ):
+        raise ValueError("Gesperrter Quellpfad.")
+    return path
+
+
+@dataclass(frozen=True)
+class Source:
+    content: str
+    sha256: str
+
+    @classmethod
+    def from_text(cls, content: str) -> "Source":
+        data = content.encode()
+        if len(data) > MAX_FILE_BYTES or b"\x00" in data:
+            raise ValueError("Unzulässiger Dateiinhalt.")
+        return cls(content, hashlib.sha256(data).hexdigest())
+
+
+class Workspace:
+    """Nur reguläre UTF-8-Quellen einer Domain, Änderungen als separater Vorschlag.
+
+    Der Worker legt die Schreibfreigabe fest. None bedeutet die gesamte Website,
+    die leere Menge reinen Lesezugriff. Verzeichnis- und Binärkonflikte muss
+    der Worker zusätzlich am vollständigen Git-Baum prüfen.
+    """
+
+    def __init__(self, sources: dict[str, str], *, writable: frozenset[str] | None) -> None:
+        self._original = {str(source_path(k)): Source.from_text(v) for k, v in sources.items()}
+        self._files = self._original.copy()
+        self._writable = writable
+        self._read: dict[str, str] = {}
+
+    def list_files(self) -> list[str]:
+        return sorted(self._files)
+
+    def read_file(self, path: str) -> Source:
+        file = self._files[path]
+        self._read[path] = file.sha256
+        return file
+
+    def search_text(self, text: str) -> list[str]:
+        if not text:
+            raise ValueError("Leere Suche.")
+        return [p for p in self.list_files() if text in self._files[p].content][:MAX_MATCHES]
+
+    def _write(self, path: str, content: str) -> None:
+        source_path(path)
+        if self._writable is not None and path not in self._writable:
+            raise PermissionError("Änderung außerhalb der Freigabe.")
+        self._files[path] = Source.from_text(content)
+        self._read.pop(path, None)
+
+    def create_file(self, path: str, content: str) -> None:
+        if path in self._files:
+            raise FileExistsError(path)
+        self._write(path, content)
+
+    def replace_file(self, path: str, expected_sha256: str, content: str) -> None:
+        if self._read.get(path) != expected_sha256 or self._files[path].sha256 != expected_sha256:
+            raise ValueError("Datei zuerst neu lesen.")
+        self._write(path, content)
+
+    def replace_text(self, path: str, old: str, new: str) -> None:
+        current = self._files[path]
+        start = current.content.find(old)
+        if not old or start < 0 or current.content.find(old, start + 1) >= 0:
+            raise ValueError("Die Textstelle ist nicht eindeutig.")
+        self.replace_file(path, current.sha256, current.content.replace(old, new, 1))
+
+    def changes(self) -> dict[str, str]:
+        return {p: f.content for p, f in self._files.items() if f != self._original.get(p)}

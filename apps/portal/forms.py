@@ -41,7 +41,14 @@ class MemberAddForm(forms.ModelForm[DomainMembership]):
 
     class Meta:
         model = DomainMembership
-        fields = ("user", "can_review", "can_view_stats", "can_configure_functions")
+        fields = (
+            "user",
+            "can_review",
+            "can_view_stats",
+            "can_configure_functions",
+            "can_edit_source",
+            "can_publish_source",
+        )
 
     def __init__(self, *args: object, domain: Domain, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
@@ -60,7 +67,13 @@ class MemberAddForm(forms.ModelForm[DomainMembership]):
 class MemberUpdateForm(forms.ModelForm[DomainMembership]):
     class Meta:
         model = DomainMembership
-        fields = ("can_review", "can_view_stats", "can_configure_functions")
+        fields = (
+            "can_review",
+            "can_view_stats",
+            "can_configure_functions",
+            "can_edit_source",
+            "can_publish_source",
+        )
 
 
 class ShareLinkForm(forms.Form):

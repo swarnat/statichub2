@@ -1,0 +1,589 @@
+"""Echte Unix-Socket-Kommunikation mit simulierten Git- und Modellantworten."""
+
+import json
+import socketserver
+import subprocess
+import sys
+import time
+from datetime import timedelta
+from io import BytesIO
+from threading import Thread
+from unittest.mock import Mock
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
+from django.urls import reverse
+from django.utils import timezone
+from PIL import Image
+
+from apps.domains.models import DomainMembership
+from apps.editor import agent, publish, review, runner, text_api, worker
+from apps.editor.git import GitError, Inventory
+from apps.editor.harness import HarnessError, Json, parse_call
+from apps.editor.models import (
+    EditReview,
+    EditRun,
+    EditSuggestion,
+    ImageGenerationProfile,
+    PromptVersion,
+    Publication,
+    Purpose,
+)
+from apps.editor.workspace import Workspace
+from apps.functions.crypto import encrypt, generate_key
+from apps.releases.errors import InvalidArchiveError
+from apps.reviews import isolated
+from apps.reviews.render import PlaywrightRenderer
+
+
+def call(name: str, **args: str) -> Json:
+    return {
+        "id": "step",
+        "type": "function",
+        "function": {"name": name, "arguments": json.dumps(args)},
+    }
+
+
+@pytest.fixture
+def socket_path(tmp_path, settings):
+    path = str(tmp_path / "editor.sock")
+    settings.EDITOR_SOCKET = path
+    with socketserver.UnixStreamServer(path, runner.Handler) as server:
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        thread.start()
+        yield path
+        server.shutdown()
+        thread.join()
+
+
+@pytest.fixture
+def setup_run(site, socket_path, settings, monkeypatch):
+    settings.EDITOR_ENDPOINTS = [site.text_profile.endpoint]
+    settings.SECRETS_KEY = generate_key()
+    site.text_profile.ciphertext = encrypt("text-key")
+    site.text_profile.save()
+    source = {"index.html": "Private home", "contact/index.html": "Hello", "style.css": "before"}
+    inventory = Inventory("f" * 40, {}, site.probe.pages)
+
+    reader = Mock()
+    reader.checkout.return_value = (inventory, Workspace(source, writable=frozenset()), {})
+    monkeypatch.setattr("apps.editor.agent.GitReader", Mock(return_value=reader))
+    monkeypatch.setattr("apps.editor.review.GitReader", Mock(return_value=reader))
+    calls = []
+    connection = Mock()
+    responses: list[Json] = []
+
+    def record(method, path, body, headers):
+        assert method == "POST"
+        assert path == "/chat/completions"
+        assert headers["Authorization"] == "Bearer text-key"
+        calls.append(json.loads(body))
+
+    connection.request.side_effect = record
+
+    def respond():
+        response = Mock(status=200)
+        response.read.return_value = json.dumps(
+            {
+                "choices": [{"message": {"tool_calls": [responses.pop(0)]}}],
+                "usage": {"total_tokens": 12},
+            }
+        ).encode()
+        return response
+
+    connection.getresponse.side_effect = respond
+    monkeypatch.setattr("http.client.HTTPSConnection", Mock(return_value=connection))
+    return calls, responses, inventory
+
+
+@pytest.fixture
+def url(site, data):
+    return reverse("portal:editor", args=[site.domain.uuid])
+
+
+def start(client: Client, url: str, data: Json) -> EditRun:
+    res = client.post(url, {**data, "action": "start"}, HTTP_HX_REQUEST="true")
+    assert "Bearbeitung eingereiht" in res.content.decode()
+    return EditRun.objects.get()
+
+
+def test_dialog_scope_and_followup(url, setup_run, client, data):
+    calls, responses, _ = setup_run
+    run = start(client, url, data)
+    assert not calls
+    assert run.busy
+    assert "Bearbeitung beenden" in client.post(url, data).content.decode()
+    responses.extend(
+        [
+            call("read_file", path="contact/index.html"),
+            call("ask_user", question="Wann schließen wir?"),
+        ]
+    )
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "question"
+    assert "Wann schließen wir?" in client.get(url).content.decode()
+    assert "Private home" not in json.dumps(calls)
+    assert "Hello" in json.dumps(calls[-1])
+    assert "text-key" not in json.dumps(calls)
+    assert calls[0]["parallel_tool_calls"] is False
+    assert "generate_image" not in [tool["function"]["name"] for tool in calls[0]["tools"]]
+    PromptVersion.objects.create(purpose=Purpose.SYSTEM, text="NEW VERSION")
+    stale = {"turn": str(run.turn), "action": "answer", "answer": "Um 14 Uhr."}
+    assert client.post(url, stale).status_code == 302
+    assert "veraltet" in client.post(url, stale, follow=True).content.decode()
+    responses.extend(
+        [
+            call("read_file", path="contact/index.html"),
+            call("replace_text", path="contact/index.html", old="Hello", new="<b>14 Uhr</b>"),
+            call("read_file", path="style.css"),
+            call("replace_text", path="style.css", old="before", new="after"),
+            call("request_scope_extension", path="style.css", question="Darf ich das CSS ändern?"),
+        ]
+    )
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert "Outside authorized scope" in calls[-1]["messages"][-1]["content"]
+    assert "14 Uhr" in calls[-1]["messages"][1]["content"]
+    assert "NEW VERSION" not in calls[-1]["messages"][0]["content"]
+    assert run.state == "scope"
+    assert run.pending_path == "style.css"
+    assert "Diese Datei erlauben" in client.get(url).content.decode()
+    assert (
+        client.post(url, {"turn": run.turn, "action": "approve", "path": "index.html"}).status_code
+        == 302
+    )
+    responses.extend(
+        [
+            call("read_file", path="style.css"),
+            call("replace_text", path="style.css", old="before", new="after"),
+            call("finish", summary="Fertig."),
+        ]
+    )
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.extra_paths == ["style.css"]
+    assert run.state == "ready"
+    assert run.tokens == 12 * len(calls)
+    proposal = run.suggestions.latest("id")
+    assert "Vorschlag" in str(proposal)
+    assert proposal.changes == {"contact/index.html": "<b>14 Uhr</b>", "style.css": "after"}
+    html = client.get(url).content.decode()
+    assert "&lt;b&gt;14 Uhr&lt;/b&gt;" in html
+    assert "<b>14 Uhr</b>" not in html
+    client.post(url, {"turn": run.turn, "action": "answer", "answer": "Bitte doch um 15 Uhr."})
+    responses.extend(
+        [
+            call("read_file", path="contact/index.html"),
+            call("replace_text", path="contact/index.html", old="14 Uhr", new="15 Uhr"),
+            call("finish", summary="Geändert."),
+        ]
+    )
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert "15 Uhr" in run.suggestions.latest("id").diff
+    assert "14 Uhr" in proposal.diff
+    assert client.post(url, {"turn": run.turn, "action": "reset"}).status_code == 302
+    assert not EditSuggestion.objects.exists()
+    assert data["instruction"] in client.get(url).content.decode()
+
+
+def test_new_page_and_image(url, setup_run, client, data, site, monkeypatch):
+    calls, responses, _ = setup_run
+    site.image_profile = ImageGenerationProfile.objects.create(
+        name="images", model="test", endpoint="https://images.example.org"
+    )
+    site.images_per_month = 1
+    site.save()
+    generated = Mock(
+        return_value=Mock(path="/media/team.webp", width=100, height=100, mime="image/webp")
+    )
+    monkeypatch.setattr(agent, "generate_image", generated)
+    run = start(
+        client,
+        url,
+        {**data, "scope": "new", "path": "/team/", "title": "Team", "allow_images": "on"},
+    )
+    responses.extend(
+        [
+            call("list_files"),
+            call("generate_image", prompt="A friendly team", filename="team"),
+            call("list_media"),
+            call("create_file", path="team/index.html", content='<img src="/media/team.webp">'),
+            call("finish", summary="Neue Seite"),
+        ]
+    )
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "ready"
+    assert run.target == "team/index.html"
+    assert generated.call_args.kwargs["prompt"] == "A friendly team"
+    assert "/media/team.webp" in calls[-2]["messages"][-1]["content"]
+    assert "team/index.html" in run.suggestions.get().diff
+
+
+@pytest.mark.parametrize("reason", ["rights", "branch", "profile", "unknown", "timeout", "limit"])
+def test_failed_job(reason, url, setup_run, client, data, site, monkeypatch):
+    calls, responses, _ = setup_run
+    if reason == "limit":
+        site.text_profile.max_calls = 1
+        site.text_profile.save()
+    run = start(client, url, data)
+    if reason == "rights":
+        DomainMembership.objects.update(can_edit_source=False)
+    elif reason == "branch":
+        monkeypatch.setattr(
+            agent,
+            "GitReader",
+            Mock(
+                return_value=Mock(
+                    checkout=Mock(return_value=(Inventory("a" * 40, {}, {}), None, {}))
+                )
+            ),
+        )
+    elif reason == "profile":
+        site.text_profile.model = "changed"
+        site.text_profile.save()
+    elif reason == "unknown":
+        responses.append(call("run_shell", command="ignored"))
+    elif reason == "timeout":
+        monkeypatch.setattr(runner, "execute", Mock(side_effect=TimeoutError))
+    else:
+        responses.append(call("list_files"))
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "failed"
+    assert run.error
+    assert not run.suggestions.exists()
+    assert len(calls) == int(reason in {"unknown", "limit"})
+
+
+def test_decline_and_recovery(url, setup_run, client, data):
+    _, responses, _ = setup_run
+    run = start(client, url, data)
+    responses.append(call("request_scope_extension", path="style.css", question="CSS ändern?"))
+    worker.run_next_job()
+    run.refresh_from_db()
+    client.post(url, {"turn": run.turn, "action": "decline"})
+    run.refresh_from_db()
+    assert not run.extra_paths
+    assert "abgelehnt" in run.dialog[-1]["content"]
+    assert agent._claim_run()
+    EditRun.objects.update(heartbeat=timezone.now() - timedelta(minutes=30))
+    assert not worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "failed"
+
+
+def test_runner_limits(monkeypatch):
+    with pytest.raises(HarnessError, match="abgebrochen"):
+        runner.receive(BytesIO(b""))
+    with pytest.raises(HarnessError, match="Ungültige"):
+        runner.receive(BytesIO(b"[]\n"))
+    monkeypatch.setattr(runner, "MAX_BYTES", 1)
+    with pytest.raises(HarnessError, match="groß"):
+        runner.send(BytesIO(), {"too": "large"})
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        call("read_file", path="../../page", unexpected="x"),
+        call("generate_image", prompt="A beach", filename="x"),
+        call("list_media", path="x"),
+    ],
+)
+def test_bad_calls(action):
+    with pytest.raises(HarnessError, match="Unzulässiger"):
+        parse_call(action, images=False)
+
+
+@pytest.fixture
+def proposal(url, setup_run, client, data):
+    _, responses, _ = setup_run
+    start(client, url, data)
+    responses.extend(
+        [
+            call("read_file", path="contact/index.html"),
+            call(
+                "replace_text",
+                path="contact/index.html",
+                old="Hello",
+                new='<p>Geändert</p><a href="/none.pdf">PDF</a><img src="/missing.png"><script>throw Error("kaputt")</script>',
+            ),
+            call("finish", summary="Erledigt"),
+        ]
+    )
+    assert worker.run_next_job()
+    assert "Browserprüfung ausstehend" in client.get(url).content.decode()
+    return EditReview.objects.get()
+
+
+@pytest.mark.browser
+def test_editor_browser(proposal, site, url, client, settings, monkeypatch, tmp_path):
+    path = str(tmp_path / "render.sock")
+    settings.RENDER_SOCKET = path
+    monkeypatch.setattr(
+        isolated, "PlaywrightRenderer", lambda roots, **_kwargs: PlaywrightRenderer(roots)
+    )
+    with socketserver.UnixStreamServer(path, isolated.Handler) as server:
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        thread.start()
+        try:
+            assert worker.run_next_job()
+        finally:
+            server.shutdown()
+            thread.join()
+    proposal.refresh_from_db()
+    assert not proposal.error
+    assert proposal.pages == 2
+    assert proposal.shots.count() == 2
+    html = client.get(url).content.decode()
+    for message in [
+        "JavaScript:",
+        "HTTP 404 /missing.png",
+        "Link fehlt: /none.pdf",
+        "Desktop",
+        "Mobil",
+    ]:
+        assert message in html
+    shot = proposal.shots.first()
+    assert shot.pixels
+    assert not shot.unexpected
+    for kind in ["before", "difference", "after"]:
+        link = reverse("portal:editor_shot", args=[site.domain.uuid, shot.pk, kind])
+        response = client.get(link)
+        assert response.content.startswith(b"\x89PNG")
+        assert "no-store" in response["Cache-Control"]
+    assert client.get(link.replace("after", "review")).status_code == 404
+    DomainMembership.objects.update(can_edit_source=False)
+    assert client.get(link).status_code == 403
+
+
+def test_retry_review(proposal, client, url, settings):
+    settings.REVIEW_MAX_PAGES = 1
+    assert worker.run_next_job()
+    proposal.refresh_from_db()
+    assert "Seitenlimit" in proposal.error
+    assert "Prüfung wiederholen" in client.get(url).content.decode()
+    client.post(url, {"turn": proposal.suggestion.turn, "action": "retry_review"})
+    proposal.refresh_from_db()
+    assert not proposal.finished
+    assert not proposal.error
+    settings.REVIEW_MAX_PAGES = 5
+    settings.RENDER_SOCKET = "/unused/not-running"
+    assert worker.run_next_job()
+    proposal.refresh_from_db()
+    assert "Browser nicht erreichbar" in proposal.error
+
+
+def test_reject_unsafe_sites(tmp_path):
+    keys = ["a" * 32, "b" * 32]
+    with pytest.raises(ValueError, match="Vergleichskennung"):
+        isolated.receive_sites(BytesIO(), tmp_path, ["..", "x"])
+    for name, size, exc in [
+        ("../out", 1, InvalidArchiveError),
+        ("bad", -1, ValueError),
+        ("empty", 2, ValueError),
+    ]:
+        stream = BytesIO(json.dumps([keys[0], name, size]).encode() + b"\n")
+        with pytest.raises(exc):
+            isolated.receive_sites(stream, tmp_path, keys)
+
+
+def test_invalid_text_api(site, settings, monkeypatch):
+    profile = site.text_profile
+    settings.EDITOR_ENDPOINTS = []
+    with pytest.raises(HarnessError, match="Textprofil"):
+        text_api.complete(profile, [], images=False)
+    settings.EDITOR_ENDPOINTS = [profile.endpoint]
+    conn = Mock()
+    monkeypatch.setattr("http.client.HTTPSConnection", Mock(return_value=conn))
+    response = conn.getresponse.return_value
+    response.status = 429
+    with pytest.raises(HarnessError, match="HTTP 429"):
+        text_api.complete(profile, [], images=False)
+    response.status = 200
+    response.read.return_value = b"not json"
+    with pytest.raises(HarnessError, match="gültigen"):
+        text_api.complete(profile, [], images=False)
+    conn.request.side_effect = TimeoutError()
+    with pytest.raises(HarnessError, match="Zeitlimit"):
+        text_api.complete(profile, [], images=False)
+    profile.max_context = 1
+    with pytest.raises(HarnessError, match="Kontextlimit"):
+        text_api.complete(profile, [], images=False)
+
+
+@pytest.fixture
+def reviewed(proposal, monkeypatch):
+    proposal.pages = 2
+    proposal.finished = timezone.now()
+    proposal.digest = review.digest(review.changes(proposal))
+    proposal.save()
+    shot = proposal.shots.create(url="/", device="mobile", unexpected=True, after=b"png")
+    writer = Mock()
+    writer.prepare.return_value = ("b" * 40, 77)
+    writer.merge.return_value = "c" * 40
+    monkeypatch.setattr(publish, "Publisher", Mock(return_value=writer))
+    return proposal, shot, writer
+
+
+def test_publish_portal(reviewed, client, url):
+    proposal, shot, writer = reviewed
+    post = {"action": "publish", "turn": proposal.suggestion.turn}
+    assert client.post(url, post).status_code == 403
+    DomainMembership.objects.update(can_publish_source=True)
+    assert "Auswirkungen" in client.post(url, post, follow=True).content.decode()
+    post["unexpected"] = "yes"
+    shot.issues = ["HTTP 404"]
+    shot.save()
+    assert "ohne neue Fehler" in client.post(url, post, follow=True).content.decode()
+    shot.issues = []
+    shot.save()
+    assert "Git-Auftrag eingereiht" in client.post(url, post, follow=True).content.decode()
+    client.post(url, post)
+    client.post(url, {**post, "action": "reset"})
+    assert Publication.objects.count() == 1
+    assert worker.run_next_job()
+    writer.prepare.assert_called_once()
+    html = client.get(url).content.decode()
+    assert "PR/MR #77" in html
+    assert "Direktmodus" in html
+    post["action"] = "merge"
+    client.post(url, post)
+    assert worker.run_next_job()
+    assert Publication.objects.get().merged == "c" * 40
+    assert "Ins Repository übernommen" in client.get(url).content.decode()
+    client.post(url, post)
+    assert not worker.run_next_job()
+    writer.merge.assert_called_once()
+    client.post(url, {**post, "action": "reset"})
+    assert Publication.objects.get().review is None
+
+
+@pytest.mark.parametrize("reason", ["rights", "changes", "git"])
+def test_publish_guard(reviewed, client, url, reason):
+    proposal, _, writer = reviewed
+    DomainMembership.objects.update(can_publish_source=True)
+    client.post(url, {"action": "publish", "turn": proposal.suggestion.turn, "unexpected": "yes"})
+    if reason == "rights":
+        DomainMembership.objects.update(can_publish_source=False)
+    elif reason == "changes":
+        EditSuggestion.objects.update(changes={"index.html": "changed"})
+    else:
+        writer.prepare.side_effect = GitError("Konflikt")
+    assert worker.run_next_job()
+    assert Publication.objects.get().state == "failed"
+    if reason != "git":
+        writer.prepare.assert_not_called()
+    assert not worker.run_next_job()
+
+
+def test_runner_process_without_environment(tmp_path):
+    path = tmp_path / "service.sock"
+    command = [
+        sys.executable,
+        "-c",
+        (
+            "import sys;from pathlib import Path;from apps.editor.runner import serve;"
+            "serve(Path(sys.argv[1]))"
+        ),
+        str(path),
+    ]
+    with subprocess.Popen(command, env={}) as process:
+        try:
+            for _ in range(100):
+                if path.exists():
+                    break
+                time.sleep(0.03)
+            for name in ("alpha.html", "beta.html"):
+                gateway = Mock(
+                    side_effect=[
+                        {"call": call("list_files")},
+                        {"call": call("ask_user", question="Wann?")},
+                    ]
+                )
+                job: Json = {
+                    "sources": {name: "Title"},
+                    "allowed": None,
+                    "changes": {},
+                    "instructions": "Edit this file",
+                    "task": {},
+                    "media": [],
+                    "images": False,
+                }
+                assert runner.execute(str(path), job, gateway)["message"] == "Wann?"
+                assert json.loads(gateway.call_args.args[0]["messages"][-1]["content"]) == [name]
+        finally:
+            process.terminate()
+
+
+def test_followup_with_upload(reviewed, client, url, setup_run):
+    proposal, shot, _ = reviewed
+    calls, responses, _ = setup_run
+    shot.issues = ["Link fehlt: /alt.pdf"]
+    shot.save()
+    post = {
+        "action": "answer",
+        "turn": proposal.suggestion.turn,
+        "answer": "Bitte das Bild einbauen",
+    }
+    client.post(url, {**post, "media": SimpleUploadedFile("bad.txt", b"text")})
+    run = EditRun.objects.get()
+    assert run.turn == proposal.suggestion.turn
+    buf = BytesIO()
+    Image.new("RGB", (5, 5)).save(buf, "PNG")
+    client.post(url, {**post, "media": SimpleUploadedFile("bild.png", buf.getvalue())})
+    responses.append(call("ask_user", question="An welcher Stelle?"))
+    assert worker.run_next_job()
+    assert worker.run_next_job()
+    task = json.loads(calls[-1]["messages"][1]["content"])
+    assert task["media"][0]["url"].startswith("/media/bild-")
+    assert task["previous_browser_findings"][0]["issues"] == shot.issues
+
+
+def test_publication_includes_checked_media(reviewed, client, url):
+    proposal, _, writer = reviewed
+    run = proposal.suggestion.run
+    item = run.draft.media.create(
+        path="/media/a.pdf",
+        original_name="a.pdf",
+        mime="application/pdf",
+        size=3,
+        payload=b"pdf",
+        finished=timezone.now(),
+    )
+    proposal.digest = review.digest(review.changes(proposal))
+    proposal.save()
+    DomainMembership.objects.update(can_publish_source=True)
+    client.post(url, {"action": "publish", "turn": run.turn, "unexpected": "yes"})
+    assert worker.run_next_job()
+    files = writer.prepare.call_args.args[0]
+    assert set(files) == {"media/a.pdf", "contact/index.html"}
+    assert files["media/a.pdf"] == b"pdf"
+    item.payload = b"other"
+    item.save()
+    client.post(url, {"action": "merge", "turn": run.turn, "unexpected": "yes"})
+    assert worker.run_next_job()
+    writer.merge.assert_not_called()
+    assert "aktuell" in Publication.objects.get().error
+
+
+def test_revalidate_runner_writes(url, setup_run, client, data, monkeypatch):
+    run = start(client, url, data)
+    result = {"changes": {"index.html": "Outside scope"}, "action": "finish", "message": "OK"}
+    monkeypatch.setattr(runner, "execute", Mock(return_value=result))
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "failed"
+    assert not run.suggestions.exists()
+
+
+def test_reject_unsolicited_image(url, setup_run, client, data):
+    run = start(client, url, data)
+    assert agent._claim_run()
+    gateway = agent.Gateway(run, images=True)
+    with pytest.raises(HarnessError, match="nicht autorisiert"):
+        gateway({"kind": "image", "args": {"prompt": "Photo", "filename": "x"}})
