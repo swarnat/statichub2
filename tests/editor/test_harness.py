@@ -10,6 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection as db_connection
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -32,6 +33,7 @@ from apps.editor.workspace import Workspace
 from apps.functions.crypto import encrypt, generate_key
 from apps.releases.errors import InvalidArchiveError
 from apps.reviews import isolated
+from apps.reviews.browser_slot import BROWSER_LOCK
 from apps.reviews.compare import parse_structure
 
 
@@ -576,3 +578,17 @@ def test_reject_unsolicited_image(url, setup_run, client, data):
 def test_review_document_base(base, missing):
     page = parse_structure(base + '<a href="about/">About</a>')
     assert review.missing("/contact/", page, {"about/index.html": b"About"}) == missing
+
+
+def test_busy_browser_leaves_editor_review_queued(proposal):
+    other = db_connection.copy()
+    try:
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_try_advisory_lock(%s)", [BROWSER_LOCK])
+            assert cursor.fetchone()[0]
+        assert not review.run_next_review()
+        proposal.refresh_from_db()
+        assert proposal.started is None
+        assert proposal.finished is None
+    finally:
+        other.close()

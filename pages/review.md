@@ -80,4 +80,4 @@ Nach einem Prozessabbruch übernimmt der nächste Versuch nur abgeschlossene Sei
 
 ## Gemeinsamer Browser für den KI-Editor
 
-Der [KI-Editor](editor.md) nutzt denselben Browserdienst. Ausstehende Release-Prüfungen haben beim Start Vorrang. Ein laufender Vergleich wird zu Ende geführt. Der Browser erhält den Git-Ausgangsstand und den privaten Vorschlag über einen Unix-Socket und entfernt die temporären Kopien nach dem Auftrag. Die Aufnahmen liegen beim privaten Vorschlag in PostgreSQL. Die Freigabe eines Deployments bleibt davon unabhängig.
+Der [KI-Editor](editor.md) nutzt denselben Browserdienst. Ausstehende Release-Prüfungen haben beim Start Vorrang. Beide Worker reservieren den Browser vor der Übernahme eines Auftrags über eine gemeinsame PostgreSQL-Sitzungssperre. Während eines laufenden Vergleichs bleibt der andere Auftrag in der Warteschlange. Die Wartezeit zählt nicht zum Browser-Zeitlimit. Der Browser erhält den Git-Ausgangsstand und den privaten Vorschlag über einen Unix-Socket und entfernt die temporären Kopien nach dem Auftrag. Die Aufnahmen liegen beim privaten Vorschlag in PostgreSQL. Die Freigabe eines Deployments bleibt davon unabhängig.

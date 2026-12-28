@@ -14,6 +14,7 @@ from PIL import Image
 from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
 from apps.releases.inventory import url_for_html_file
+from apps.reviews.browser_slot import with_browser_slot
 from apps.reviews.compare import (
     PageStructure,
     compare_images,
@@ -187,6 +188,7 @@ def check(review: EditReview) -> int:
     return len(pages)
 
 
+@with_browser_slot
 def run_next_review() -> bool:
     review = claim()
     if not review:

@@ -280,3 +280,4 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] KI-Editor mit einem lokalen OpenAI-kompatiblen Modell auf synthetischer Website prüfen
 - [x] Gebündelte Aufrufe, atomare Bearbeitung mehrerer Dateien und kurze Zusammenfassungen
 - [x] Optionalen Modelltest für einen globalen Footer mit Playwright einrichten
+- [x] PR #25 · Browser für Editor und Release vor Jobübernahme gemeinsam reservieren.
