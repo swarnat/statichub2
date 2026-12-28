@@ -2,6 +2,7 @@
 
 import socketserver
 from contextlib import contextmanager
+from pathlib import Path
 from threading import Thread
 
 import pytest
@@ -9,7 +10,7 @@ from django.contrib.auth.models import User
 from django.utils import timezone
 
 from apps.domains.models import Domain, DomainMembership
-from apps.editor import runner
+from apps.editor import hugo, runner
 from apps.editor.models import InferenceProfile, RepositoryCheck, SourceRepository
 from apps.reviews import isolated
 from apps.reviews.render import PlaywrightRenderer
@@ -72,4 +73,13 @@ def browser_socket(tmp_path, settings, monkeypatch):
         isolated, "PlaywrightRenderer", lambda roots, **_kwargs: PlaywrightRenderer(roots)
     )
     with _socket_server(settings.RENDER_SOCKET, isolated.Handler) as address:
+        yield address
+
+
+@pytest.fixture
+def hugo_socket(tmp_path, settings, monkeypatch):
+
+    settings.HUGO_SOCKET = str(tmp_path / "hugo.sock")
+    monkeypatch.setattr(hugo, "BINARY", str(Path(".venv/bin/hugo").resolve()))
+    with _socket_server(settings.HUGO_SOCKET, hugo.Handler) as address:
         yield address

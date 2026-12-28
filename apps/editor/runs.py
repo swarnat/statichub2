@@ -29,6 +29,10 @@ def configuration(repo: SourceRepository) -> Json:
             repo.webroot,
             repo.provider,
         ],
+        "project_type": repo.project_type
+        or (repo.probe.project_type if hasattr(repo, "probe") else ""),
+        "memory": repo.memory,
+        "instructions": repo.instructions,
         "text": [
             text.pk,
             text.endpoint,
@@ -58,6 +62,10 @@ def start_run(repo: SourceRepository, draft: EditDraft, probe: RepositoryCheck) 
         raise ValidationError("Abgelehnte Dateien zuerst entfernen.")
     if draft.scope == EditDraft.Scope.NEW:
         target = new_page_path(draft.path)
+        if probe.project_type == "hugo":
+            if not draft.path.endswith("/"):
+                raise ValidationError("Für Hugo einen Pfad wie /team/ wählen.")
+            target = "content/" + draft.path[1:] + "index.md"
     else:
         target = probe.pages.get(draft.path, "")
     if draft.scope != EditDraft.Scope.SITE and not target:
@@ -81,7 +89,7 @@ def reply(run: EditRun, turn: str, action: str, answer: str) -> None:
     if run.state == EditRun.State.SCOPE and action in {"approve", "decline"}:
         path = run.pending_path
         if action == "approve":
-            source_path(path)
+            source_path(path, run.profile.get("project_type", ""))
             run.extra_paths = [*run.extra_paths, path]
             answer = f"Bearbeitung von {path} erlaubt."
         else:

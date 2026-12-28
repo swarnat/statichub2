@@ -20,6 +20,8 @@ Alle Prüfungen laufen serverseitig am konkreten Objekt. Ein ausgeblendeter Knop
 
 Bei aktiviertem Editor und dem Recht **Website-Quellen bearbeiten** erscheint der Reiter **KI-Editor**. Fehlt die Seitenliste, muss ein Plattform-Admin den [Git-Lesezugriff prüfen](editor.md#git-lesezugriff-prufen).
 
+Bei [Hugo-Projekten](editor.md#hugo-projekte) entspricht die ausgewählte URL der zugehörigen Inhaltsdatei. Prüfe nach der Bearbeitung den Quellvergleich und die erzeugten Seiten.
+
 Wähle eine vorhandene Seite anhand ihres URL-Pfads, **Keine Einschränkung** für eine globale Änderung oder **Neue Unterseite** mit einem freien Pfad wie `/team/` und einem Titel. Beschreibe die gewünschte Stelle und die Änderung. **Entwurf speichern** merkt sich deinen Auftrag pro Domain. Andere Mitglieder sehen ihn nicht. Eine Änderung in einem zweiten Browserfenster erfordert erneutes Laden. **Entwurf verwerfen** löscht nur diesen privaten Entwurf. Die aktive Vorschau und die Live-Website bleiben unverändert.
 
 Bei [Template-Projekten](editor.md#template-projekte) wählst du eine vorhandene URL oder einen globalen Auftrag. Neue Seiten legt ihr in Git an. Prüfe bei gemeinsamen Vorlagen auch die Aufnahmen der weiteren betroffenen URLs.

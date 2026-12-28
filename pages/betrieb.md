@@ -14,10 +14,11 @@ Alle Dienste laufen als Docker-Container auf einer VM (2 vCPU, 8 GB RAM), verwal
 | `function-worker` | E-Mail-Zustellung |
 | `editor-worker` | optional, verarbeitet Git- und KI-Aufträge, Uploads und Browservergleiche für den [KI-Editor](editor.md) (Profil `editor`) |
 | `editor-runner` | optional, bearbeitet die übergebenen Website-Quellen im Arbeitsspeicher ohne Netzwerk (Profil `editor`) |
+| `editor-hugo` | optional, baut Hugo-Websites für Seitenliste und Browserprüfung (Profil `editor`) |
 | `purge` | löscht täglich alte Funktionsprotokolle und erledigte Mail-Jobs |
 | `loglynx` | optional, liest das Access-Log, interne Statistik-API (Profil `statistik`) |
 
-Außer Caddy veröffentlicht kein Container einen Port. Browser und Editor-Runner sind vom Netzwerk getrennt. Die übrigen Dienste erreichen sich im internen Docker-Netz. Caddy liest die Release-Dateien nur lesend, Django und die Deployment-Dienste verwalten die Schreibzugriffe. Der Deployment-Worker nimmt nach einem Abbruch den ältesten offenen Auftrag wieder auf. Vor einer Wiederherstellung die Uploads pausieren und die Warteschlange leeren.
+Außer Caddy veröffentlicht kein Container einen Port. Browser, Hugo-Dienst und Editor-Runner sind vom Netzwerk getrennt. Die übrigen Dienste erreichen sich im internen Docker-Netz. Caddy liest die Release-Dateien nur lesend, Django und die Deployment-Dienste verwalten die Schreibzugriffe. Der Deployment-Worker nimmt nach einem Abbruch den ältesten offenen Auftrag wieder auf. Vor einer Wiederherstellung die Uploads pausieren und die Warteschlange leeren.
 
 ## Neustart
 

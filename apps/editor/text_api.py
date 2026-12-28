@@ -34,7 +34,7 @@ def _headers(profile: InferenceProfile) -> dict[str, str]:
     return headers
 
 
-def _request(profile: InferenceProfile, body: bytes) -> bytes:
+def request(profile: InferenceProfile, body: bytes) -> bytes:
     headers = _headers(profile)
     endpoint = urlsplit(profile.endpoint)
     if endpoint.scheme != "https":
@@ -100,7 +100,7 @@ def complete(
         MAX_INPUT, profile.max_context - profile.max_output
     ):
         raise HarnessError("Kontextlimit erreicht. Auftrag verkleinern oder Textprofil anpassen.")
-    raw = _request(profile, body)
+    raw = request(profile, body)
     try:
         payload = json.loads(raw)
         calls = _validated_calls(payload["choices"][0]["message"]["tool_calls"], images=images)

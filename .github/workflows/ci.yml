@@ -37,6 +37,7 @@ jobs:
           go-version-file: renderer/go.mod
           cache: false
       - run: make verify-renderer
+      - run: sh deploy/install-hugo.sh .venv/bin
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy .

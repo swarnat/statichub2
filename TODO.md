@@ -295,3 +295,11 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Renderer-Fingerprint und Kontext-Hashes, Replay nach Upgrade, beschädigte Originale und unveränderte Live- und Draft-Zeiger testen.
 - [x] Original, Eingabebaum, Kontext und Ausgabe bei Restore und Speicherübernahme ohne erneutes Rendering prüfen.
 - [x] Sonar-Nacharbeit: Git-Quellenauswahl, Include-Verarbeitung und einzelne Seitenausgabe ausgelagert, Pfadpräfixe vereinheitlicht und vier Fehlertests auf den geprüften Aufruf begrenzt.
+
+## KI-Editor für Quellprojekte
+
+- [x] Projektprofile, erweiterte Dateitypen und explizite KI-Analyse mit englischem Projekt-Memory, manuellen Hinweisen und Aktualisierung bei Strukturänderungen.
+- [x] Isolierter Hugo-Build für Seitenliste und Playwright, URL-Zuordnung, Markdown, statische Medien und begrenzte Korrektur bei fehlerhaftem Vorschlag.
+- [x] Docker-Test ohne Netzwerk und synthetisches Hugo-Projekt mit Chromium und simulierten API-Antworten.
+- [ ] Hugo-Test mit echtem Textmodell wiederholen. Beim ersten Versuch meldeten Modellliste und Chat-Endpunkt HTTP 504.
+- [ ] Abnahme am tatsächlichen Hotel-Repository inklusive CI-Ausgabe und Vergleich der Hugo-Version.

@@ -83,14 +83,14 @@ openssl rand -base64 32 | tr '+/' '-_'
 
 **Ist optional** – Für [Editorprofile](editor.md) enthält `STATICHUB_EDITOR_ENDPOINTS` die exakten API-Basisadressen, durch Kommas getrennt, etwa `https://git.example.org/api/v4,https://model.example.org/v1`. Für Quellrepositorys sind GitHub.com und GitLab.com automatisch freigegeben. Trage nur die HTTPS-Basisadressen für Text- und Bilddienste sowie eigene Git-Server ein. Zugangsdaten gehören ausschließlich in die vorgesehenen Schlüsselfelder im Admin.
 
-Aktiviere für die Bearbeitung das Compose-Profil `editor`. Aktualisiere auch den Browserdienst auf dieselbe Image-Version. Die Volumes `editor-ipc` und `render-ipc` enthalten die jeweiligen Unix-Sockets. Der Editor benötigt kein Release-Volume. Verwende für Updates ebenfalls das Profil `editor` und aktualisiere Worker und Runner gemeinsam, damit die Socket-Protokolle übereinstimmen.
+Aktiviere für die Bearbeitung das Compose-Profil `editor`. Aktualisiere auch den Browserdienst auf dieselbe Image-Version. Die Volumes `editor-ipc`, `hugo-ipc` und `render-ipc` enthalten die jeweiligen Unix-Sockets. Der Editor benötigt kein Release-Volume. Verwende für Updates ebenfalls das Profil `editor` und aktualisiere Worker, Hugo-Dienst und Runner gemeinsam, damit die Socket-Protokolle übereinstimmen.
 
 ```bash
 docker compose --profile editor up -d editor-worker
-docker compose --profile editor ps editor-worker editor-runner browser
+docker compose --profile editor ps editor-worker editor-runner editor-hugo browser
 ```
 
-Der Worker soll laufen, Runner und Browser sollen gesund sein. Prüfe anschließend mit einer Testdomain den [gesamten Ablauf](editor.md#bearbeitung-und-prufung).
+Der Worker soll laufen, Runner, Hugo-Dienst und Browser sollen gesund sein. Bei einem Update die neue Compose-Datei mit dem Dienst `editor-hugo` übernehmen, die Django-Migrationen ausführen und alle Dienste auf dieselbe Image-Version bringen. Hugo ist bereits im Image enthalten. Prüfe anschließend mit einer Testdomain den [gesamten Ablauf](editor.md#bearbeitung-und-prufung).
 
 Die folgenden Grenzen für [Editor-Medien](editor.md#medien-in-auftragsentwurfen) sind optional. Übernimm sie in die `.env` und erstelle nach Änderungen die betroffenen Container neu.
 

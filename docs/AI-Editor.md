@@ -2,7 +2,7 @@
 
 Dieses Konzept beschreibt das Zielbild. Den Umsetzungsstand führt [TODO.md](../TODO.md).
 Die erste Ausbaustufe bearbeitet direkt auslieferbares HTML, CSS und JavaScript.
-Generatoren mit Build-Schritt bleiben außen vor.
+Der Editor unterstützt außerdem ein festes Hugo-Extended-Profil und ein pro Quellrepository editierbares Memory. Eine optionale Analyse nutzt begrenzte Quellauszüge. Die technischen Berechtigungen und die Zuordnung von Hugo-URLs zu Inhaltsdateien bestimmt der Worker unabhängig vom Modell. Details stehen in der [Betriebsanleitung](../pages/editor.md).
 
 ## Arbeitsablauf im Portal
 

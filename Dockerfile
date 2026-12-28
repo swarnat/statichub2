@@ -5,6 +5,8 @@ FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
 FROM golang:1.26.12-bookworm AS renderer
 WORKDIR /src
+COPY deploy/install-hugo.sh /install-hugo.sh
+RUN sh /install-hugo.sh /
 COPY renderer/ ./
 RUN GOTOOLCHAIN=local go build -trimpath -buildvcs=false -o /statichub-render .
 
@@ -38,6 +40,8 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
 # Das Renderprofil ändert sich auch bei neuen Schriften oder Browserdateien.
 RUN find /opt/browsers /usr/share/fonts -type f -exec sha256sum {} + > /opt/render-profile
 
+COPY --from=renderer /hugo /usr/local/bin/hugo
+RUN hugo version
 COPY --from=renderer /statichub-render /opt/venv/bin/statichub-render
 COPY . .
 

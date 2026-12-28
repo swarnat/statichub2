@@ -146,8 +146,49 @@ class SourceRepository(Connection):
     branch = models.CharField(
         "Zielbranch", max_length=255, default="main", validators=[validate_branch]
     )
+    project_type = models.CharField(
+        "Projekttyp",
+        max_length=12,
+        blank=True,
+        choices=[
+            ("", "Automatisch erkennen"),
+            ("static", "Statisches HTML"),
+            ("templates", "StaticHub Templates"),
+            ("hugo", "Hugo"),
+            ("custom", "Individuell"),
+        ],
+    )
+    auto_analyze = models.BooleanField(
+        "KI-Analyse bei Strukturänderungen",
+        default=False,
+        help_text=(
+            "Sendet bei der Leseprüfung Dateinamen und Quellauszüge an das Textprofil. "
+            "Kann Kosten verursachen."
+        ),
+    )
+    memory = models.TextField("Projekt-Memory (Englisch)", blank=True, max_length=6000)
+    memory_commit = models.CharField(
+        "Analysierter Commit", max_length=40, blank=True, editable=False
+    )
+    memory_key = models.CharField(max_length=64, blank=True, editable=False)
+    instructions = models.TextField(
+        "Projektspezifische Anweisungen (Englisch)",
+        blank=True,
+        max_length=3000,
+        help_text="Bleiben bei erneuter Analyse erhalten. Keine Zugangsdaten eintragen.",
+    )
+    analysis_prompt = models.TextField(
+        "Analyse-Prompt (Englisch)",
+        blank=True,
+        max_length=3000,
+        default=(
+            "Describe the project type, content locations, URL conventions, layout "
+            "components, media and editing conventions in concise English Markdown. "
+            "Cite observed paths. Mark unknowns and omit guesses."
+        ),
+    )
     webroot = models.CharField(
-        "Website-Verzeichnis",
+        "Projektverzeichnis",
         max_length=255,
         blank=True,
         validators=[validate_directory],
@@ -202,6 +243,8 @@ class RepositoryCheck(models.Model):
     repository = models.OneToOneField(
         SourceRepository, on_delete=models.CASCADE, related_name="probe"
     )
+    analyze = models.BooleanField(default=False)
+    project_type = models.CharField(max_length=12, blank=True)
     requested = models.DateTimeField(auto_now_add=True)
     started = models.DateTimeField(null=True)
     finished = models.DateTimeField(null=True)
@@ -376,6 +419,7 @@ class EditSuggestion(models.Model):
 
 
 class EditReview(models.Model):
+    proposal_failed = models.BooleanField(default=False)
     suggestion = models.OneToOneField(
         EditSuggestion, on_delete=models.CASCADE, related_name="review"
     )

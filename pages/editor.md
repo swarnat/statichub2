@@ -30,7 +30,7 @@ verwenden, öffne sie und speichere sie erneut mit demselben Einsatz und derselb
 
 ## Grenzen für Quelländerungen
 
-Die Dateiwerkzeuge akzeptieren HTML, CSS und JavaScript sowie bei Template-Projekten die beiden unten genannten JSON-Dateien. Pro Datei gelten höchstens 5 MiB. Versteckte Dateien und der Ordner `media/` sind für diese Werkzeuge
+Bei statischen Websites akzeptieren die Dateiwerkzeuge HTML, CSS und JavaScript sowie bei Template-Projekten die beiden unten genannten JSON-Dateien. Pro Datei gelten höchstens 5 MiB. Versteckte Dateien und der Ordner `media/` sind für diese Werkzeuge
 gesperrt. Die Seitenauswahl begrenzt, welche Dateien geändert werden dürfen.
 Ein Text wird nur bei genau einem Treffer ersetzt. Vor einem vollständigen
 Ersatz muss die KI die aktuelle Fassung gelesen haben. Ein anderer Inhalt
@@ -52,7 +52,7 @@ ohne Verbindungstest. Ein aktivierter Eintrag allein startet keinen Auftrag.
    das Format und die Qualität fest.
 3. Wähle unter **Quellrepositorys** die Domain. Unter **Git-Zugang** wählst du den Anbieter und trägst den Projektpfad wie `verein/website` sowie das Zugriffstoken ein.
 4. Nur für eine eigene Instanz öffnest du **Eigener Git-Server (optional)** und trägst die freigegebene API-Adresse ein. Bei bestehenden eigenen Instanzen ist der Abschnitt aufgeklappt. Leere das Feld für den Wechsel zurück zum öffentlichen Dienst und ersetze das Token.
-5. Lege unter **Website-Quellen** den Zielbranch und das Website-Verzeichnis wie `public` fest. Für das Stammverzeichnis bleibt das Feld leer.
+5. Lege unter **Website-Quellen** den Zielbranch und das Projektverzeichnis wie `public` fest. Für das Stammverzeichnis bleibt das Feld leer.
 6. Ordne die Profile zu. Ohne Bildprofil oder mit Monatslimit null ist die
    Bildgenerierung gesperrt. Der Standard pro Auftrag sind drei Bilder.
 
@@ -61,6 +61,31 @@ API-Schlüssel und Git-Tokens werden mit `STATICHUB_SECRETS_KEY` verschlüsselt.
 Ein leeres Passwortfeld behält den bisherigen Wert. Verwende **Zugriffstoken entfernen** im Repository oder **Schlüssel entfernen** im KI-Profil,
 um ihn zu löschen. Beim Wechsel von Zieladresse, Anbieter, Projekt oder Domain
 musst du den Schlüssel neu eingeben oder entfernen.
+
+## Projekttyp und Projektwissen
+
+Wähle unter **Website-Quellen** den Projekttyp und das Verzeichnis, in dem das Projekt beginnt. Für ein ganzes Repository lasse das Verzeichnis leer. Liegt etwa die Hugo-Konfiguration unter `site/hugo.toml`, trage `site` ein.
+
+- **Automatisch erkennen** prüft das StaticHub-Manifest, danach eine Hugo-Konfiguration zusammen mit einem Ordner `content/`. Sonst sucht der Worker HTML-Seiten und zuletzt analysierbare individuelle Quellen.
+- **Statisches HTML** erwartet direkt auslieferbare Dateien. **StaticHub Templates** erfordert das [Manifest](templates.md).
+- **Hugo** baut den festgehaltenen Git-Stand bereits bei der Leseprüfung. Das erzeugte Verzeichnis `public/` gehört nicht ins Feld Projektverzeichnis.
+- **Individuell** erlaubt auch Markdown, YAML, JSON, TOML, CSV, Sass und TypeScript in typischen Quellordnern wie `src/`, `pages/`, `templates/` oder `data/`. Ohne direkt auslieferbare HTML-Seiten kannst du eine Analyse speichern. Die Bearbeitung bleibt dann gesperrt. Es gibt keinen frei konfigurierbaren Build-Befehl. Wähle dieses Profil nur für eine direkt auslieferbare Website, wenn du Vorschläge übernehmen möchtest.
+
+Markiere nach dem Speichern das Quellrepository in der Liste und starte **Projekt analysieren und Memory ersetzen**. Die Aktion führt eine Git-Prüfung aus und sendet bis zu 300 zulässige Pfade und bis zu zehn Quellauszüge mit jeweils höchstens 640 Zeichen an das Textprofil. Ein Aufruf kann Kosten verursachen. Halte die Quellen, Dateinamen und Hinweise frei von vertraulichen Daten. Auch ein lokaler Modellserver erhält diese Informationen.
+
+Öffne nach Abschluss den Eintrag. Unter **Projektwissen** findest du den analysierten Commit, den englischen Analyse-Prompt und das editierbare **Projekt-Memory**. Der Harness erhält das Memory bei jeder Bearbeitung als Kontext. Es kann weder Rechte erweitern noch einen Build-Befehl bestimmen. Halte dauerhafte Vorgaben unter **Projektspezifische Anweisungen** auf Englisch fest. Eine neue Analyse ersetzt das Memory und behält diese Vorgaben. Bei Wechsel von Domain, Git-Ziel, Branch, Projekttyp oder Verzeichnis wird das Memory gelöscht.
+
+Mit **KI-Analyse bei Strukturänderungen** prüft der Worker bei jeder Git-Leseprüfung die Liste der bearbeitbaren Dateien, zentrale Layouts, Konfigurationen und den Analyse-Prompt auf Änderungen. Ein geänderter Absatz allein löst keine neue Analyse aus. Die Option ist anfangs ausgeschaltet. Für eine erzwungene Aktualisierung nutze erneut die Analyse-Aktion. Prüfe nach dem Speichern im Admin den Git-Stand erneut.
+
+### Hugo-Projekte
+
+Der Dienst `editor-hugo` nutzt Hugo Extended 0.152.2 ohne Netzwerk. Er braucht ein eigenständig baubares Projekt mit lokalen Layouts und optional einem eingecheckten Theme. Externe Module, Git-Submodule und npm-Builds werden nicht nachgeladen. Je Stand sind höchstens 90 MiB und 20.000 Dateien vorgesehen. Sowohl die Seitenliste als auch der Build haben jeweils 60 Sekunden Zeit.
+
+Die Seitenauswahl entsteht aus dem Abgleich von `hugo list all` mit der HTML-Ausgabe. Wähle eine veröffentlichte Inhaltsseite mit Quelldatei in `content/`. Auch eine im Frontmatter festgelegte URL wird berücksichtigt. Automatisch erzeugte Übersichtsseiten ohne eigene Inhaltsdatei werden im Browservergleich berücksichtigt. Die Bearbeitung gemeinsamer Vorlagen gelingt über **Keine Einschränkung**. Neben Inhalten sind passende Quellen in `layouts/`, `assets/`, `static/`, `data/` und `i18n/` bearbeitbar. Die Build-Konfiguration bleibt schreibgeschützt.
+
+Für eine neue Seite wie `/team/` ist `content/team/index.md` vorgesehen. Medien landen im Git-Projekt unter `static/media/` und sind als `/media/…` verfügbar. Der Editor baut den Ausgangsstand und den Vorschlag getrennt und prüft beide im vorhandenen Browser. Bei einem fehlerhaften Vorschlag oder fehlenden erwarteten URLs gibt es maximal einen automatischen Korrekturversuch im Aufruflimit. Ein fehlerhafter Vergleich blockiert die Übernahme.
+
+Die Website-CI baut nach dem Merge weiterhin selbst die auszuliefernde Website. Gleiche Hugo-Version, Einstellungen und Ausgabe mit der Vorschau ab.
 
 ## Git-Lesezugriff prüfen
 
@@ -83,7 +108,7 @@ Der Worker verwendet für die gesamte Prüfung denselben Commit. Der Website-Ord
 darf keine Symlinks oder Submodule enthalten. Versteckte Dateien, sonstige Konfigurationsdateien
 und Quellen im Medienordner stehen dem Editor nicht zur Bearbeitung zur Verfügung.
 Für den Browser lädt der Worker auch schreibgeschützte Dateien wie CSV oder JSON
-aus dem Website-Ordner. Versteckte Dateien bleiben ausgeschlossen. Bei Websites ohne Manifest muss der gesamte Website-Ordner öffentlich auslieferbar sein. Bei Template-Projekten erhält der Browser nur die gerenderte Ausgabe. Die KI erhält Zugriff auf die bearbeitbaren Quellen und die Metadaten der Entwurfsmedien. Halte auch die Template-Daten frei von Zugangsdaten.
+aus dem Website-Ordner. Versteckte Dateien bleiben ausgeschlossen. Bei statischen und individuellen Websites muss der gesamte Website-Ordner öffentlich auslieferbar sein. Bei Hugo- und Template-Projekten erhält der Browser nur die gerenderte Ausgabe. Die KI erhält Zugriff auf die bearbeitbaren Quellen und die Metadaten der Entwurfsmedien. Halte auch die Template-Daten frei von Zugangsdaten.
 Die Leseprüfung ist auf 20.000 Einträge begrenzt. Gib bei größeren Repositories
 das Unterverzeichnis der Website an. Eine gekürzte GitHub-Antwort gilt als Fehler.
 
@@ -156,7 +181,7 @@ Eine Modellantwort kann bis zu acht Aufrufe enthalten. Der Worker zählt sie als
 - Schreibvorgänge für unterschiedliche Dateien können zusammen erfolgen. Bestehende Dateien müssen vorher gelesen worden sein. Scheitert ein Vorgang, nimmt der Harness alle Änderungen dieser Antwort zurück.
 - Rückfragen, Freigabeanfragen, Bildgenerierung und Abschluss müssen jeweils einzeln erfolgen. Der Harness lehnt gemischte Gruppen und mehrere Schreibvorgänge für dieselbe Datei ab. Das Modell kann sie innerhalb des Aufruflimits einzeln wiederholen.
 
-Aktualisiere `editor-worker` und `editor-runner` gemeinsam. Die Standardvorlage für Zusammenfassungen bittet um höchstens 35 Wörter. Eigene Vorlagen und bereits gestartete Aufträge behalten ihre bisherige Fassung. Zum Ausprobieren mit einem eigenen Modell gibt es einen [optionalen Test mit einer fiktiven Website](qualitaet.md#ki-editor-mit-echtem-textmodell).
+Aktualisiere `editor-worker`, `editor-hugo` und `editor-runner` gemeinsam. Die Standardvorlage für Zusammenfassungen bittet um höchstens 35 Wörter. Eigene Vorlagen und bereits gestartete Aufträge behalten ihre bisherige Fassung. Zum Ausprobieren mit einem eigenen Modell gibt es einen [optionalen Test mit einer fiktiven Website](qualitaet.md#ki-editor-mit-echtem-textmodell).
 
 ## Template-Projekte
 

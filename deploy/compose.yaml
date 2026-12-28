@@ -175,6 +175,30 @@ services:
       interval: 5s
       retries: 12
 
+  editor-hugo:
+    image: swarnat/statichub:latest
+    profiles: [editor]
+    command: ["python", "-m", "apps.editor.hugo"]
+    restart: unless-stopped
+    network_mode: none
+    user: "10001"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 64
+    tmpfs:
+      - /tmp:uid=10001,mode=0700,size=512m,noexec,nosuid,nodev
+    volumes:
+      - hugo-ipc:/ipc
+    healthcheck:
+      test: ["CMD", "test", "-S", "/ipc/hugo.sock"]
+      interval: 5s
+      retries: 12
+
   editor-worker:
     <<: *app
     profiles: [editor]
@@ -184,9 +208,12 @@ services:
       STATICHUB_RENDER_SOCKET: /render/render.sock
     volumes:
       - editor-ipc:/ipc:ro
+      - hugo-ipc:/hugo:ro
       - render-ipc:/render:ro
     depends_on:
       browser:
+        condition: service_healthy
+      editor-hugo:
         condition: service_healthy
       editor-runner:
         condition: service_healthy
@@ -247,6 +274,7 @@ services:
       - loglynx-data:/app/data
 
 volumes:
+  hugo-ipc:
   editor-ipc:
   render-ipc:
   pgdata:

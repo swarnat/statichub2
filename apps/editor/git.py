@@ -22,6 +22,7 @@ from apps.releases.errors import InvalidArchiveError
 from apps.releases.inventory import url_for_html_file
 
 from .models import SourceRepository
+from .projects import HUGO_CONFIGS, build_input, project_source
 from .validators import validate_branch, validate_directory, validate_git_endpoint, validate_project
 from .workspace import CONFIG, MANIFEST, MAX_FILE_BYTES, SOURCE_TYPES, Workspace
 
@@ -67,9 +68,17 @@ class Inventory:
     pages: dict[str, str]
     modes: dict[str, str] = field(default_factory=dict)
 
+    kind: str = "static"
+
+    @property
+    def media_prefix(self) -> str:
+        if self.kind == "hugo":
+            return "static/"
+        return PUBLIC_PREFIX if MANIFEST in self.blobs else ""
+
     @property
     def media_paths(self) -> list[str]:
-        prefix = PUBLIC_PREFIX if MANIFEST in self.blobs else ""
+        prefix = self.media_prefix
         return [
             "/" + name.removeprefix(prefix)
             for name in self.blobs
@@ -77,17 +86,17 @@ class Inventory:
         ]
 
     def git_files(self, files: dict[str, bytes]) -> dict[str, bytes]:
-        if MANIFEST not in self.blobs:
+        if not self.media_prefix:
             if CONFIG.intersection(files):
                 raise GitError("Template-Konfiguration ohne Manifest.")
             return files
         mapped = {}
         for name, data in files.items():
             path = name
-            if path.lower().startswith(PUBLIC_PREFIX + MEDIA_PREFIX):
+            if path.lower().startswith(self.media_prefix + MEDIA_PREFIX):
                 raise GitError("Medien nur über die Medienverwaltung ändern.")
             if path.startswith(MEDIA_PREFIX):
-                path = PUBLIC_PREFIX + path
+                path = self.media_prefix + path
                 if path in self.blobs:
                     raise GitError("Mediendatei existiert bereits.")
             mapped[path] = data
@@ -106,7 +115,9 @@ def _editable(path: PurePosixPath) -> bool:
     return path.parts[0].lower() != "media" and path.suffix.lower() in SOURCE_TYPES
 
 
-def _is_source(path: str, inventory: Inventory) -> bool:
+def is_source(path: str, inventory: Inventory) -> bool:
+    if inventory.kind in {"hugo", "custom"}:
+        return project_source(path, inventory.kind)
     editable = _editable(PurePosixPath(path))
     if MANIFEST not in inventory.blobs:
         return editable
@@ -117,7 +128,9 @@ def _is_source(path: str, inventory: Inventory) -> bool:
     )
 
 
-def _inventory(commit: str, entries: Iterator[dict[str, Any]], prefix: str) -> Inventory:
+def _inventory(
+    commit: str, entries: Iterator[dict[str, Any]], prefix: str, kind: str = ""
+) -> Inventory:
     blobs: dict[str, str] = {}
     pages: dict[str, str] = {}
     modes = {}
@@ -134,9 +147,33 @@ def _inventory(commit: str, entries: Iterator[dict[str, Any]], prefix: str) -> I
         blobs[name] = _oid(entry.get("sha", entry.get("id")))
         if _editable(path) and path.suffix.lower() in {".html", ".htm"}:
             pages[url_for_html_file(name)] = name
-    if not pages and MANIFEST not in blobs:
-        raise GitError("Keine HTML-Seiten im Website-Verzeichnis gefunden.")
-    return Inventory(commit, blobs, pages, modes)
+    return _project(commit, blobs, pages, modes, kind)
+
+
+def _project(
+    commit: str, blobs: dict[str, str], pages: dict[str, str], modes: dict[str, str], kind: str
+) -> Inventory:
+    if MANIFEST in blobs:
+        if kind not in {"", "templates"}:
+            raise GitError("Projekttyp passt nicht zum StaticHub-Manifest.")
+        kind = "templates"
+    elif kind == "templates":
+        raise GitError("StaticHub-Manifest fehlt.")
+    elif kind == "hugo" or (
+        not kind
+        and HUGO_CONFIGS.intersection(blobs)
+        and any(p.startswith("content/") for p in blobs)
+    ):
+        kind = "hugo"
+        pages.clear()
+    elif kind == "custom" or (
+        not kind and not pages and any(project_source(p, "custom") for p in blobs)
+    ):
+        kind = "custom"
+        pages = {url: path for url, path in pages.items() if project_source(path, kind)}
+    elif not pages:
+        raise GitError("Keine HTML-Seiten gefunden. Projektverzeichnis prüfen oder Hugo wählen.")
+    return Inventory(commit, blobs, pages, modes, kind or "static")
 
 
 class GitReader:
@@ -157,6 +194,7 @@ class GitReader:
         self.github = repo.provider == "github"
         self.branch = quote(repo.branch, safe="")
         self.root = repo.webroot
+        self.kind = repo.project_type
         self.deadline = time.monotonic() + 180
         project = (
             f"repos/{repo.project}"
@@ -239,7 +277,9 @@ class GitReader:
             if len(matches) != 1:
                 raise GitError("Website-Verzeichnis nicht gefunden.")
             tree = _oid(matches[0]["sha"])
-        return _inventory(_oid(commit["sha"]), iter(self._tree(tree, "?recursive=1")), "")
+        return _inventory(
+            _oid(commit["sha"]), iter(self._tree(tree, "?recursive=1")), "", self.kind
+        )
 
     def _gitlab_entries(self, commit: str) -> Iterator[dict[str, Any]]:
         page = 1
@@ -285,7 +325,10 @@ class GitReader:
                 return self._github()
             commit = _oid(self._json(f"/branches/{self.branch}")["commit"]["id"])
             return _inventory(
-                commit, self._gitlab_entries(commit), f"{self.root}/" if self.root else ""
+                commit,
+                self._gitlab_entries(commit),
+                f"{self.root}/" if self.root else "",
+                self.kind,
             )
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
             raise GitError(INVALID) from None
@@ -306,11 +349,18 @@ class GitReader:
     ) -> tuple[Inventory, Workspace, dict[str, bytes]]:
         """Quellen und statische Assets ausschließlich per festgehaltener Blob-ID lesen."""
         inventory = self.inventory()
+        return self.load(inventory, writable=writable, include_assets=include_assets)
+
+    def load(
+        self, inventory: Inventory, *, writable: frozenset[str] | None, include_assets: bool = True
+    ) -> tuple[Inventory, Workspace, dict[str, bytes]]:
         sources: dict[str, str] = {}
         assets: dict[str, bytes] = {}
         remaining = MAX_TOTAL
         for path, oid in inventory.blobs.items():
-            source = _is_source(path, inventory)
+            if inventory.kind == "hugo" and not build_input(path):
+                continue
+            source = is_source(path, inventory)
             if not source and not include_assets:
                 continue
             limit = min(remaining, MAX_FILE_BYTES if source else MAX_ASSET)
@@ -325,4 +375,4 @@ class GitReader:
                     raise GitError("Website-Quellen müssen UTF-8 verwenden.") from None
             else:
                 assets[path] = data
-        return inventory, Workspace(sources, writable=writable), assets
+        return inventory, Workspace(sources, writable=writable, kind=inventory.kind), assets
