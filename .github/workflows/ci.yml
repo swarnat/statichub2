@@ -36,7 +36,7 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy .
       - run: uv run bandit -c pyproject.toml -r apps config
-      - run: uv run pip-audit
+      - run: uv run --frozen python -m scripts.audit
       - run: uv run djlint --check apps
       - run: uv run yamllint -s .
       - run: uv run python manage.py check

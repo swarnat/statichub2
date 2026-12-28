@@ -1,0 +1,141 @@
+"""Auftragsentwürfe im Portal, getrennt nach Person und Domain."""
+
+from io import BytesIO
+
+import pytest
+from django.contrib.auth.models import User
+from django.urls import reverse
+from PIL import Image
+from playwright.sync_api import expect, sync_playwright
+
+from apps.domains.models import DomainMembership
+from apps.editor.models import EditDraft, RepositoryCheck
+
+
+def test_visibility(client, site):
+    url = reverse("portal:editor", args=[site.domain.uuid])
+    tab = reverse("portal:revisions", args=[site.domain.uuid])
+    assert "KI-Editor" in client.get(tab).content.decode()
+    assert "nicht verfügbar" in client.get(url).content.decode()
+    RepositoryCheck.objects.create(repository=site)
+    assert "vorbereitet" in client.get(url).content.decode()
+    site.enabled = False
+    site.save()
+    assert "KI-Editor" not in client.get(tab).content.decode()
+    assert client.get(url).status_code == 404
+    site.enabled = True
+    site.save()
+    DomainMembership.objects.update(can_publish_source=True, can_edit_source=False)
+    assert client.get(url).status_code == 403
+    assert client.post(url, {}).status_code == 403
+    DomainMembership.objects.all().delete()
+    assert client.get(url).status_code == 404
+
+
+def test_private_draft(client, site, data):
+    url = reverse("portal:editor", args=[site.domain.uuid])
+    response = client.get(url)
+    assert response["Cache-Control"] == "no-store"
+    assert '<option value="/contact/">' in response.content.decode()
+    assert client.post(url, data).status_code == 302
+    draft = EditDraft.objects.get()
+    assert draft.path == "/contact/"
+    assert draft.commit == "f" * 40
+    assert "Unterseite" in str(draft)
+    html = client.get(url, HTTP_HX_REQUEST="true").content.decode()
+    assert "<html" not in html
+    assert data["instruction"] in html
+    assert "Bitte neu laden" in client.post(url, data).content.decode()
+    other = User.objects.create_user("other")
+    DomainMembership.objects.create(domain=site.domain, user=other, can_edit_source=True)
+    client.force_login(other)
+    assert data["instruction"] not in client.get(url).content.decode()
+    client.force_login(draft.author)
+    updated = {
+        **data,
+        "version": draft.updated.isoformat(),
+        "scope": "site",
+        "instruction": "Footer",
+    }
+    result = client.post(url, updated, HTTP_HX_REQUEST="true")
+    assert "Entwurf gespeichert" in result.content.decode()
+    draft.refresh_from_db()
+    assert draft.path == ""
+    assert draft.instruction == "Footer"
+    client.post(url, {**updated, "action": "discard"})
+    assert EditDraft.objects.exists()
+    client.post(url, {"action": "discard", "version": draft.updated.isoformat()})
+    assert not EditDraft.objects.exists()
+
+
+@pytest.mark.parametrize(
+    ("scope", "path"),
+    [
+        ("new", "/api/status/"),
+        ("new", "/contact/"),
+        ("new", "/media/photo/"),
+        ("new", "/../file.html"),
+        ("new", "/a/index.html"),
+        ("new", "/"),
+        ("new", "other"),
+        ("page", "/unknown/"),
+        ("page", ""),
+        ("bad", "/"),
+    ],
+)
+def test_bad_path(client, site, data, scope, path):
+    url = reverse("portal:editor", args=[site.domain.uuid])
+    result = client.post(url, {**data, "scope": scope, "path": path, "title": "Test"})
+    assert result.status_code == 200
+    assert not EditDraft.objects.exists()
+
+
+def test_create_page(client, site, data):
+    url = reverse("portal:editor", args=[site.domain.uuid])
+    data.update(scope="new", path="/team/")
+    assert "Seitentitel" in client.post(url, data).content.decode()
+    assert client.post(url, {**data, "title": "Team"}).status_code == 302
+    assert EditDraft.objects.get().title == "Team"
+    RepositoryCheck.objects.update(commit="a" * 40)
+    assert "Git-Stand hat sich geändert" in client.get(url).content.decode()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("javascript", [True, False])
+def test_browser_draft(live_server, client, site, data, javascript):
+    host = "admin.example.net"
+    base = f"http://{host}:{live_server.thread.port}"
+    picture = BytesIO()
+    Image.new("RGB", (10, 10)).save(picture, "PNG")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(args=[f"--host-resolver-rules=MAP {host} 127.0.0.1"])
+        page = browser.new_page(
+            java_script_enabled=javascript, viewport={"width": 390, "height": 844}
+        )
+        page.context.add_cookies(
+            [{"name": "sessionid", "value": client.cookies["sessionid"].value, "url": base}]
+        )
+        page.goto(f"{base}/domains/{site.domain.uuid}/")
+        page.get_by_role("link", name="KI-Editor").click()
+        expect(page.get_by_role("heading", name="KI-Editor")).to_be_visible()
+        if javascript:
+            page.evaluate("window.marker = 'edit'")
+        page.get_by_label("Neue Unterseite", exact=True).check()
+        page.get_by_label("URL-Pfad").fill("/team/")
+        page.get_by_label("Titel der neuen Unterseite").fill("Team")
+        page.get_by_label("Was möchtest du ändern?").fill("Unser Team vorstellen")
+        page.get_by_label("Dateien hinzufügen").set_input_files(
+            {"name": "team.png", "mimeType": "image/png", "buffer": picture.getvalue()}
+        )
+        page.get_by_role("button", name="Entwurf speichern").click()
+        expect(page.locator(".messages")).to_contain_text("Entwurf gespeichert")
+        if javascript:
+            assert page.evaluate("window.marker") == "edit"
+        expect(page.get_by_text("team.png", exact=True)).to_be_visible()
+        page.reload()
+        expect(page.get_by_label("URL-Pfad")).to_have_value("/team/")
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.get_by_role("button", name="Entwurf verwerfen").click()
+        expect(page.locator(".messages")).to_contain_text("Auftragsentwurf verworfen")
+        browser.close()
+    assert not EditDraft.objects.exists()

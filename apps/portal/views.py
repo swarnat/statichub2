@@ -2,14 +2,16 @@
 
 import uuid
 from collections.abc import Callable
+from io import BytesIO
 from typing import Any
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import QuerySet
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
@@ -19,6 +21,21 @@ from django.views.decorators.vary import vary_on_headers
 
 from apps.domains.models import DeployToken, Domain, DomainMembership
 from apps.domains.permissions import DomainPermission, has_domain_permission, visible_domains
+from apps.editor.forms import DraftForm
+from apps.editor.generation import enqueue_image, remaining
+from apps.editor.media import update_media
+from apps.editor.models import (
+    EditDraft,
+    EditMedia,
+    EditReview,
+    EditRun,
+    EditShot,
+    Publication,
+    RepositoryCheck,
+    SourceRepository,
+)
+from apps.editor.publish import enqueue as enqueue_publication
+from apps.editor.runs import reply, start_run
 from apps.previews import access
 from apps.previews.models import ShareLink
 from apps.previews.services import create_link, revoke_link
@@ -80,6 +97,8 @@ def _tab(
         "can_review": has_domain_permission(user, domain, DomainPermission.REVIEW),
         "can_functions": has_domain_permission(user, domain, DomainPermission.FUNCTIONS),
         "can_stats": has_domain_permission(user, domain, DomainPermission.STATS),
+        "can_edit": has_domain_permission(user, domain, DomainPermission.EDIT_SOURCE)
+        and SourceRepository.objects.filter(domain=domain, enabled=True).exists(),
     }
     if tab in {"revisions", "preview"} and context["can_review"] and domain.draft_revision_id:
         context.update(
@@ -668,3 +687,260 @@ def stats(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     if not has_domain_permission(request.user, domain, DomainPermission.STATS):
         raise PermissionDenied
     return _render_tab(request, domain, "stats")
+
+
+def _dialog_action(request: HttpRequest, draft: EditDraft | None) -> None:
+    run = get_object_or_404(EditRun.objects.select_for_update(), draft=draft)
+    action = request.POST.get("action")
+    publication = Publication.objects.filter(turn=run.turn).first()
+    if publication and (publication.busy or action not in {"merge", "reset"}):
+        messages.error(request, "Dieser Stand ist bereits zur Übernahme eingereicht.")
+        return
+    if action in {"publish", "merge"}:
+        try:
+            enqueue_publication(
+                run,
+                turn=request.POST.get("turn", ""),
+                merge=action == "merge",
+                confirmed=request.POST.get("unexpected") == "yes",
+            )
+        except ValidationError as exc:
+            messages.error(request, exc.messages[0])
+        else:
+            messages.success(request, "Git-Auftrag eingereiht.")
+        return
+    if request.POST.get("action") == "retry_review":
+        review = get_object_or_404(
+            EditReview.objects.select_for_update(),
+            suggestion__run=run,
+            suggestion__turn=run.turn,
+            finished__isnull=False,
+        )
+        if str(run.turn) == request.POST.get("turn") and review.error:
+            review.shots.all().delete()
+            review.started = review.finished = None
+            review.error = ""
+            review.save()
+        return
+    if request.POST.get("action") == "reset":
+        if str(run.turn) != request.POST.get("turn"):
+            messages.error(request, "Dieser Dialog ist veraltet.")
+            return
+        run.draft.save(update_fields=["updated"])
+        run.delete()
+        messages.success(request, "Dialog und Vorschläge verworfen. Der Entwurf bleibt erhalten.")
+        return
+    try:
+        _reply_with_media(request, run)
+    except ValidationError as exc:
+        messages.error(request, exc.messages[0])
+
+
+@transaction.atomic
+def _reply_with_media(request: HttpRequest, run: EditRun) -> None:
+    action = request.POST.get("action", "")
+    reply(run, request.POST.get("turn", ""), action, request.POST.get("answer", ""))
+    if action == "answer" and request.FILES:
+        probe = RepositoryCheck.objects.filter(
+            repository__domain=run.draft.domain, commit=run.draft.commit
+        ).first()
+        if not probe:
+            raise ValidationError("Git-Stand vor dem Upload erneut prüfen.")
+        update_media(request, run.draft, probe)
+
+
+def _save_editor(
+    request: HttpRequest, form: DraftForm, repo: SourceRepository, probe: RepositoryCheck
+) -> str:
+    if not request.user.is_authenticated:
+        raise PermissionDenied
+    saved = form.save(commit=False)
+    saved.allow_images = bool(
+        repo.image_profile_id
+        and repo.images_per_month
+        and repo.images_per_job
+        and saved.allow_images
+    )
+    saved.author = request.user
+    saved.domain = repo.domain
+    saved.commit = probe.commit
+    saved.save()
+    update_media(request, saved, probe)
+    action = request.POST.get("action")
+    if action == "generate":
+        enqueue_image(repo, saved, request.POST.get("image_prompt", ""))
+        return "Bildanfrage eingereiht."
+    if action == "start":
+        start_run(repo, saved, probe)
+        return "Bearbeitung eingereiht."
+    return "Entwurf gespeichert. Die Website bleibt unverändert."
+
+
+@transaction.atomic
+def _draft_context(request: HttpRequest, domain: Domain, *, submit: bool = False) -> dict[str, Any]:
+    repositories = SourceRepository.objects.filter(domain=domain, enabled=True)
+    if submit:
+        repositories = repositories.select_for_update()
+    repo = get_object_or_404(repositories)
+    probe = RepositoryCheck.objects.filter(repository=repo).first()
+    draft = EditDraft.objects.filter(domain=domain, author_id=request.user.pk).first()
+    context: dict[str, Any] = {"probe": probe, "draft": draft, "no_store": True}
+    run = EditRun.objects.filter(draft=draft).first() if draft else None
+    if submit and request.POST.get("action") in {
+        "answer",
+        "approve",
+        "decline",
+        "reset",
+        "retry_review",
+        "publish",
+        "merge",
+    }:
+        _dialog_action(request, draft)
+        return {"saved": True}
+    if run:
+        if submit:
+            messages.error(request, "Bitte zuerst die laufende Bearbeitung beenden.")
+        _add_run_context(request, repo, run, context)
+        return context
+    if not probe or not probe.commit:
+        return context
+    return _draft_form(request, repo, probe, context, submit=submit)
+
+
+def _add_run_context(
+    request: HttpRequest, repo: SourceRepository, run: EditRun, context: dict[str, Any]
+) -> None:
+    domain = repo.domain
+    review = EditReview.objects.filter(suggestion__turn=run.turn, suggestion__run=run).first()
+    publication = Publication.objects.filter(turn=run.turn).first()
+    context.update(
+        publication=publication,
+        target=repo.branch,
+        revision=Revision.objects.filter(domain=domain, git_commit=publication.merged).first()
+        if publication and publication.merged
+        else None,
+        can_publish=has_domain_permission(request.user, domain, DomainPermission.PUBLISH_SOURCE),
+        unexpected=review and review.shots.filter(unexpected=True).exists(),
+        issues=review and review.shots.exclude(issues=[]).exists(),
+        review=review,
+        shots=review.shots.defer("before", "after", "difference")
+        if review and review.finished and not review.error
+        else [],
+        run=run,
+        suggestions=run.suggestions.defer("changes").order_by("-pk"),
+        attachments=run.draft.media.defer("payload"),
+    )
+
+
+def _discard_editor_draft(request: HttpRequest, draft: EditDraft | None) -> None:
+    if draft and request.POST.get("version") == draft.updated.isoformat():
+        draft.delete()
+        messages.success(request, "Auftragsentwurf verworfen.")
+    else:
+        messages.error(request, "Der Entwurf wurde inzwischen geändert.")
+
+
+def _draft_form(
+    request: HttpRequest,
+    repo: SourceRepository,
+    probe: RepositoryCheck,
+    context: dict[str, Any],
+    *,
+    submit: bool,
+) -> dict[str, Any]:
+    draft: EditDraft | None = context["draft"]
+    if submit and request.POST.get("action") == "discard":
+        _discard_editor_draft(request, draft)
+        return {"saved": True}
+    form = DraftForm(request.POST if submit else None, probe=probe, instance=draft)
+    if submit and form.is_valid():
+        try:
+            with transaction.atomic():
+                success = _save_editor(request, form, repo, probe)
+        except ValidationError as exc:
+            form.add_error(None, exc)
+            if draft:
+                draft.refresh_from_db()
+        else:
+            messages.success(request, success)
+            return {"saved": True}
+    context.update(
+        form=form,
+        pages=sorted(probe.pages),
+        attachments=draft.media.defer("payload").order_by("pk") if draft else [],
+        image_enabled=repo.image_profile_id and repo.images_per_month and repo.images_per_job,
+        image_prompt=request.POST.get("image_prompt", "") if submit else "",
+        image_remaining=remaining(repo, draft),
+        media_count=settings.EDITOR_MEDIA_COUNT,
+        media_file_size=settings.EDITOR_MEDIA_FILE_BYTES,
+        media_total=settings.EDITOR_MEDIA_TOTAL_BYTES,
+    )
+    return context
+
+
+@portal_view
+@require_http_methods(["GET", "POST"])
+def editor(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    if not has_domain_permission(request.user, domain, DomainPermission.EDIT_SOURCE):
+        raise PermissionDenied
+    context = _draft_context(request, domain, submit=request.method == "POST")
+    if context.get("saved"):
+        if not is_htmx(request):
+            return redirect("portal:editor", domain_uuid=domain.uuid)
+        context = _draft_context(request, domain)
+    return _tab(request, domain, "editor", "portal/tabs/editor.html", context)
+
+
+@portal_view
+@require_http_methods(["GET", "HEAD"])
+def editor_media(request: HttpRequest, domain_uuid: uuid.UUID, media_id: int) -> FileResponse:
+    domain = _domain_for(request, domain_uuid)
+    if not has_domain_permission(request.user, domain, DomainPermission.EDIT_SOURCE):
+        raise PermissionDenied
+    item = get_object_or_404(
+        EditMedia,
+        pk=media_id,
+        draft__domain=domain,
+        draft__author_id=request.user.pk,
+        draft__domain__sourcerepository__enabled=True,
+        finished__isnull=False,
+        error="",
+    )
+    response = FileResponse(
+        BytesIO(bytes(item.payload)),
+        content_type=item.mime,
+        as_attachment=item.mime == "application/pdf",
+        filename=item.path.rsplit("/", 1)[1],
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return response
+
+
+@portal_view
+@require_http_methods(["GET", "HEAD"])
+def editor_shot(
+    request: HttpRequest, domain_uuid: uuid.UUID, shot_id: int, kind: str
+) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    if not has_domain_permission(request.user, domain, DomainPermission.EDIT_SOURCE):
+        raise PermissionDenied
+    if kind not in {"before", "after", "difference"}:
+        raise Http404
+    shot = get_object_or_404(
+        EditShot.objects.only(kind),
+        pk=shot_id,
+        review__finished__isnull=False,
+        review__error="",
+        review__suggestion__run__draft__domain=domain,
+        review__suggestion__run__draft__author_id=request.user.pk,
+        review__suggestion__run__draft__domain__sourcerepository__enabled=True,
+    )
+    image = getattr(shot, kind)
+    if not image:
+        raise Http404
+    response = HttpResponse(bytes(image), content_type="image/png")
+    response["Cache-Control"] = "private, no-store"
+    return response

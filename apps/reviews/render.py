@@ -12,6 +12,7 @@ import mimetypes
 import threading
 import uuid
 from dataclasses import dataclass, field
+from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import TracebackType
@@ -54,6 +55,7 @@ class RenderResult:
     png: bytes | None = None
     status: int | None = None
     error: str = ""
+    issues: list[str] = field(default_factory=list)
 
 
 class Renderer(Protocol):
@@ -176,6 +178,18 @@ class PlaywrightRenderer:
         timeout = settings.REVIEW_PAGE_TIMEOUT_MS
         try:
             page = context.new_page()
+            issues: set[str] = set()
+
+            def resource(response: Any) -> None:
+                parts = urlsplit(response.url)
+                if (
+                    response.status >= HTTPStatus.BAD_REQUEST
+                    and parts.hostname == f"{revision_key}.localhost"
+                ):
+                    issues.add(f"HTTP {response.status} {parts.path[:120]}")
+
+            page.on("pageerror", lambda error: issues.add(f"JavaScript: {str(error)[:120]}"))
+            page.on("response", resource)
             page.route("**/*", self._allow)
             page.set_default_timeout(timeout)
             response = page.goto(
@@ -207,7 +221,9 @@ class PlaywrightRenderer:
                         "height": settings.REVIEW_MAX_SHOT_HEIGHT,
                     },
                 }
-            return RenderResult(png=page.screenshot(**options), status=status)
+            return RenderResult(
+                png=page.screenshot(**options), status=status, issues=sorted(issues)[:8]
+            )
         except Exception as exc:
             return RenderResult(error=f"{type(exc).__name__}: {str(exc)[:300]}")
         finally:

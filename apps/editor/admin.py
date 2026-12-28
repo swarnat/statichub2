@@ -1,0 +1,193 @@
+"""Vorlagen werden im Admin nur als neue Version gespeichert."""
+
+from datetime import datetime
+from typing import Any, TypeVar
+
+from django import forms
+from django.contrib import admin
+from django.db import models
+from django.db.models import QuerySet
+from django.http import HttpRequest
+
+from apps.functions.crypto import encrypt
+from apps.functions.errors import ConfigError
+
+from .models import (
+    Connection,
+    ImageGenerationProfile,
+    ImageUsage,
+    InferenceProfile,
+    PromptVersion,
+    RepositoryCheck,
+    SourceRepository,
+)
+from .worker import enqueue_checks
+
+T = TypeVar("T", bound=models.Model)
+
+
+class SuperuserAdmin(admin.ModelAdmin[T]):
+    def has_module_permission(self, request: HttpRequest) -> bool:
+        return request.user.is_superuser
+
+    def has_view_permission(self, request: HttpRequest, _obj: T | None = None) -> bool:
+        return request.user.is_superuser
+
+    def has_change_permission(self, request: HttpRequest, _obj: T | None = None) -> bool:
+        return request.user.is_superuser
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request: HttpRequest, _obj: T | None = None) -> bool:
+        return request.user.is_superuser
+
+
+@admin.register(PromptVersion)
+class PromptAdmin(SuperuserAdmin[PromptVersion]):
+    list_display = ("id", "purpose", "domain", "created_at", "author")
+    list_filter = ("purpose", "domain")
+    list_select_related = ("domain", "author")
+    fields = ("domain", "purpose", "text")
+
+    def has_delete_permission(
+        self, _request: HttpRequest, _obj: PromptVersion | None = None
+    ) -> bool:
+        return False
+
+    def save_model(
+        self,
+        request: HttpRequest,
+        obj: PromptVersion,
+        _form: object,
+        _change: bool,  # noqa: FBT001 - Django übergibt das Flag positional.
+    ) -> None:
+        obj.pk = None
+        obj.author_id = request.user.pk
+        obj.save(force_insert=True)
+
+
+C = TypeVar("C", bound=Connection)
+
+
+class CredentialForm(forms.ModelForm[C]):
+    endpoint = forms.URLField(label="API-Basisadresse", assume_scheme="https", max_length=200)
+    credential = forms.CharField(
+        label="Neuer API-Schlüssel oder Zugriffstoken",
+        widget=forms.PasswordInput,
+        required=False,
+        max_length=4000,
+        help_text="Leer lässt den vorhandenen Wert unverändert.",
+    )
+    remove_key = forms.BooleanField(label="Schlüssel entfernen", required=False)
+
+    def clean(self) -> dict[str, Any]:
+        data = super().clean() or {}
+        key = data.get("credential")
+        if key and data.get("remove_key"):
+            raise forms.ValidationError("Entweder ersetzen oder entfernen.")
+        if data.get("remove_key"):
+            self.instance.ciphertext = ""
+        elif key:
+            try:
+                self.instance.ciphertext = encrypt(key)
+            except ConfigError as exc:
+                raise forms.ValidationError(
+                    "Verschlüsselungsschlüssel der Installation prüfen."
+                ) from exc
+        elif self.instance.ciphertext and {
+            "endpoint",
+            "provider",
+            "project",
+            "domain",
+        }.intersection(self.changed_data):
+            raise forms.ValidationError(
+                "Bei Zielwechsel den Schlüssel neu eingeben oder entfernen."
+            )
+        if (
+            isinstance(self.instance, SourceRepository)
+            and data.get("enabled")
+            and not self.instance.ciphertext
+        ):
+            raise forms.ValidationError("Zur Aktivierung ist ein Zugriffstoken erforderlich.")
+        return data
+
+
+class ProfileForm(CredentialForm[Connection]):
+    pass
+
+
+class RepositoryForm(CredentialForm[SourceRepository]):
+    pass
+
+
+@admin.register(InferenceProfile, ImageGenerationProfile)
+class ConnectionAdmin(SuperuserAdmin[Connection]):
+    form = ProfileForm
+
+
+@admin.register(SourceRepository)
+class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
+    form = RepositoryForm
+    list_display = (
+        "domain",
+        "provider",
+        "project",
+        "branch",
+        "webroot",
+        "enabled",
+        "result",
+        "checked",
+    )
+    list_select_related = ("domain", "probe")
+    actions = ("probe_access",)
+    readonly_fields = ("result", "checked", "page_list")
+
+    @admin.display(description="Leseprüfung")
+    def result(self, obj: SourceRepository) -> str:
+        return str(obj.probe) if hasattr(obj, "probe") else "Ungeprüft"
+
+    @admin.display(description="Geprüft am")
+    def checked(self, obj: SourceRepository) -> datetime | None:
+        return obj.probe.finished if hasattr(obj, "probe") else None
+
+    @admin.display(description="Seiten im geprüften Commit")
+    def page_list(self, obj: SourceRepository) -> str:
+        if not hasattr(obj, "probe") or not obj.probe.commit:
+            return "—"
+        return "\n".join([obj.probe.commit, *sorted(obj.probe.pages)])
+
+    @admin.action(
+        description="Git-Lesezugriff und Website-Verzeichnis prüfen", permissions=["change"]
+    )
+    def probe_access(self, request: HttpRequest, queryset: QuerySet[SourceRepository]) -> None:
+        count = enqueue_checks(queryset)
+        self.message_user(
+            request, f"{count} Leseprüfung(en) eingereiht. Liste zum Aktualisieren neu laden."
+        )
+
+    def save_model(
+        self,
+        _request: HttpRequest,
+        obj: SourceRepository,
+        _form: object,
+        _change: bool,  # noqa: FBT001 - Django übergibt das Flag positional.
+    ) -> None:
+        obj.save()
+        RepositoryCheck.objects.filter(repository=obj).delete()
+
+
+@admin.register(ImageUsage)
+class UsageAdmin(SuperuserAdmin[ImageUsage]):
+    list_display = ("created", "domain", "author", "draft_id", "model", "status", "call_id")
+    list_filter = ("domain", "status")
+    list_select_related = ("domain", "author")
+
+    def has_add_permission(self, _request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, _request: HttpRequest, _obj: ImageUsage | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, _request: HttpRequest, _obj: ImageUsage | None = None) -> bool:
+        return False

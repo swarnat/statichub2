@@ -1,0 +1,214 @@
+"""Vergleiche private Vorschläge mit ihrem Git-Stand im gemeinsamen Browser."""
+
+import hashlib
+import json
+from datetime import timedelta
+from urllib.parse import quote, unquote, urljoin, urlsplit
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+from PIL import Image
+
+from apps.releases.archive import safe_relative_path
+from apps.releases.errors import InvalidArchiveError
+from apps.releases.inventory import url_for_html_file
+from apps.reviews.browser_slot import with_browser_slot
+from apps.reviews.compare import (
+    PageStructure,
+    compare_images,
+    diff_structure,
+    parse_structure,
+)
+from apps.reviews.isolated import editor_renderer
+from apps.reviews.models import ReviewJob
+from apps.reviews.render import DEVICES, Renderer, RenderResult, new_revision_key
+
+from . import agent
+from .git import GitError, GitReader
+from .harness import HarnessError
+from .models import EditDraft, EditReview, EditRun, EditShot
+from .workspace import source_path
+
+MAX_SHOTS_BYTES = 100 * 1024 * 1024
+Site = dict[str, bytes]
+
+
+@transaction.atomic
+def claim() -> EditReview | None:
+    EditReview.objects.filter(
+        finished=None, started__lt=timezone.now() - timedelta(minutes=60)
+    ).update(finished=timezone.now(), error="Browserprüfung unterbrochen.")
+    if ReviewJob.objects.filter(
+        status__in=[ReviewJob.Status.QUEUED, ReviewJob.Status.RUNNING]
+    ).exists():
+        return None
+    review = (
+        EditReview.objects.select_for_update(skip_locked=True, of=("self",))
+        .filter(
+            started=None,
+            finished=None,
+            suggestion__run__state=EditRun.State.READY,
+            suggestion__turn=F("suggestion__run__turn"),
+        )
+        .select_related("suggestion__run__draft__domain", "suggestion__run__draft__author")
+        .order_by("pk")
+        .first()
+    )
+    if review:
+        review.started = timezone.now()
+        review.save(update_fields=["started"])
+    return review
+
+
+def digest(files: Site) -> str:
+    values = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+
+
+def changes(review: EditReview) -> Site:
+    files = {str(source_path(p)): text.encode() for p, text in review.suggestion.changes.items()}
+    for item in review.suggestion.run.draft.media.all():
+        path = item.path.removeprefix("/")
+        if not item.ready or not path.startswith("media/") or str(safe_relative_path(path)) != path:
+            raise HarnessError("Medienprüfung oder Dateiname fehlerhaft.")
+        files[path] = bytes(item.payload)
+    return files
+
+
+def sites(review: EditReview) -> tuple[Site, Site]:
+    run = review.suggestion.run
+    repo = agent.authorize(run, EditRun.State.READY)
+    inventory, workspace, assets = GitReader(repo).checkout(writable=frozenset())
+    if inventory.commit != run.draft.commit:
+        raise HarnessError("Git-Stand geändert. Leseprüfung wiederholen.")
+    base = assets | {p: workspace.read_file(p).content.encode() for p in workspace.list_files()}
+    files = changes(review)
+    if any(p.startswith("media/") and p in base for p in files):
+        raise HarnessError("Mediendatei existiert bereits.")
+    review.digest = digest(files)
+    return base, base | files
+
+
+def missing(url: str, page: PageStructure | None, files: Site) -> set[str]:
+    if page is None:
+        return set()
+    errors = set()
+    base_url = urljoin(url, page.base_href or "")
+    for link in page.links:
+        parts = urlsplit(urljoin(base_url, link))
+        path = unquote(parts.path).lstrip("/")
+        if (
+            not parts.scheme
+            and not parts.netloc
+            and path not in files
+            and path.rstrip("/") + ("/" if path else "") + "index.html" not in files
+        ):
+            errors.add(f"Link fehlt: /{path[:160]}")
+    return errors
+
+
+def capture(renderer: Renderer, key: str, url: str, device: str) -> RenderResult:
+    shot = renderer.render(key, quote(url), device)
+    if not shot.png or shot.error:
+        raise HarnessError(f"Browseraufnahme fehlgeschlagen für {url[:160]} ({device}).")
+    return shot
+
+
+def pixel_diff(before: RenderResult, after: RenderResult) -> tuple[int, bytes | None]:
+    if not before.png or not after.png:
+        return 0, None
+    delta = compare_images(before.png, after.png, settings.REVIEW_PIXEL_TOLERANCE)
+    return delta.pixels, delta.image
+
+
+def compare_page(
+    review: EditReview, renderer: Renderer, versions: dict[str, Site], path: str
+) -> list[EditShot]:
+    a, b = versions
+    base, proposal = versions.values()
+    url = url_for_html_file(path)
+    old = parse_structure(base[path].decode()) if path in base else None
+    new = parse_structure(proposal[path].decode())
+    structure = diff_structure(old, new)
+    broken = missing(url, new, proposal) - missing(url, old, base)
+    draft = review.suggestion.run.draft
+    outside = draft.scope != EditDraft.Scope.SITE and url != draft.path
+    results = []
+    for device in DEVICES:
+        before = capture(renderer, a, url, device) if old else RenderResult()
+        after = capture(renderer, b, url, device)
+        issues = sorted(broken | (set(after.issues) - set(before.issues)))
+        pixels, difference = pixel_diff(before, after)
+        changed = bool(not old or structure or issues or pixels >= settings.REVIEW_MIN_DIFF_PIXELS)
+        if changed or url == draft.path or path in review.suggestion.changes:
+            results.append(
+                EditShot(
+                    review=review,
+                    url=url,
+                    device=device,
+                    unexpected=bool(outside and changed),
+                    issues=issues,
+                    structure=structure,
+                    pixels=pixels,
+                    before=before.png,
+                    after=after.png or b"",
+                    difference=difference,
+                )
+            )
+    return results
+
+
+def check(review: EditReview) -> int:
+    base, proposal = sites(review)
+    versions = {new_revision_key(): base, new_revision_key(): proposal}
+    pages = sorted(p for p in proposal if p.lower().endswith((".html", ".htm")))
+    if not pages or len(pages) > settings.REVIEW_MAX_PAGES:
+        raise HarnessError("Seitenlimit für die Browserprüfung prüfen.")
+    budget = MAX_SHOTS_BYTES
+    run = review.suggestion.run
+    with editor_renderer(versions) as renderer:
+        for path in pages:
+            agent.authorize(run, EditRun.State.READY)
+            shots = compare_page(review, renderer, versions, path)
+            budget -= sum(
+                len(data or b"") for s in shots for data in (s.before, s.after, s.difference)
+            )
+            if budget < 0:
+                raise HarnessError("Aufnahmen überschreiten 100 MiB.")
+            with transaction.atomic():
+                if (
+                    not EditReview.objects.select_for_update()
+                    .filter(pk=review.pk, finished=None)
+                    .exists()
+                ):
+                    raise HarnessError("Browserprüfung beendet.")
+                EditShot.objects.bulk_create(shots)
+    return len(pages)
+
+
+@with_browser_slot
+def run_next_review() -> bool:
+    review = claim()
+    if not review:
+        return False
+    current = EditReview.objects.filter(pk=review.pk, finished=None)
+    try:
+        pages = check(review)
+    except (GitError, HarnessError) as exc:
+        error = str(exc)
+    except (
+        InvalidArchiveError,
+        ValueError,
+        TypeError,
+        OSError,
+        Image.DecompressionBombError,
+        RecursionError,
+    ):
+        error = "Browser nicht erreichbar oder Vergleich fehlgeschlagen."
+    else:
+        current.update(finished=timezone.now(), pages=pages, digest=review.digest)
+        return True
+    current.update(finished=timezone.now(), error=error)
+    return True

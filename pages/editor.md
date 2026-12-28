@@ -1,0 +1,169 @@
+# KI-Editor konfigurieren
+
+Plattform-Admins können das Seitenverzeichnis aus Git einlesen. Mitglieder
+mit Bearbeitungsrecht können einen privaten Auftragsentwurf speichern und
+verwerfen. Bei freigeschaltetem Bildprofil können sie Bilder anfordern. Der Python-Harness erstellt nach dem Start einen Vorschlag. Für die Übernahme des eigenen Vorschlags sind beide Editorrechte erforderlich.
+
+## Rechte pro Domain
+
+Öffne im Portal die Domain und wähle **Mitglieder**. Beide Rechte sind
+anfangs ausgeschaltet. Ein Übernahmerecht allein öffnet keine privaten Entwürfe.
+
+- **Website-Quellen bearbeiten** ist für Personen vorgesehen, die Vorschläge erstellen.
+- **Ins Quellrepository übernehmen** ist für Personen vorgesehen, die eine Änderung freigeben.
+
+Die bestehende Release-Freigabe bleibt davon unabhängig.
+
+## Englische Anweisungen pflegen
+
+Öffne als Plattform-Admin unter `/admin/` den Bereich **KI-Editor → Promptversionen**.
+Für jeden der neun Einsatzzwecke gibt es eine englische Grundvorlage.
+
+1. Öffne eine Vorlage und passe den englischen Text an. Trage keine Zugangsdaten ein.
+2. Lass die Domain für eine globale Vorgabe leer oder wähle die gewünschte Domain aus.
+3. Speichere die Vorlage. Die Liste zeigt eine neue Versionsnummer und den Autor.
+
+Die höchste Versionsnummer für Domain und Einsatz hat Vorrang. Fehlt eine solche
+Vorlage, gilt die neueste globale Version für diesen Einsatz. Änderungen an globalen
+Vorlagen ersetzen keine eigenen Domainvorlagen. Um eine alte Fassung wieder zu
+verwenden, öffne sie und speichere sie erneut mit demselben Einsatz und derselben Domain.
+
+## Grenzen für Quelländerungen
+
+Die Dateiwerkzeuge akzeptieren HTML, CSS und JavaScript mit höchstens 5 MiB
+pro Datei. Versteckte Dateien und der Ordner `media/` sind für diese Werkzeuge
+gesperrt. Die Seitenauswahl begrenzt, welche Dateien geändert werden dürfen.
+Ein Text wird nur bei genau einem Treffer ersetzt. Vor einem vollständigen
+Ersatz muss die KI die aktuelle Fassung gelesen haben. Ein anderer Inhalt
+oder eine inzwischen bearbeitete Datei erfordert erneutes Lesen.
+
+## Verbindungen vorbereiten
+
+Lege in der [Serverkonfiguration](setup.md#optionale-umgebungsvariablen) die erlaubten
+API-Adressen fest. Solange die Liste leer ist, lassen sich keine Ziele eintragen.
+Nutze für die Einrichtung zunächst Testwerte. Der Admin speichert die Einstellungen
+ohne Verbindungstest. Ein aktivierter Eintrag allein startet keinen Auftrag.
+
+1. Lege unter **KI-Editor → Textprofile** ein Modell mit vollständiger API-Basisadresse
+   und den gewünschten Grenzen für Anfragen und Token an.
+2. Lege bei Bedarf unter **Bildprofile** einen separaten Anbieter, die Bildgröße,
+   das Format und die Qualität fest.
+3. Wähle unter **Quellrepositorys** die Domain und den Anbieter. Trage die API-Adresse,
+   den Projektpfad wie `verein/website`, den Zielbranch und das Website-Verzeichnis
+   wie `public` ein. Für das Stammverzeichnis bleibt das Feld leer.
+4. Ordne die Profile zu. Ohne Bildprofil oder mit Monatslimit null ist die
+   Bildgenerierung gesperrt. Der Standard pro Auftrag sind drei Bilder.
+
+Ein Zugriffstoken ist zur Aktivierung des Repository-Eintrags erforderlich.
+API-Schlüssel und Git-Tokens werden mit `STATICHUB_SECRETS_KEY` verschlüsselt.
+Ein leeres Passwortfeld behält den bisherigen Wert. Verwende **Schlüssel entfernen**,
+um ihn zu löschen. Beim Wechsel von Zieladresse, Anbieter, Projekt oder Domain
+musst du den Schlüssel neu eingeben oder entfernen.
+
+## Git-Lesezugriff prüfen
+
+Starte den optionalen [Editor-Worker](setup.md#ki-editor) und gib die genaue
+HTTPS-Basisadresse in `STATICHUB_EDITOR_ENDPOINTS` frei.
+
+| Anbieter | API-Basisadresse | Zugang für die Leseprüfung |
+|---|---|---|
+| GitHub | `https://api.github.com` | Auf das Zielrepository begrenztes Token mit Leserecht für Inhalte |
+| GitLab | z. B. `https://git.example.org/api/v4` | Projekttoken mit Zugriff auf das Repository und lesendem API-Zugriff |
+
+1. Speichere das Quellrepository mit Token. Die Prüfung funktioniert auch vor Aktivierung des Editors.
+2. Markiere es im Django-Admin unter **KI-Editor → Quellrepositorys**. Wähle die Aktion **Git-Lesezugriff und Website-Verzeichnis prüfen** und klicke auf **Ausführen**.
+3. Lade die Liste neu. Nach Abschluss siehst du die Zahl der HTML-Seiten und die Commit-ID oder einen Fehler. Öffne den Eintrag für die vollständige Seitenliste.
+4. Zum Freischalten im Portal aktiviere **Editor aktivieren** und speichere. Jede Speicherung setzt das Prüfergebnis zurück. Starte die Prüfung anschließend erneut.
+
+Die Aktion liest den Branch und die Dateiliste. Sie überprüft weder Schreibrechte
+noch die spätere CI. Nach neuen Git-Commits musst du die Liste erneut einlesen.
+Der Worker verwendet für die gesamte Prüfung denselben Commit. Der Website-Ordner
+darf keine Symlinks oder Submodule enthalten. Versteckte Dateien, Konfigurationsdateien
+und Quellen im Medienordner stehen dem Editor nicht zur Bearbeitung zur Verfügung.
+Für den Browser lädt der Worker auch schreibgeschützte Dateien wie CSV oder JSON
+aus dem Website-Ordner. Versteckte Dateien bleiben ausgeschlossen. Verwende
+ausschließlich ein Verzeichnis mit öffentlich auslieferbaren Dateien. Die KI
+erhält nur HTML, CSS und JavaScript außerhalb des Medienordners sowie die
+Metadaten der Entwurfsmedien.
+Die Leseprüfung ist auf 20.000 Einträge begrenzt. Gib bei größeren Repositories
+das Unterverzeichnis der Website an. Eine gekürzte GitHub-Antwort gilt als Fehler.
+
+Bei dauerhaftem Status **Eingereiht** prüfe den Worker mit
+`docker compose --profile editor logs --tail 50 editor-worker`. Bei HTTP 401 oder 403
+prüfe das Zugriffstoken und seine Rechte. Bei HTTP 404 prüfe auch Projekt,
+Zielbranch und Website-Verzeichnis. Der Worker folgt keinen Weiterleitungen.
+
+## Medien in Auftragsentwürfen
+
+Unter **Bilder und Dokumente** kannst du mehrere JPEG-, PNG-, GIF-, WebP- und
+PDF-Dateien auswählen. Beim Speichern landen sie im privaten Auftragsentwurf.
+Die Inhaltsprüfung läuft im Editor-Worker. Lade die Seite anschließend neu.
+Du siehst eine Bildvorschau oder kannst das PDF herunterladen. Ergänze bei Bedarf
+eine Beschreibung und speichere erneut. Über **Beim Speichern entfernen** kannst
+du einzelne Dateien löschen. Das Verwerfen des Entwurfs löscht seine Medien.
+
+Der angezeigte Website-Pfad wie `/media/team-a38bf321fe7c2201.png` ist für die
+spätere Einbindung vorgesehen. Die private Vorschau ist nur mit Anmeldung, für
+die Person, die den Entwurf erstellt hat, und mit aktuellem Bearbeitungsrecht
+verfügbar. Der Website-Pfad selbst ist erst nach einer Veröffentlichung erreichbar.
+
+Die [Uploadgrenzen](setup.md#ki-editor) gelten für die Summe der vorhandenen
+und neuen Dateien nach dem Entfernen. Vermeide identische Dateinamen mit
+identischem Inhalt. Bei einem Fehler beim Speichern bleibt der bisherige
+Entwurf erhalten. Wähle die Dateien nach Korrektur erneut aus.
+
+Der Worker prüft Bildformat und Dekodierung mit Pillow. Die Grenzen sind
+16.384 Pixel je Kante, insgesamt 40 Millionen Pixel und 300 Einzelbilder.
+Für PDF prüft pypdf die Dokumentstruktur. Erlaubt sind bis zu 2.000 Seiten.
+Verschlüsselte Dokumente, Formulare, eingebettete Dateien und bestimmte aktive
+Inhalte werden abgewiesen. Die Prüfung ersetzt keinen Virenscanner. Verwende
+nur Dateien aus vertrauenswürdigen Quellen. Nach fehlgeschlagener Prüfung
+entfernt der Worker den Dateiinhalt. Entferne den abgelehnten Eintrag aus
+dem Entwurf, bevor du die Datei erneut hochlädst.
+
+## Bilder generieren
+
+1. Gib die HTTPS-Basisadresse unter `STATICHUB_EDITOR_ENDPOINTS` frei, z. B. `https://api.openai.com/v1`. Das Bildprofil benötigt eine API mit `POST /images/generations` unterhalb dieser Basisadresse und genau einem Bild als `data[0].b64_json`. Der Worker lädt keine externen Bild-URLs nach.
+2. Trage unter **Bildprofile** den Modellnamen und bei Bedarf den API-Schlüssel ein. Wähle eine vom Modell unterstützte Kombination aus Qualität, Größe und PNG, WebP oder JPEG.
+3. Ordne im Quellrepository das Bildprofil zu und lege ein positives Monatslimit fest. Prüfe den Git-Zugang nach dem Speichern erneut.
+4. Aktiviere im Portal die Bildgenerierung für den Entwurf. Öffne **Ein Bild für diesen Entwurf generieren**. Gib einen englischen Bildprompt ein und klicke auf **Entwurf speichern und ein Bild anfordern**. Der Bilddienst erhält den Bildprompt und die Modellparameter. Die übrigen Entwurfsdaten und Uploads bleiben im Hub.
+5. Lade nach Abschluss die Seite neu. Das geprüfte Ergebnis erscheint als **KI-generiert** in der Medienliste. Den Bildprompt entfernt der Worker nach Abschluss aus der Warteschlange.
+
+**Entwurf speichern** allein löst keine Anfrage aus. Eine Bildanfrage kann Kosten
+verursachen. Prüfe vorab den Preis beim Anbieter. Während der Bearbeitung
+solltest du den Entwurf nicht ändern. Andernfalls kann das Bild nicht mehr
+zugeordnet werden, auch wenn bereits Kosten entstanden sind.
+
+Unter **KI-Editor → Bildgenerierungen** siehst du die reservierten Versuche mit
+Domain, Benutzer, Modell, Zeitpunkt, Status und Aufruf-ID. Es gelten sowohl
+das Limit pro Entwurf als auch das Monatslimit pro Domain (Kalendermonat UTC).
+Jeder reservierte Versuch zählt, auch bei Fehler oder verworfenem Entwurf.
+Bei **Ausgang unklar** prüfe die Abrechnung des Anbieters, bevor du ein weiteres
+Bild anforderst. Der Worker wiederholt einen reservierten Aufruf nicht automatisch.
+
+## Bearbeitung und Prüfung
+
+1. Richte eine HTTPS-Basisadresse für den Textdienst ein. Der Worker verwendet `POST /chat/completions` mit `max_tokens`, `tool_choice=required` und `parallel_tool_calls=true`. Der Endpunkt muss strukturierte Werkzeugaufrufe unterstützen. Ein einzelner Aufruf je Antwort genügt. Wähle das Kontextlimit passend zum Modell. Der Hub kalkuliert vorsichtig mit einem Token je Eingabebyte zuzüglich Ausgabelimit.
+2. Wähle im [Portal](portal.md#ki-editor) eine Seite aus und starte **Änderung mit KI vorbereiten**. Der Textdienst erhält die englischen Vorlagen, den Auftrag, die Dialoghistorie, Medienangaben und angeforderte Quelltexte. Stelle sicher, dass der Betreiber des Dienstes diese Daten verarbeiten darf. Halte vertrauliche Inhalte aus dem Website-Verzeichnis heraus.
+3. Beantworte Rückfragen. Bei der Freigabe einer weiteren Datei gilt die Erlaubnis für genau den angezeigten Pfad im laufenden Dialog. Die Promptversionen bleiben für diesen Auftrag fest. Das Aufruflimit gilt über alle Antworten hinweg, höchstens 100 Modellaufrufe. Wenn du die Bildgenerierung aktivierst, kann die KI sie im Rahmen der Kontingente eigenständig nutzen.
+4. Kontrolliere die Quelländerungen und den Playwright-Vergleich. Öffne **Vorher**, **Nachher** und **Unterschiede** pro Gerät. Bei neuen Seiten gibt es nur **Nachher**. Bei relativen Links berücksichtigt die Prüfung das erste `<base href>` der jeweiligen Seite. Neue Fehler wie fehlende lokale Links und JavaScript-Ausnahmen sperren die Übernahme. Fordere im Dialog eine Korrektur an. Du kannst weitere Bilder und PDF-Dateien mitsenden. Der Textdienst erhält bei der nächsten Antwort bis zu 20 Befunde zu neuen Fehlern und unerwarteten Änderungen. Scheitert der Browserdienst, kannst du die Prüfung nach der Fehlerbehebung erneut starten.
+5. Die Git-Arbeitskopie ist auf 100 MiB begrenzt. Für den Vergleich gelten die Seiten- und Pixelgrenzen des [visuellen Reviews](review.md). Pro Vorschlag werden höchstens 100 MiB Aufnahmen gespeichert. PostgreSQL enthält auch private Entwürfe, Medien, Dialoge und Diffs. Berücksichtige das bei Speicherplanung und Sicherungen.
+
+## Mehrere Werkzeugaufrufe
+
+Eine Modellantwort kann bis zu acht Aufrufe enthalten. Der Worker zählt sie als eine Modellanfrage. Das spart bei mehreren Seiten zusätzliche Anfragen. Der Harness verarbeitet die Aufrufe innerhalb eines Auftrags der Reihe nach.
+
+- Lesen, Auflisten und Suchen lassen sich kombinieren.
+- Schreibvorgänge für unterschiedliche Dateien können zusammen erfolgen. Bestehende Dateien müssen vorher gelesen worden sein. Scheitert ein Vorgang, nimmt der Harness alle Änderungen dieser Antwort zurück.
+- Rückfragen, Freigabeanfragen, Bildgenerierung und Abschluss müssen jeweils einzeln erfolgen. Der Harness lehnt gemischte Gruppen und mehrere Schreibvorgänge für dieselbe Datei ab. Das Modell kann sie innerhalb des Aufruflimits einzeln wiederholen.
+
+Aktualisiere `editor-worker` und `editor-runner` gemeinsam. Die Standardvorlage für Zusammenfassungen bittet um höchstens 35 Wörter. Eigene Vorlagen und bereits gestartete Aufträge behalten ihre bisherige Fassung. Zum Ausprobieren mit einem eigenen Modell gibt es einen [optionalen Test mit einer fiktiven Website](qualitaet.md#ki-editor-mit-echtem-textmodell).
+
+## Git-Übernahme
+
+Verwende ein eigenes Testprojekt für die erste Abnahme. Für GitHub benötigt das auf dieses Repository begrenzte Token Schreibzugriff auf Inhalte und Pull Requests. Für GitLab benötigt das Projekttoken API-Schreibzugriff und die passenden Branchrechte. Verwende keine Identität, die Schutzregeln umgehen darf. Erzwinge beim Anbieter die gewünschten Prüfungen und einen aktuellen Quellbranch vor dem Merge. Beschränke das Deployment auf den Zielbranch.
+
+1. Prüfe mit beiden Editorrechten den eigenen Vorschlag einschließlich aller Medien. Bestätige bei Bedarf die Auswirkungen außerhalb der Zielseite. **Vorschlag freigeben und PR/MR erstellen** schreibt einen gemeinsamen Commit auf `statichub/edit-<uuid>`. Schon das kann CI-Jobs starten. Der Dialog ist danach für Änderungen gesperrt.
+2. Warte auf externe Prüfungen und erforderliche Freigaben. Wähle **Prüfstatus abfragen und ins Repository übernehmen**. Der Hub prüft den Quellcommit und liest den Zielbranch vor dem Merge erneut. Die endgültige Durchsetzung der Regeln liegt beim Anbieter. Bei ausstehenden Prüfungen kannst du den Schritt später wiederholen.
+3. Bei abweichendem Git-Stand prüfe den PR/MR und schließe ihn bei Bedarf beim Anbieter. Wiederhole die Git-Leseprüfung und erstelle auf aktuellem Stand einen neuen Vorschlag. Bei unklarem Ausgang nach einer Unterbrechung kontrolliere zuerst Branch und PR/MR beim Anbieter. Ein Zurücksetzen des Dialogs löscht keinen externen Branch.
+4. Die [CI](ci.md) muss die vollständige Commit-ID nach dem Merge mitliefern. Über **Status aktualisieren** siehst du die zugehörige Revision derselben Domain. Im Freigabemodus ist weiterhin eine separate Release-Freigabe erforderlich. Aktualisiere vor der nächsten Bearbeitung die Git-Seitenliste im Admin.

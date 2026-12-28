@@ -19,6 +19,7 @@ from apps.releases.inventory import html_files
 from apps.releases.models import Revision
 
 from . import cache
+from .browser_slot import with_browser_slot
 from .compare import PageStructure, compare_images, diff_structure, read_structure
 from .isolated import remote_renderer
 from .models import Device, ReviewJob, ReviewPage, ReviewShot
@@ -100,6 +101,7 @@ def claim_next() -> ReviewJob | None:
         return job
 
 
+@with_browser_slot
 def run_next_job(factory: RendererFactory = playwright_renderer) -> bool:
     """Arbeitet einen Job ab. Liefert `False`, wenn nichts zu tun war."""
     requeue_stale_jobs()

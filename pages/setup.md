@@ -77,6 +77,27 @@ openssl rand -base64 32 | tr '+/' '-_'
 
 ### Optionale Umgebungsvariablen
 
+#### KI-Editor
+
+**Ist optional** – Für [Editorprofile](editor.md) enthält `STATICHUB_EDITOR_ENDPOINTS` die exakten API-Basisadressen, durch Kommas getrennt, etwa `https://git.example.org/api/v4,https://model.example.org/v1`. Standardmäßig ist keine Adresse freigegeben. Verwende HTTPS für externe Ziele. Zugangsdaten gehören ausschließlich in die vorgesehenen Schlüsselfelder im Admin.
+
+Aktiviere für die Bearbeitung das Compose-Profil `editor`. Aktualisiere auch den Browserdienst auf dieselbe Image-Version. Die Volumes `editor-ipc` und `render-ipc` enthalten die jeweiligen Unix-Sockets. Der Editor benötigt kein Release-Volume. Verwende für Updates ebenfalls das Profil `editor` und aktualisiere Worker und Runner gemeinsam, damit die Socket-Protokolle übereinstimmen.
+
+```bash
+docker compose --profile editor up -d editor-worker
+docker compose --profile editor ps editor-worker editor-runner browser
+```
+
+Der Worker soll laufen, Runner und Browser sollen gesund sein. Prüfe anschließend mit einer Testdomain den [gesamten Ablauf](editor.md#bearbeitung-und-prufung).
+
+Die folgenden Grenzen für [Editor-Medien](editor.md#medien-in-auftragsentwurfen) sind optional. Übernimm sie in die `.env` und erstelle nach Änderungen die betroffenen Container neu.
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `STATICHUB_EDITOR_MEDIA_COUNT` | `20` | Dateien pro Entwurf |
+| `STATICHUB_EDITOR_MEDIA_FILE_BYTES` | `20971520` | 20 MiB je Datei |
+| `STATICHUB_EDITOR_MEDIA_TOTAL_BYTES` | `104857600` | 100 MiB insgesamt je Entwurf |
+
 #### Eigene Hostnamen
 
 **Ist optional** – Lass die drei Zeilen auskommentiert, wenn die automatisch gebildeten Namen passen. Entferne das `#` nur bei abweichenden Namen und passe den jeweiligen DNS-Eintrag an.

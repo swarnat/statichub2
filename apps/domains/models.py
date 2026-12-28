@@ -80,6 +80,8 @@ class DomainMembership(models.Model):
     )
     domain = models.ForeignKey(Domain, on_delete=models.CASCADE, related_name="memberships")
     can_review = models.BooleanField("Release-Prüfung und Freigabe", default=False)
+    can_edit_source = models.BooleanField("Website-Quellen bearbeiten", default=False)
+    can_publish_source = models.BooleanField("Ins Quellrepository übernehmen", default=False)
     can_view_stats = models.BooleanField("Statistik", default=False)
     can_configure_functions = models.BooleanField("Funktionskonfiguration", default=False)
 

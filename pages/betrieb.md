@@ -12,10 +12,12 @@ Alle Dienste laufen als Docker-Container auf einer VM (2 vCPU, 8 GB RAM), verwal
 | `deploy-api` | Empfang der Archive und Statusabfragen |
 | `deployment-worker` | Entpacken, Analyse und Veröffentlichung |
 | `function-worker` | E-Mail-Zustellung |
+| `editor-worker` | optional, verarbeitet Git- und KI-Aufträge, Uploads und Browservergleiche für den [KI-Editor](editor.md) (Profil `editor`) |
+| `editor-runner` | optional, bearbeitet die übergebenen Website-Quellen im Arbeitsspeicher ohne Netzwerk (Profil `editor`) |
 | `purge` | löscht täglich alte Funktionsprotokolle und erledigte Mail-Jobs |
 | `loglynx` | optional, liest das Access-Log, interne Statistik-API (Profil `statistik`) |
 
-Außer Caddy veröffentlicht kein Container einen Port. Außer dem Browser erreichen sich die Dienste im internen Docker-Netz. Caddy liest die Release-Dateien nur lesend, Django und die Deployment-Dienste verwalten die Schreibzugriffe. Der Deployment-Worker nimmt nach einem Abbruch den ältesten offenen Auftrag wieder auf. Vor einer Wiederherstellung die Uploads pausieren und die Warteschlange leeren.
+Außer Caddy veröffentlicht kein Container einen Port. Browser und Editor-Runner sind vom Netzwerk getrennt. Die übrigen Dienste erreichen sich im internen Docker-Netz. Caddy liest die Release-Dateien nur lesend, Django und die Deployment-Dienste verwalten die Schreibzugriffe. Der Deployment-Worker nimmt nach einem Abbruch den ältesten offenen Auftrag wieder auf. Vor einer Wiederherstellung die Uploads pausieren und die Warteschlange leeren.
 
 ## Neustart
 
@@ -45,6 +47,8 @@ curl -fsSL "$quelle/restore.sh" -o restore.sh
 chmod 700 backup.sh restore.sh
 ```
 
+Die PostgreSQL-Sicherung enthält auch die privaten Auftragsentwürfe und deren Medien. Berücksichtige diese Daten beim Speicherbedarf und schütze die Sicherungen vor unberechtigtem Zugriff. Eine Löschung im Portal ändert bestehende Sicherungen nicht.
+
 Gesichert werden drei Dinge: die PostgreSQL-Datenbank, das Volume `releases` und der **Anwendungsschlüssel** (die Datei `.env` mit `DJANGO_SECRET_KEY` und `STATICHUB_SECRETS_KEY`).
 
 ```bash
@@ -71,7 +75,7 @@ Die Datenbank wird vor den Dateien gesichert. Artefakte sind unveränderlich und
 
 - Jede Revision verweist auf das Artefakt ihrer Domain. Die Prüfung liest die Dateien jedes unterschiedlichen Webroots und vergleicht den SHA-256-Gesamthash mit der Revision. Bei großen Beständen dafür Zeit und I/O einplanen.
 - Jeder Live-Zeiger zeigt auf die Revision, die die Datenbank als live führt, und auf ein vorhandenes Artefakt.
-- Alle Secrets lassen sich mit dem vorhandenen Schlüssel entschlüsseln (ohne Wertausgabe).
+- Alle Secrets einschließlich der Git-Tokens und API-Schlüssel des KI-Editors lassen sich mit dem vorhandenen Schlüssel entschlüsseln (ohne Wertausgabe).
 
 Das Ergebnis ist ein Exit-Code ungleich 0 bei Problemen. Führe die Prüfung nach jedem Restore und regelmäßig im Betrieb aus.
 

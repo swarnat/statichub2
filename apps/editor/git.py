@@ -1,0 +1,268 @@
+"""Lesezugriff auf einen unveränderlichen Website-Stand über GitHub oder GitLab."""
+
+import hashlib
+import http.client
+import json
+import re
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from http import HTTPStatus
+from pathlib import PurePosixPath
+from typing import Any
+from urllib.parse import quote, urlencode, urlsplit
+
+from django.core.exceptions import ValidationError
+
+from apps.functions.crypto import decrypt
+from apps.functions.errors import FunctionError
+from apps.functions.tls import strict_context
+from apps.releases.archive import safe_relative_path
+from apps.releases.errors import InvalidArchiveError
+from apps.releases.inventory import url_for_html_file
+
+from .models import SourceRepository
+from .validators import validate_branch, validate_directory, validate_endpoint, validate_project
+from .workspace import MAX_FILE_BYTES, SOURCE_TYPES, Workspace
+
+JSON_MIME = "application/json"
+MAX_METADATA = 8 * 1024 * 1024
+MAX_ENTRIES = 20000
+MAX_TOTAL = 100 * 1024 * 1024
+MAX_ASSET = 20 * 1024 * 1024
+PAGE_SIZE = 100
+INVALID = "Ungültige Antwort des Git-Dienstes."
+
+
+class GitError(Exception):
+    """Nur feste, für die Anzeige geeignete Meldungen."""
+
+
+def _oid(value: object) -> str:
+    if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{40}", value):
+        raise GitError(INVALID)
+    return value
+
+
+def _relative(value: str, prefix: str) -> str:
+    if not isinstance(value, str) or not value.startswith(prefix):
+        raise GitError("Datei außerhalb des Website-Verzeichnisses.")
+    name = value.removeprefix(prefix)
+    try:
+        path = safe_relative_path(name)
+    except InvalidArchiveError:
+        raise GitError("Ungültiger Git-Pfad.") from None
+    if str(path) != name or not name.isprintable():
+        raise GitError("Ungültiger Git-Pfad.")
+    return name
+
+
+@dataclass(frozen=True)
+class Inventory:
+    commit: str
+    blobs: dict[str, str]
+    pages: dict[str, str]
+    modes: dict[str, str] = field(default_factory=dict)
+
+
+def _is_website_file(name: str, entry: dict[str, Any]) -> bool:
+    if entry["type"] == "tree" and entry["mode"] == "040000":
+        return False
+    if entry["type"] != "blob" or entry["mode"] not in ("100644", "100755"):
+        raise GitError("Verknüpfungen und Submodule sind im Website-Ordner gesperrt.")
+    return not any(part.startswith(".") for part in PurePosixPath(name).parts)
+
+
+def _editable(path: PurePosixPath) -> bool:
+    return path.parts[0].lower() != "media" and path.suffix.lower() in SOURCE_TYPES
+
+
+def _inventory(commit: str, entries: Iterator[dict[str, Any]], prefix: str) -> Inventory:
+    blobs: dict[str, str] = {}
+    pages: dict[str, str] = {}
+    modes = {}
+    seen: set[str] = set()
+    for entry in entries:
+        name = _relative(entry["path"], prefix)
+        if name in seen or len(seen) >= MAX_ENTRIES:
+            raise GitError("Zu viele oder doppelte Einträge im Git-Baum.")
+        seen.add(name)
+        modes[name] = entry["mode"]
+        if not _is_website_file(name, entry):
+            continue
+        path = PurePosixPath(name)
+        blobs[name] = _oid(entry.get("sha", entry.get("id")))
+        if _editable(path) and path.suffix.lower() in {".html", ".htm"}:
+            pages[url_for_html_file(name)] = name
+    if not pages:
+        raise GitError("Keine HTML-Seiten im Website-Verzeichnis gefunden.")
+    return Inventory(commit, blobs, pages, modes)
+
+
+class GitReader:
+    """Ein Reader je Auftrag. Keine Redirects oder URLs aus Providerantworten verwenden."""
+
+    def __init__(self, repo: SourceRepository) -> None:
+        try:
+            validate_endpoint(repo.endpoint)
+            validate_project(repo.project)
+            validate_branch(repo.branch)
+            if repo.webroot:
+                validate_directory(repo.webroot)
+        except ValidationError:
+            raise GitError("Git-Konfiguration oder freigegebene API-Adresse prüfen.") from None
+        self.endpoint = urlsplit(repo.endpoint)
+        if self.endpoint.scheme != "https" or repo.provider not in {"github", "gitlab"}:
+            raise GitError("Git benötigt einen unterstützten Anbieter mit HTTPS.")
+        self.github = repo.provider == "github"
+        self.branch = quote(repo.branch, safe="")
+        self.root = repo.webroot
+        self.deadline = time.monotonic() + 180
+        project = (
+            f"repos/{repo.project}"
+            if self.github
+            else f"projects/{quote(repo.project, safe='')}/repository"
+        )
+        self.base = f"{self.endpoint.path.rstrip('/')}/{project}"
+        try:
+            token = decrypt(repo.ciphertext)
+        except FunctionError:
+            raise GitError("Git-Zugriffstoken fehlt oder ist nicht lesbar.") from None
+        if not re.fullmatch(r"[!-~]+", token):
+            raise GitError("Ungültiges Git-Zugriffstoken.")
+        self._auth = (
+            {"Authorization": f"Bearer {token}"} if self.github else {"PRIVATE-TOKEN": token}
+        )
+
+    def _get(self, path: str, limit: int, accept: str = JSON_MIME) -> bytes:
+        return self._request("GET", self.base + path, limit, accept)
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        limit: int = MAX_METADATA,
+        accept: str = JSON_MIME,
+        body: bytes | None = None,
+    ) -> bytes:
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise GitError("Zeitlimit für Git-Abfrage überschritten.")
+        connection = http.client.HTTPSConnection(
+            self.endpoint.netloc, timeout=min(15, remaining), context=strict_context()
+        )
+        try:
+            connection.request(
+                method,
+                path,
+                body=body,
+                headers={
+                    **self._auth,
+                    "Accept": accept,
+                    "Content-Type": JSON_MIME,
+                    "User-Agent": "StaticHub",
+                },
+            )
+            response = connection.getresponse()
+            if response.status != HTTPStatus.OK and not (
+                method == "POST" and response.status == HTTPStatus.CREATED
+            ):
+                raise GitError(f"Git-Abfrage fehlgeschlagen (HTTP {response.status}).")
+            data = response.read(limit + 1)
+            if len(data) > limit:
+                raise GitError("Git-Antwort überschreitet das Größenlimit.")
+        except (OSError, http.client.HTTPException):
+            raise GitError("Git-Dienst nicht erreichbar oder TLS-Fehler.") from None
+        finally:
+            connection.close()
+        return data
+
+    def _json(self, path: str) -> Any:
+        return json.loads(self._get(path, MAX_METADATA))
+
+    def _tree(self, sha: str, query: str = "") -> list[dict[str, Any]]:
+        result = self._json(f"/git/trees/{sha}{query}")
+        if result["truncated"] is not False:
+            raise GitError("GitHub hat den Dateibaum gekürzt.")
+        entries: list[dict[str, Any]] = result["tree"]
+        return entries
+
+    def _github(self) -> Inventory:
+        commit = self._json(f"/branches/{self.branch}")["commit"]
+        tree = _oid(commit["commit"]["tree"]["sha"])
+        for part in PurePosixPath(self.root).parts:
+            matches = [
+                item
+                for item in self._tree(tree)
+                if item["path"] == part and item["type"] == "tree" and item["mode"] == "040000"
+            ]
+            if len(matches) != 1:
+                raise GitError("Website-Verzeichnis nicht gefunden.")
+            tree = _oid(matches[0]["sha"])
+        return _inventory(_oid(commit["sha"]), iter(self._tree(tree, "?recursive=1")), "")
+
+    def _gitlab_entries(self, commit: str) -> Iterator[dict[str, Any]]:
+        page = 1
+        while True:
+            params = urlencode(
+                {
+                    "ref": commit,
+                    "path": self.root,
+                    "recursive": "true",
+                    "per_page": PAGE_SIZE,
+                    "page": page,
+                }
+            )
+            entries = self._json(f"/tree?{params}")
+            if not isinstance(entries, list) or len(entries) > PAGE_SIZE:
+                raise GitError(INVALID)
+            yield from entries
+            if len(entries) < PAGE_SIZE:
+                return
+            page += 1
+
+    def inventory(self) -> Inventory:
+        try:
+            if self.github:
+                return self._github()
+            commit = _oid(self._json(f"/branches/{self.branch}")["commit"]["id"])
+            return _inventory(
+                commit, self._gitlab_entries(commit), f"{self.root}/" if self.root else ""
+            )
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            raise GitError(INVALID) from None
+
+    def _blob(self, oid: str, limit: int) -> bytes:
+        if self.github:
+            data = self._get(f"/git/blobs/{oid}", limit, "application/vnd.github.raw+json")
+        else:
+            data = self._get(f"/blobs/{oid}/raw", limit, "application/octet-stream")
+        # SHA-1 ist das Git-Objektformat, kein Sicherheits- oder Passwort-Hash.
+        digest = hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False)
+        if digest.hexdigest() != oid:
+            raise GitError("Git-Datei stimmt nicht mit der Objekt-ID überein.")
+        return data
+
+    def checkout(
+        self, *, writable: frozenset[str] | None, include_assets: bool = True
+    ) -> tuple[Inventory, Workspace, dict[str, bytes]]:
+        """Quellen und statische Assets ausschließlich per festgehaltener Blob-ID lesen."""
+        inventory = self.inventory()
+        sources: dict[str, str] = {}
+        assets: dict[str, bytes] = {}
+        remaining = MAX_TOTAL
+        for path, oid in inventory.blobs.items():
+            source = _editable(PurePosixPath(path))
+            if not source and not include_assets:
+                continue
+            limit = min(remaining, MAX_FILE_BYTES if source else MAX_ASSET)
+            data = self._blob(oid, limit)
+            remaining -= len(data)
+            if source:
+                try:
+                    sources[path] = data.decode()
+                except UnicodeError:
+                    raise GitError("Website-Quellen müssen UTF-8 verwenden.") from None
+            else:
+                assets[path] = data
+        return inventory, Workspace(sources, writable=writable), assets

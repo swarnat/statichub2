@@ -94,6 +94,17 @@ urlpatterns = [
         name="fn_routes_import",
     ),
     path("domains/<uuid:domain_uuid>/stats/", views.stats, name="stats"),
+    path(
+        "domains/<uuid:domain_uuid>/editor/media/<int:media_id>/",
+        views.editor_media,
+        name="editor_media",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/editor/shot/<int:shot_id>/<str:kind>/",
+        views.editor_shot,
+        name="editor_shot",
+    ),
+    path("domains/<uuid:domain_uuid>/editor/", views.editor, name="editor"),
     path("domains/<uuid:domain_uuid>/review/", views.review, name="review"),
     path("domains/<uuid:domain_uuid>/review/start/", views.review_start, name="review_start"),
     path("domains/<uuid:domain_uuid>/review/status/", views.review_status, name="review_status"),

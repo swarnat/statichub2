@@ -1,0 +1,176 @@
+{% url 'portal:editor' domain.uuid as editor_url %}
+<section aria-label="Bearbeitungsauftrag">
+  <h3>{{ draft.get_scope_display }} {{ draft.path }}</h3>
+  <p>{{ draft.instruction|linebreaksbr }}</p>
+  <p class="muted">Basis <code>{{ draft.commit|slice:":12" }}</code> · {{ run.calls }} Modellaufrufe · {{ run.tokens }} gemeldete Token</p>
+  <output class="msg"
+          aria-live="polite"{% if run.busy %} hx-get="{{ editor_url }}" hx-trigger="every 4s" hx-target="#domain-content" hx-swap="outerHTML"{% endif %}>{{ run.get_state_display }}{% if run.error %} · {{ run.error }}{% endif %}</output>
+  {% if run.busy %}<a href="{{ editor_url }}">Status aktualisieren</a>{% endif %}
+  {% for entry in run.dialog %}
+    <p><strong>{% if entry.role == "user" %}Du{% else %}KI{% endif %}</strong><br>{{ entry.content|linebreaksbr }}</p>
+  {% endfor %}
+  {% if not publication %}
+    {% if run.state == "scope" or run.state == "question" or run.state == "ready" %}
+      <form method="post"
+            class="stack"
+            enctype="multipart/form-data"
+            hx-encoding="multipart/form-data"
+            action="{{ editor_url }}"
+            hx-post="{{ editor_url }}"
+            hx-target="#domain-content"
+            hx-swap="outerHTML">
+        {% csrf_token %}
+        <input type="hidden" name="turn" value="{{ run.turn }}">
+        {% if run.state == "scope" %}
+          <p>Zusätzliche Schreibfreigabe für <code>{{ run.pending_path }}</code></p>
+          <button type="submit" name="action" value="approve">Diese Datei erlauben</button>
+          <button type="submit" name="action" value="decline" class="danger">Ablehnen</button>
+        {% else %}
+          <input type="hidden" name="action" value="answer">
+          <p>
+            <label for="editor-answer">{% if run.state == "ready" %}Weitere Änderung{% else %}Deine Antwort{% endif %}</label>
+            <textarea id="editor-answer" name="answer" required rows="3" maxlength="8000"></textarea>
+          </p>
+          <label for="editor-more-media">Weitere Bilder oder PDF-Dateien</label>
+          <input type="file"
+                 id="editor-more-media"
+                 name="media"
+                 multiple
+                 accept=".png,.jpg,.jpeg,.gif,.webp,.pdf">
+          <button type="submit">Bearbeitung fortsetzen</button>
+        {% endif %}
+      </form>
+    {% endif %}
+  {% endif %}
+  {% if attachments %}
+    <h3>Medien im Entwurf</h3>
+    {% for item in attachments %}
+      {% if item.ready %}
+        <p><a href="{% url 'portal:editor_media' domain.uuid item.pk %}">{{ item.path }}</a>{% if item.generated %} · KI-generiert{% endif %}</p>
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+  {% if review %}
+    <section id="editor-review" aria-live="polite">
+      <h3>Playwright-Vergleich</h3>
+      {% if not review.finished %}
+        <p hx-get="{{ editor_url }}"
+           hx-trigger="every 5s"
+           hx-select="#editor-review"
+           hx-target="#editor-review"
+           hx-swap="outerHTML">
+          Browserprüfung ausstehend · <a href="{{ editor_url }}">Status aktualisieren</a>
+        </p>
+      {% elif review.error %}
+        <p>{{ review.error }}</p>
+        <form action="{{ editor_url }}"
+              method="post"
+              hx-post="{{ editor_url }}"
+              hx-target="#domain-content"
+              hx-swap="outerHTML">
+          {% csrf_token %}
+          <input type="hidden" name="turn" value="{{ run.turn }}">
+          <button name="action" value="retry_review">Prüfung wiederholen</button>
+        </form>
+      {% else %}
+        <p>Geprüfte Seiten auf Desktop und Mobilgeräten: {{ review.pages }}</p>
+        {% for shot in shots %}
+          <details>
+            <summary>{{ shot.url }} · {% if shot.device == "desktop" %}Desktop{% else %}Mobil{% endif %} · {% if shot.url in probe.pages %}{{ shot.pixels }} geänderte Pixel{% else %}Neue Seite{% endif %}{% if shot.unexpected %} · Außerhalb der Zielseite{% endif %}{% if shot.issues %} · Neue Fehler{% endif %}</summary>
+            {% for issue in shot.issues %}<p>{{ issue }}</p>{% endfor %}
+            {% with diff=shot.structure %}
+              {% if diff.title %}<p>Titel · {{ diff.title.old }} → {{ diff.title.new }}</p>{% endif %}
+              {% if diff.redirect %}<p>Weiterleitung · {{ diff.redirect.old }} → {{ diff.redirect.new }}</p>{% endif %}
+              {% for line in diff.text %}<pre class="diff">{{ line }}</pre>{% endfor %}
+              {% for link in diff.links.added %}<p>+ Link {{ link }}</p>{% endfor %}
+              {% for link in diff.links.removed %}<p>− Link {{ link }}</p>{% endfor %}
+              {% for form in diff.forms.added %}<p>+ Formular {{ form }}</p>{% endfor %}
+              {% for form in diff.forms.removed %}<p>− Formular {{ form }}</p>{% endfor %}
+            {% endwith %}
+            {% if shot.url in probe.pages %}
+              <a target="_blank"
+                 rel="noopener"
+                 href="{% url 'portal:editor_shot' domain.uuid shot.pk 'before' %}">Vorher</a>
+              <a target="_blank"
+                 rel="noopener"
+                 href="{% url 'portal:editor_shot' domain.uuid shot.pk 'difference' %}">Unterschiede</a>
+            {% endif %}
+            <a target="_blank"
+               rel="noopener"
+               href="{% url 'portal:editor_shot' domain.uuid shot.pk 'after' %}">Nachher</a>
+          </details>
+        {% empty %}
+          <p>Keine sichtbare Änderung festgestellt.</p>
+        {% endfor %}
+      {% endif %}
+      {% if review.finished and not review.error %}
+        {% if issues %}
+          <p>Behebe die neuen Fehler vor der Übernahme.</p>
+        {% elif can_publish %}
+          {% if not publication or publication.state == "open" %}
+            <form method="post"
+                  class="stack"
+                  action="{{ editor_url }}"
+                  hx-post="{{ editor_url }}"
+                  hx-target="#domain-content"
+                  hx-swap="outerHTML">
+              {% csrf_token %}
+              <input type="hidden" name="turn" value="{{ run.turn }}">
+              <p>Zielbranch <code>{{ target }}</code>. Alle Medien des Entwurfs werden mit übernommen.</p>
+              {% if unexpected %}
+                <label>
+                  <input type="checkbox" required name="unexpected" value="yes">
+                  Ich bestätige die Änderungen außerhalb der Zielseite.
+                </label>
+              {% endif %}
+              {% if publication %}
+                {% if domain.mode == "direct" %}<p>Im Direktmodus kann die CI die Änderung sofort veröffentlichen.</p>{% endif %}
+                <button name="action" value="merge">Prüfstatus abfragen und ins Repository übernehmen</button>
+              {% else %}
+                <button name="action" value="publish">Vorschlag freigeben und PR/MR erstellen</button>
+              {% endif %}
+            </form>
+          {% endif %}
+        {% endif %}
+      {% endif %}
+    </section>
+  {% endif %}
+  {% for suggestion in suggestions %}
+    {% if suggestion.diff %}
+      <details{% if forloop.first %} open{% endif %}>
+        <summary>Quellcode-Änderungen vom {{ suggestion.created|date:"d.m.Y H:i:s" }}</summary>
+        <pre class="diff">{{ suggestion.diff }}</pre>
+      </details>
+    {% endif %}
+  {% endfor %}
+  {% if publication %}
+    <h3>Git-Übernahme</h3>
+    <p aria-live="polite"{% if publication.busy %} hx-get="{{ editor_url }}" hx-trigger="every 5s" hx-target="#domain-content" hx-swap="outerHTML"{% endif %}>{{ publication.get_state_display }}{% if publication.number %} · PR/MR #{{ publication.number }}{% endif %}</p>
+    <p>Branch <code>statichub/edit-{{ publication.turn }}</code></p>
+    {% if publication.error %}<p class="msg">{{ publication.error }}</p>{% endif %}
+    {% if publication.merged %}
+      <p>Commit <code>{{ publication.merged }}</code></p>
+      {% if revision %}
+        <p>Revision {{ revision.number }}{% if revision.pk == domain.live_revision_id %} · Live{% elif revision.pk == domain.draft_revision_id %} · Vorschau{% endif %}</p>
+      {% else %}
+        <p>Für diesen Commit wurde noch kein Deployment zugeordnet.</p>
+      {% endif %}
+    {% endif %}
+    <a href="{{ editor_url }}">Status aktualisieren</a>
+  {% else %}
+    <p>Dieser Vorschlag ist privat. Es wurde nichts veröffentlicht.</p>
+  {% endif %}
+  {% if not publication.busy %}
+    <form method="post"
+          action="{{ editor_url }}"
+          hx-post="{{ editor_url }}"
+          hx-target="#domain-content"
+          hx-swap="outerHTML"
+          hx-confirm="Dialog verwerfen? Entwurf und externe Git-Änderungen bleiben erhalten.">
+      {% csrf_token %}
+      <input type="hidden" name="turn" value="{{ run.turn }}">
+      <input type="hidden" name="action" value="reset">
+      <button class="danger" type="submit">Dialog und Vorschläge verwerfen</button>
+    </form>
+  {% endif %}
+</section>

@@ -153,6 +153,46 @@ services:
       - reviews:/data/reviews
     stop_grace_period: 300s
 
+  editor-runner:
+    image: swarnat/statichub:latest
+    profiles: [editor]
+    command: ["python", "-m", "apps.editor.runner"]
+    restart: unless-stopped
+    network_mode: none
+    user: "10001"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 16
+    volumes:
+      - editor-ipc:/ipc
+    healthcheck:
+      test: ["CMD", "test", "-S", "/ipc/editor.sock"]
+      interval: 5s
+      retries: 12
+
+  editor-worker:
+    <<: *app
+    profiles: [editor]
+    command: ["python", "manage.py", "run_editor_worker"]
+    environment:
+      <<: *app-env
+      STATICHUB_RENDER_SOCKET: /render/render.sock
+    volumes:
+      - editor-ipc:/ipc:ro
+      - render-ipc:/render:ro
+    depends_on:
+      browser:
+        condition: service_healthy
+      editor-runner:
+        condition: service_healthy
+      django:
+        condition: service_healthy
+
   function-worker:
     <<: *app
     command: ["python", "manage.py", "run_function_worker"]
@@ -207,6 +247,7 @@ services:
       - loglynx-data:/app/data
 
 volumes:
+  editor-ipc:
   render-ipc:
   pgdata:
   releases:

@@ -249,3 +249,35 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Plattform-Hosts aus einer Basisdomain ableiten, explizite Einstellungen weiter unterstützen
 - [x] HTTP Basic Auth für den aktiven Draft und befristete Gastzugänge auf derselben Adresse
 - [x] Systemanforderungen tabellarisch darstellen und optionale Hostnamen und Variablen nach den Pflichtangaben kennzeichnen
+
+## KI-Website-Editor
+
+Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
+
+- [x] Konzept für Bearbeitung, Medien, Isolation und Git-Übernahme festhalten
+- [x] Domainrechte und englische Promptversionen im Django-Admin
+- [x] Repository- und Inferenzprofile mit verschlüsselten Zugangsdaten
+- [x] GitHub und GitLab lesend anbinden, Ausgangscommit fixieren, Dateibaum und Blob-IDs prüfen
+- [x] Asynchrone Git-Leseprüfung im Admin und privater Auftragsentwurf mit Seitenauswahl im Portal
+- [x] Auftragsverwaltung, isolierter Runner und Hintergrundverarbeitung
+- [x] Dateiwerkzeuge mit Bearbeitungsgrenzen und Hashprüfung
+- [x] Text-Inferenz, Dialog und kontrollierte Werkzeugaufrufe
+- [x] Private Bild- und PDF-Uploads mit Prüfung, Vorschau, Beschreibung und Medienpfaden
+- [x] Bild-API, explizite Bildanfrage im Portal, Worker-Werkzeug und Kontingente
+- [x] Automatische Bildanforderung durch den Text-Harness anbinden
+- [x] Portal um KI-Dialog und Vergleich ergänzen
+- [x] Gemeinsame Playwright-Prüfung mit isolierten Editor-Arbeitsständen
+- [x] Git-Übernahme aus dem Portal und Deployment-Zuordnung
+- [x] Betriebsanleitung und Integrationstests mit simulierten APIs und lokalem Chromium
+- [ ] Praktische Abnahme mit Testrepositorys, Inferenzdiensten und Deployment-CI in Docker
+- [x] Weitere Uploads und Browserbefunde bei Folgeaufträgen im Dialog
+- [ ] Automatische Korrekturrunden bei Browserfehlern
+- [ ] Abgleich nach unterbrochener PR/MR-Erstellung automatisieren. Bis dahin Git-Stand manuell prüfen.
+- [x] CVE-2026-137940 ausschließlich für Pillow 13.0.0 ausnehmen und tägliche uv-Updates einrichten
+- [ ] Nach dem ersten korrigierten Pillow-Update die inaktive Ausnahme aus dem Audit entfernen.
+- [x] PR #25 · Relative Links je Dokumentbasis prüfen und Hinweise aus der ersten Analyse bearbeiten.
+- [x] PR #25 · Schreibgeschützte Website-Dateien im Browservergleich berücksichtigen und HTML-Parser vereinfachen.
+- [x] KI-Editor mit einem lokalen OpenAI-kompatiblen Modell auf synthetischer Website prüfen
+- [x] Gebündelte Aufrufe, atomare Bearbeitung mehrerer Dateien und kurze Zusammenfassungen
+- [x] Optionalen Modelltest für einen globalen Footer mit Playwright einrichten
+- [x] PR #25 · Browser für Editor und Release vor Jobübernahme gemeinsam reservieren.

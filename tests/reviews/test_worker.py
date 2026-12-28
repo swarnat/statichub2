@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
+from django.db import connection
 from django.utils import timezone
 
 from apps.domains.models import DeployToken, Domain, DomainMembership
@@ -16,6 +17,7 @@ from apps.releases.errors import StaleReviewError
 from apps.releases.models import Revision
 from apps.releases.services import UploadMeta, accept_upload, approve_draft, rollback_revision
 from apps.reviews import services, worker
+from apps.reviews.browser_slot import BROWSER_LOCK
 from apps.reviews.models import ReviewJob, ReviewPage, ReviewShot
 from apps.reviews.worker import claim_next, requeue_stale_jobs, run_next_job
 from tests.releases.helpers import make_zip
@@ -466,3 +468,22 @@ def test_foreign_revision_rejected(domain: Domain) -> None:
     job.refresh_from_db()
     assert job.status == "failed"
     assert not calls
+
+
+def test_shared_browser_reservation(domain: Domain) -> None:
+    job = services.enqueue_review(domain, deploy(domain, site()))
+    other = connection.copy()
+    try:
+        with other.cursor() as cursor:
+            cursor.execute("SELECT pg_try_advisory_lock(%s)", [BROWSER_LOCK])
+            assert cursor.fetchone()[0]
+        assert not run_next_job(make_factory())
+        job.refresh_from_db()
+        assert job.status == ReviewJob.Status.QUEUED
+        assert job.attempts == 0
+    finally:
+        other.close()
+    assert run_next_job(make_factory())
+    job.refresh_from_db()
+    assert job.status == ReviewJob.Status.DONE
+    assert job.attempts == 1

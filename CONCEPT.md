@@ -120,3 +120,9 @@ Arbeite in funktionsfähigen, überprüfbaren Etappen. Beginne mit einem vollst�
 - [Caddy Automatic HTTPS](https://caddyserver.com/docs/automatic-https) und [Caddy Access Logging](https://caddyserver.com/docs/caddyfile/directives/log)
 - [Playwright Screenshots](https://playwright.dev/docs/screenshots) und [visuelle Vergleiche](https://playwright.dev/docs/test-snapshots)
 - [LogLynx und seine OpenAPI-Spezifikation](https://github.com/K0lin/loglynx/blob/main/openapi.yaml)
+
+## KI-Website-Editor
+
+Das [Editorkonzept](docs/AI-Editor.md) ergänzt die bestehende CI um die Bearbeitung
+der Website-Quellen vor dem Deployment. Quellcodeübernahme und Release-Freigabe
+sind getrennte Rechte. Der Editor bleibt pro Domain standardmäßig deaktiviert.
