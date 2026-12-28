@@ -10,7 +10,7 @@
     "8000": { "label": "Django" },
     "8025": { "label": "Mailpit" }
   },
-  "postCreateCommand": "uv sync --all-groups && uv run python manage.py migrate --noinput",
+  "postCreateCommand": "uv sync --all-groups && make verify-renderer && uv run python manage.py migrate --noinput",
   "customizations": {
     "vscode": {
       "extensions": [

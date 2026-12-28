@@ -30,8 +30,7 @@ verwenden, öffne sie und speichere sie erneut mit demselben Einsatz und derselb
 
 ## Grenzen für Quelländerungen
 
-Die Dateiwerkzeuge akzeptieren HTML, CSS und JavaScript mit höchstens 5 MiB
-pro Datei. Versteckte Dateien und der Ordner `media/` sind für diese Werkzeuge
+Die Dateiwerkzeuge akzeptieren HTML, CSS und JavaScript sowie bei Template-Projekten die beiden unten genannten JSON-Dateien. Pro Datei gelten höchstens 5 MiB. Versteckte Dateien und der Ordner `media/` sind für diese Werkzeuge
 gesperrt. Die Seitenauswahl begrenzt, welche Dateien geändert werden dürfen.
 Ein Text wird nur bei genau einem Treffer ersetzt. Vor einem vollständigen
 Ersatz muss die KI die aktuelle Fassung gelesen haben. Ein anderer Inhalt
@@ -78,16 +77,13 @@ Starte den optionalen [Editor-Worker](setup.md#ki-editor).
 3. Lade die Liste neu. Nach Abschluss siehst du die Zahl der HTML-Seiten und die Commit-ID oder einen Fehler. Öffne den Eintrag für die vollständige Seitenliste.
 4. Zum Freischalten im Portal aktiviere **Editor aktivieren** und speichere. Jede Speicherung setzt das Prüfergebnis zurück. Starte die Prüfung anschließend erneut.
 
-Die Aktion liest den Branch und die Dateiliste. Sie überprüft weder Schreibrechte
+Die Aktion liest den Branch, die Dateiliste und bei Template-Projekten das Manifest. Sie überprüft weder Schreibrechte
 noch die spätere CI. Nach neuen Git-Commits musst du die Liste erneut einlesen.
 Der Worker verwendet für die gesamte Prüfung denselben Commit. Der Website-Ordner
-darf keine Symlinks oder Submodule enthalten. Versteckte Dateien, Konfigurationsdateien
+darf keine Symlinks oder Submodule enthalten. Versteckte Dateien, sonstige Konfigurationsdateien
 und Quellen im Medienordner stehen dem Editor nicht zur Bearbeitung zur Verfügung.
 Für den Browser lädt der Worker auch schreibgeschützte Dateien wie CSV oder JSON
-aus dem Website-Ordner. Versteckte Dateien bleiben ausgeschlossen. Verwende
-ausschließlich ein Verzeichnis mit öffentlich auslieferbaren Dateien. Die KI
-erhält nur HTML, CSS und JavaScript außerhalb des Medienordners sowie die
-Metadaten der Entwurfsmedien.
+aus dem Website-Ordner. Versteckte Dateien bleiben ausgeschlossen. Bei Websites ohne Manifest muss der gesamte Website-Ordner öffentlich auslieferbar sein. Bei Template-Projekten erhält der Browser nur die gerenderte Ausgabe. Die KI erhält Zugriff auf die bearbeitbaren Quellen und die Metadaten der Entwurfsmedien. Halte auch die Template-Daten frei von Zugangsdaten.
 Die Leseprüfung ist auf 20.000 Einträge begrenzt. Gib bei größeren Repositories
 das Unterverzeichnis der Website an. Eine gekürzte GitHub-Antwort gilt als Fehler.
 
@@ -161,6 +157,14 @@ Eine Modellantwort kann bis zu acht Aufrufe enthalten. Der Worker zählt sie als
 - Rückfragen, Freigabeanfragen, Bildgenerierung und Abschluss müssen jeweils einzeln erfolgen. Der Harness lehnt gemischte Gruppen und mehrere Schreibvorgänge für dieselbe Datei ab. Das Modell kann sie innerhalb des Aufruflimits einzeln wiederholen.
 
 Aktualisiere `editor-worker` und `editor-runner` gemeinsam. Die Standardvorlage für Zusammenfassungen bittet um höchstens 35 Wörter. Eigene Vorlagen und bereits gestartete Aufträge behalten ihre bisherige Fassung. Zum Ausprobieren mit einem eigenen Modell gibt es einen [optionalen Test mit einer fiktiven Website](qualitaet.md#ki-editor-mit-echtem-textmodell).
+
+## Template-Projekte
+
+Wähle als Git-Verzeichnis den Ordner mit `statichub.templates.json`. Die Leseprüfung ordnet die URLs aus dem Manifest ihren Dateien in `_pages/` zu. Nur aufgeführte Seiten erscheinen zur Auswahl. Für eine gemeinsame Kopfzeile unter `_includes/` erlaube die zusätzliche Datei oder wähle den globalen Auftrag. Prüfe anschließend die Auswirkungen auf alle verweisenden Seiten.
+
+Als JSON-Quellen sind ausschließlich `statichub.templates.json` und `_data/site.json` zugelassen. Styles und Skripte liegen unter `public/`. Geprüfte Medien mit der URL `/media/…` landen in Git unter `public/media/…`. Dieser Ordner bleibt für Quelländerungen gesperrt. Lege neue Template-Seiten in Git mit Manifest-Eintrag und passender Datei unter `_pages/` an und wiederhole die Leseprüfung. Der Auftrag **Neue Unterseite** endet bei Template-Projekten mit einem Hinweis. Das Entfernen bestehender Seiten blockiert die Browserprüfung.
+
+Der Editor-Worker erzeugt aus Git-Stand und Vorschlag getrennte temporäre Webroots mit dem [Deployment-Renderer](templates.md). Nur die öffentlichen Ergebnisse gelangen zum Browser. Bei fehlendem Renderer oder fehlerhaftem Rendering bleibt die Freigabe gesperrt. Der Quellvergleich, die Prüfsumme und der PR oder MR beziehen sich weiterhin auf Quelländerungen und geprüfte Medien. Prüfe nach dem CI-Upload zusätzlich das tatsächliche Release.
 
 ## Git-Übernahme
 

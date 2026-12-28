@@ -2,17 +2,31 @@
 
 from typing import Any
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
-from apps.releases import storage
+from apps.releases import blobs, storage
+from apps.releases.archive import tree_hash
 from apps.releases.models import Revision
+from apps.releases.provenance import original_matches
 
 
 class Command(BaseCommand):
     help = "Kopiert globale Artefakte in den Speicher ihrer Domains."
 
     def handle(self, *_args: Any, **_options: Any) -> None:
-        revisions = Revision.objects.values_list("domain__uuid", "uuid", "artifact_hash").order_by()
-        for domain, revision, digest in revisions.iterator():
-            storage.upgrade_artifact(domain, digest)
-            storage.link_revision(domain, revision, digest)
+        revisions = Revision.objects.select_related("domain").order_by()
+        for revision in revisions.iterator():
+            if not original_matches(revision):
+                raise CommandError(
+                    f"{revision.domain.hostname}: Original oder Herkunftsdaten "
+                    f"zu Revision {revision.number} fehlen oder sind beschädigt."
+                )
+            domain = revision.domain.uuid
+            storage.upgrade_artifact(domain, revision.artifact_hash)
+            if revision.renderer_version:
+                output = storage.artifact_path(domain, revision.artifact_hash)
+                if tree_hash(blobs.manifest(output)) != revision.artifact_hash:
+                    raise CommandError(
+                        f"{revision.domain.hostname}: Ausgabe {revision.number} beschädigt."
+                    )
+            storage.link_revision(domain, revision.uuid, revision.artifact_hash)

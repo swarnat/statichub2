@@ -2,6 +2,8 @@
 
 Im Freigabemodus erzeugt jeder Upload einen Draft. Bevor er live geht, vergleicht StaticHub ihn mit dem aktuellen Live-Stand: Ein Browser rendert alle HTML-Seiten beider Revisionen, und das Portal zeigt die Unterschiede. Die Freigabe bleibt gesperrt, bis der Review vollständig ist.
 
+Bei [Deployment-Templates](templates.md) sieht der Review nur die veröffentlichten Dateien. Ändert sich eine gemeinsame Kopfzeile, prüfe alle betroffenen URLs. Private Vorlagen und JSON-Dateien gehören nicht zum Seiteninventar.
+
 ## Ablauf
 
 1. Der Upload eines Drafts reiht automatisch einen Review-Job ein (Vergleich: Draft gegen den aktuellen Live-Stand).
@@ -80,4 +82,4 @@ Nach einem Prozessabbruch übernimmt der nächste Versuch nur abgeschlossene Sei
 
 ## Gemeinsamer Browser für den KI-Editor
 
-Der [KI-Editor](editor.md) nutzt denselben Browserdienst. Ausstehende Release-Prüfungen haben beim Start Vorrang. Beide Worker reservieren den Browser vor der Übernahme eines Auftrags über eine gemeinsame PostgreSQL-Sitzungssperre. Während eines laufenden Vergleichs bleibt der andere Auftrag in der Warteschlange. Die Wartezeit zählt nicht zum Browser-Zeitlimit. Der Browser erhält den Git-Ausgangsstand und den privaten Vorschlag über einen Unix-Socket und entfernt die temporären Kopien nach dem Auftrag. Die Aufnahmen liegen beim privaten Vorschlag in PostgreSQL. Die Freigabe eines Deployments bleibt davon unabhängig.
+Der [KI-Editor](editor.md) nutzt denselben Browserdienst. Ausstehende Release-Prüfungen haben beim Start Vorrang. Beide Worker reservieren den Browser vor der Übernahme eines Auftrags über eine gemeinsame PostgreSQL-Sitzungssperre. Während eines laufenden Vergleichs bleibt der andere Auftrag in der Warteschlange. Die Wartezeit zählt nicht zum Browser-Zeitlimit. Bei [Template-Projekten](editor.md#template-projekte) rendert der Editor-Worker beide Stände vor dem Vergleich. Der Browser erhält den öffentlichen Git-Ausgangsstand und den privaten Vorschlag über einen Unix-Socket und entfernt die temporären Kopien nach dem Auftrag. Die Aufnahmen liegen beim privaten Vorschlag in PostgreSQL. Die Freigabe eines Deployments bleibt davon unabhängig.

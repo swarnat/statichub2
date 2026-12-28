@@ -282,3 +282,15 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Optionalen Modelltest für einen globalen Footer mit Playwright einrichten
 - [x] PR #25 · Browser für Editor und Release vor Jobübernahme gemeinsam reservieren.
 - [x] Öffentliche Git-APIs automatisch auswählen und Repository-Zugänge im Admin gruppieren
+
+## Sichere Templates beim Deployment
+
+- [x] Manifest v1 mit statischen Includes, JSON-Daten, kontextabhängigem Escaping und Grenzen im Go-Renderer.
+- [x] Linux-Netzwerksperre, isolierte Prozessumgebung, versionierter Build und lokale Prüfung mit `make verify-renderer`.
+- [x] Private Originalarchive, geprüfte Warteschlange und getrenntes Artefakt für Preview, Review, Live, Wiederherstellung und Rollback.
+- [x] Getestetes Beispiel und [Anleitung mit KI-Vertrag](pages/templates.md).
+- [ ] Docker-Abnahme mit Image-Build, Caddy-Validierung und DNS-Modulen in CI nachholen. Lokal fehlt der Docker-Socket, User-Namespaces sind gesperrt. Der Docker-Test für das erzeugte Caddyfile bleibt deshalb rot.
+- [ ] Praktische Abnahme auf einer Testdomain und nach Veröffentlichung CI, Reviews und Sonar prüfen.
+- [x] Git-Inventar, geschützte JSON-Quellen, Medienpfade und gerenderter Editorvergleich beider Stände mit gemeinsamem Header.
+- [x] Renderer-Fingerprint und Kontext-Hashes, Replay nach Upgrade, beschädigte Originale und unveränderte Live- und Draft-Zeiger testen.
+- [x] Original, Eingabebaum, Kontext und Ausgabe bei Restore und Speicherübernahme ohne erneutes Rendering prüfen.

@@ -2,6 +2,8 @@
 
 Für den Start brauchst du drei Dateien im selben Verzeichnis, `docker-compose.yml`, `seccomp_profile.json` und `.env`. Docker Compose lädt das fertige Image `swarnat/statichub:latest` von Docker Hub. Git, Quellcode und ein eigener Build entfallen.
 
+Das Image enthält den Renderer für [optionale Templates](templates.md). Dafür muss der Linux-Kernel im Deployment-Worker und bei aktiviertem Editor auch im Editor-Worker einen zusätzlichen seccomp-Filter mit Thread-Synchronisierung zulassen. Prüfe das mit dem Beispiel auf einer Testdomain. Bei einer Sperre scheitert der Template-Auftrag, gewöhnliche Uploads brauchen den Renderer nicht.
+
 ## 1. Server und DNS vorbereiten
 
 ### Systemanforderungen
@@ -154,7 +156,7 @@ Für einen ersten Test lege eine Website mit passendem DNS-Eintrag im Direktmodu
 
 Beim ersten Wechsel zum domainbezogenen Speicher ein Wartungsfenster einplanen. Uploads pausieren und die Jobs abschließen lassen. Vor dem Update Compose-Datei und Restore-Skript aktualisieren und die Datensicherung prüfen. Alte und neue Artefakte liegen zunächst parallel auf dem Volume. Plane zusätzlich Platz für die Daten jeder Domain und die größte entpackte Revision ein. Stoppe vor der Migration die bisherigen Worker und die API mit `docker compose down` nach dem Backup. Verzichte auf `-v`.
 
-Der Django-Start übernimmt bestehende Revisionen per `scope_artifacts`. Er prüft alte Inhalte und Kopien, erstellt je Domain eigene Hardlinks und ersetzt jeden Revisionsverweis atomar. Bei Fehlern die Logs mit `docker compose logs django` prüfen, die Ursache beheben und den Start wiederholen. Bereits übernommene Artefakte bleiben erhalten. Die ursprünglichen globalen Webroots bleiben zur Sicherheit liegen. Nach der Migration `docker compose exec django python manage.py verify_restore` ausführen und die Live- und Draft-Seiten prüfen.
+Der Django-Start übernimmt bestehende Revisionen per `scope_artifacts`. Er prüft alte Inhalte und Kopien, erstellt je Domain eigene Hardlinks und ersetzt jeden Revisionsverweis atomar. Bei Template-Revisionen prüft der Start auch [Originalarchiv, Eingabedaten und Ausgabe](betrieb.md). Plane Platz für eine Archivkopie und die entpackten Quellen ein. Bei Fehlern die Logs mit `docker compose logs django` prüfen, die Ursache beheben und den Start wiederholen. Bereits übernommene Artefakte bleiben erhalten. Die ursprünglichen globalen Webroots bleiben zur Sicherheit liegen. Nach der Migration `docker compose exec django python manage.py verify_restore` ausführen und die Live- und Draft-Seiten prüfen.
 
 Erstelle zuerst ein [Backup](betrieb.md#backup-und-restore). Behalte deine `.env` und führe im Installationsverzeichnis diese Befehle aus.
 
@@ -175,7 +177,7 @@ Alle Daten liegen in benannten Docker-Volumes (Projektname `statichub-prod`). Ei
 | Volume | Inhalt |
 |---|---|
 | `statichub-prod_pgdata` | PostgreSQL-Daten |
-| `statichub-prod_releases` | Artefakte, Revisionen und Live-Zeiger aller Domains |
+| `statichub-prod_releases` | Artefakte, Template-Originalarchive, Revisionen und Live-Zeiger aller Domains |
 | `statichub-prod_reviews` | Screenshots und Review-Ergebnisse |
 | `statichub-prod_render-ipc` | Unix-Socket für den Browser |
 | `statichub-prod_static` | statische Dateien des Portals |

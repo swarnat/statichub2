@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <title>{{.Page.title}}</title>
+    <link rel="stylesheet" href="/site.css">
+  </head>
+  <body>
+    {{ include "_includes/header.html" }}
+    <h1>{{.Page.title}}</h1>
+    {{ if .Page.showHours }}
+    <ul>
+      {{ range .Site.hours }}
+      <li>{{.}}</li>
+      {{ end }}
+    </ul>
+    {{ end }}
+  </body>
+</html>

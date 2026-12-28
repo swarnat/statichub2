@@ -11,7 +11,7 @@ from django.db import transaction
 
 from apps.domains.models import DeployToken, Domain
 
-from . import storage
+from . import blobs, storage
 from .errors import (
     ChecksumMismatchError,
     IdempotencyConflictError,
@@ -106,6 +106,8 @@ def run_next() -> bool:
 def _execute(job: DeploymentJob, archive: Path) -> None:
     if not job.token.is_active:
         raise ReleaseError("Token widerrufen.")
+    if blobs.checksum(archive) != job.digest:
+        raise ChecksumMismatchError("Das gespeicherte Archiv stimmt nicht mit dem Upload überein.")
     with storage.staging_dir() as staging:
         process_archive(
             job.token, UploadMeta(**job.meta), Archive(archive, job.digest, job), staging

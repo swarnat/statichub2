@@ -11,6 +11,8 @@ from apps.releases.errors import InvalidArchiveError
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_MATCHES = 100
+MANIFEST = "statichub.templates.json"
+CONFIG = {MANIFEST, "_data/site.json"}
 SOURCE_TYPES = {".html", ".htm", ".css", ".js"}
 
 
@@ -22,7 +24,7 @@ def source_path(name: str) -> PurePosixPath:
         raise ValueError("Ungültiger Quellpfad.") from exc
     if (
         str(path) != name
-        or path.suffix.lower() not in SOURCE_TYPES
+        or (path.suffix.lower() not in SOURCE_TYPES and name not in CONFIG)
         or path.parts[0].lower() == "media"
         or any(part.startswith(".") for part in path.parts)
         or not name.isprintable()
@@ -83,6 +85,13 @@ class Workspace:
 
     def _write(self, path: str, content: str) -> None:
         source_path(path)
+        if MANIFEST in self._original:
+            if path.lower().startswith("public/media/") or not (
+                path in CONFIG or path.startswith(("_pages/", "_includes/", "public/"))
+            ):
+                raise ValueError("Gesperrter Template-Pfad.")
+        elif path in CONFIG:
+            raise ValueError("Keine Template-Website.")
         if self._writable is not None and path not in self._writable:
             raise PermissionError("Änderung außerhalb der Freigabe.")
         self._files[path] = Source.from_text(content)

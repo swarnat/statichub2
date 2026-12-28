@@ -23,10 +23,11 @@ from apps.releases.inventory import url_for_html_file
 
 from .models import SourceRepository
 from .validators import validate_branch, validate_directory, validate_git_endpoint, validate_project
-from .workspace import MAX_FILE_BYTES, SOURCE_TYPES, Workspace
+from .workspace import CONFIG, MANIFEST, MAX_FILE_BYTES, SOURCE_TYPES, Workspace
 
 JSON_MIME = "application/json"
 MAX_METADATA = 8 * 1024 * 1024
+MAX_TEMPLATE_PAGES = 128
 MAX_ENTRIES = 20000
 MAX_TOTAL = 100 * 1024 * 1024
 MAX_ASSET = 20 * 1024 * 1024
@@ -64,6 +65,32 @@ class Inventory:
     pages: dict[str, str]
     modes: dict[str, str] = field(default_factory=dict)
 
+    @property
+    def media_paths(self) -> list[str]:
+        prefix = "public/" if MANIFEST in self.blobs else ""
+        return [
+            "/" + name.removeprefix(prefix)
+            for name in self.blobs
+            if name.startswith(prefix + "media/")
+        ]
+
+    def git_files(self, files: dict[str, bytes]) -> dict[str, bytes]:
+        if MANIFEST not in self.blobs:
+            if CONFIG.intersection(files):
+                raise GitError("Template-Konfiguration ohne Manifest.")
+            return files
+        mapped = {}
+        for name, data in files.items():
+            path = name
+            if path.lower().startswith("public/media/"):
+                raise GitError("Medien nur über die Medienverwaltung ändern.")
+            if path.startswith("media/"):
+                path = "public/" + path
+                if path in self.blobs:
+                    raise GitError("Mediendatei existiert bereits.")
+            mapped[path] = data
+        return mapped
+
 
 def _is_website_file(name: str, entry: dict[str, Any]) -> bool:
     if entry["type"] == "tree" and entry["mode"] == "040000":
@@ -94,7 +121,7 @@ def _inventory(commit: str, entries: Iterator[dict[str, Any]], prefix: str) -> I
         blobs[name] = _oid(entry.get("sha", entry.get("id")))
         if _editable(path) and path.suffix.lower() in {".html", ".htm"}:
             pages[url_for_html_file(name)] = name
-    if not pages:
+    if not pages and MANIFEST not in blobs:
         raise GitError("Keine HTML-Seiten im Website-Verzeichnis gefunden.")
     return Inventory(commit, blobs, pages, modes)
 
@@ -222,6 +249,24 @@ class GitReader:
             page += 1
 
     def inventory(self) -> Inventory:
+        inventory = self._inventory()
+        if MANIFEST in inventory.blobs:
+            self.manifest = self._blob(inventory.blobs[MANIFEST], MAX_FILE_BYTES)
+            try:
+                pages = json.loads(self.manifest)["pages"]
+                if not isinstance(pages, dict) or not pages or len(pages) > MAX_TEMPLATE_PAGES:
+                    raise GitError("Ungültige Template-Seitenliste.")
+                inventory.pages.clear()
+                for name in pages:
+                    source = "_pages/" + name
+                    if source not in inventory.blobs or not name.endswith(".html"):
+                        raise GitError("Ungültige Template-Seitenliste.")
+                    inventory.pages[url_for_html_file(name)] = source
+            except (ValueError, TypeError, KeyError, RecursionError):
+                raise GitError("Template-Manifest oder Seitenpfad ungültig.") from None
+        return inventory
+
+    def _inventory(self) -> Inventory:
         try:
             if self.github:
                 return self._github()
@@ -253,10 +298,18 @@ class GitReader:
         remaining = MAX_TOTAL
         for path, oid in inventory.blobs.items():
             source = _editable(PurePosixPath(path))
+            if MANIFEST in inventory.blobs:
+                source = path in CONFIG or (
+                    source
+                    and path.startswith(("_pages/", "_includes/", "public/"))
+                    and not path.lower().startswith("public/media/")
+                )
             if not source and not include_assets:
                 continue
             limit = min(remaining, MAX_FILE_BYTES if source else MAX_ASSET)
-            data = self._blob(oid, limit)
+            data = self.manifest if path == MANIFEST else self._blob(oid, limit)
+            if len(data) > limit:
+                raise GitError("Git-Antwort überschreitet das Größenlimit.")
             remaining -= len(data)
             if source:
                 try:

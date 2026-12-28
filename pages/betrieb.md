@@ -74,6 +74,7 @@ Die Datenbank wird vor den Dateien gesichert. Artefakte sind unveränderlich und
 `docker compose exec django python manage.py verify_restore` ändert nichts und prüft:
 
 - Jede Revision verweist auf das Artefakt ihrer Domain. Die Prüfung liest die Dateien jedes unterschiedlichen Webroots und vergleicht den SHA-256-Gesamthash mit der Revision. Bei großen Beständen dafür Zeit und I/O einplanen.
+- Für [Template-Revisionen](templates.md) prüfen `verify_restore` und `scope_artifacts` das Originalarchiv im Volume `releases` und die öffentliche Ausgabe. Sie entpacken eine private Kopie unter den aktuellen Upload- und Entpackgrenzen und vergleichen die SHA-256-Werte von Archiv, Eingabebaum, Manifest und `_data/site.json` mit der Revision. Der Renderer läuft dabei nicht. Plane dafür zusätzlichen Speicher ein. Schütze das Backup wie die privaten Quellen.
 - Jeder Live-Zeiger zeigt auf die Revision, die die Datenbank als live führt, und auf ein vorhandenes Artefakt.
 - Alle Secrets einschließlich der Git-Tokens und API-Schlüssel des KI-Editors lassen sich mit dem vorhandenen Schlüssel entschlüsseln (ohne Wertausgabe).
 

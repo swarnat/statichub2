@@ -22,6 +22,8 @@ Bei aktiviertem Editor und dem Recht **Website-Quellen bearbeiten** erscheint de
 
 Wähle eine vorhandene Seite anhand ihres URL-Pfads, **Keine Einschränkung** für eine globale Änderung oder **Neue Unterseite** mit einem freien Pfad wie `/team/` und einem Titel. Beschreibe die gewünschte Stelle und die Änderung. **Entwurf speichern** merkt sich deinen Auftrag pro Domain. Andere Mitglieder sehen ihn nicht. Eine Änderung in einem zweiten Browserfenster erfordert erneutes Laden. **Entwurf verwerfen** löscht nur diesen privaten Entwurf. Die aktive Vorschau und die Live-Website bleiben unverändert.
 
+Bei [Template-Projekten](editor.md#template-projekte) wählst du eine vorhandene URL oder einen globalen Auftrag. Neue Seiten legt ihr in Git an. Prüfe bei gemeinsamen Vorlagen auch die Aufnahmen der weiteren betroffenen URLs.
+
 Du kannst [Bilder und PDF-Dateien](editor.md#medien-in-auftragsentwurfen) mitspeichern. Nach der Prüfung durch den Editor-Worker siehst du die privaten Medien und die vorgesehenen Website-Pfade.
 
 Ist ein Bildprofil mit freiem Kontingent eingerichtet, kannst du [ein Bild generieren lassen](editor.md#bilder-generieren). Bei aktiviertem Bildschalter kann die KI auch während der Bearbeitung selbstständig kostenpflichtige Bilder innerhalb des Kontingents anfordern.

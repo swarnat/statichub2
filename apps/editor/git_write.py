@@ -40,6 +40,7 @@ class Publisher(GitReader):
         inventory = self.inventory()
         if inventory.commit != self.job.base or self.source == self.target:
             raise GitError(CONFLICT)
+        files = inventory.git_files(files)
         for path in files:
             parts = path.split("/")
             if (path in inventory.modes and path not in inventory.blobs) or any(

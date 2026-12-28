@@ -32,6 +32,11 @@ jobs:
         with: {fetch-depth: 0}
       - uses: astral-sh/setup-uv@v10.4.2
       - run: uv sync --all-groups --frozen
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: renderer/go.mod
+          cache: false
+      - run: make verify-renderer
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy .
@@ -87,6 +92,14 @@ jobs:
             "SELECT rolsuper FROM pg_roles WHERE rolname = current_user" | grep -qx f
       - name: Image bauen
         run: docker build -t statichub:ci .
+      - name: Template-Beispiel unter der Produktions-UID rendern
+        run: |
+          docker run --rm --network none statichub:ci sh -ec '
+            cd "$(mktemp -d)"
+            cp -r /app/examples/template-site content
+            mkdir rendered
+            env -i GOMAXPROCS=2 /opt/venv/bin/statichub-render
+            grep -q "Rad &amp; Tat" rendered/kontakt/index.html'
       - name: Screenshots im Produktionsimage prüfen
         run: |
           docker run --rm -i --network none --env-file deploy/env.example \

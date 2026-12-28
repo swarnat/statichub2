@@ -1,5 +1,7 @@
 # Caddy, TLS und DNS
 
+[Deployment-Templates](templates.md) verarbeitet der Deployment-Worker einmal vor der Aktivierung. Caddy liefert die erzeugten Dateien statisch aus. Aktiviere dafür keine Caddy-Direktive `templates`.
+
 Caddy ist der einzige öffentliche Dienst. Die Konfiguration wird aus der Datenbank erzeugt und nicht von Hand gepflegt.
 
 ```bash

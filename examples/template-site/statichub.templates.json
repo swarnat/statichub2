@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "pages": {
+    "index.html": {"title": "Willkommen", "showHours": true},
+    "kontakt/index.html": {"title": "Kontakt"}
+  }
+}

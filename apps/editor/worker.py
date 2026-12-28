@@ -60,6 +60,6 @@ def run_next_job() -> bool:
             finished=timezone.now(),
             commit=inventory.commit,
             pages=inventory.pages,
-            media_paths=["/" + name for name in inventory.blobs if name.startswith("media/")],
+            media_paths=inventory.media_paths,
         )
     return True
