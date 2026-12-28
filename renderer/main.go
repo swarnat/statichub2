@@ -55,21 +55,28 @@ func render(src, dst string) error {
 			return badData
 		}
 		c := compiler{b, map[string]bool{}, template.New("page").Option("missingkey=error")}
-		if err := c.compile("_pages/" + name); err != nil {
+		if err := c.renderPage(out, name, page, site); err != nil {
 			return err
 		}
-		if err := parents(out, name, true); err != nil {
-			return err
-		}
-		f, err := out.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0644)
-		if err != nil {
-			return err
-		}
-		writer := &limitedWriter{Writer: f, budget: b}
-		err = c.tpl.ExecuteTemplate(writer, "_pages/"+name, object{"Site": site, "Page": page})
-		if closeErr := f.Close(); err != nil || closeErr != nil {
-			return execution
-		}
+	}
+	return nil
+}
+
+func (c *compiler) renderPage(out *os.Root, name string, page, site object) error {
+	if err := c.compile("_pages/" + name); err != nil {
+		return err
+	}
+	if err := parents(out, name, true); err != nil {
+		return err
+	}
+	f, err := out.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0644)
+	if err != nil {
+		return err
+	}
+	writer := &limitedWriter{Writer: f, budget: c.budget}
+	err = c.tpl.ExecuteTemplate(writer, "_pages/"+name, object{"Site": site, "Page": page})
+	if closeErr := f.Close(); err != nil || closeErr != nil {
+		return execution
 	}
 	return nil
 }
