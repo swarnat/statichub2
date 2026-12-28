@@ -4,7 +4,7 @@ Für vollständige Pipelines siehe [CI/CD-Integrationen](ci.md). Die folgenden B
 
 ## Ablauf
 
-Die Wurzel des Archivs wird zur Wurzel der Website. Für den Upload brauchst du nur ein ZIP- oder tar.gz-Archiv und das Deploy-Token der Zieldomain. Ein eigener Docker-Client ist optional. [Vergleiche curl, Deploy-Image und Shell-Skript](ci.md#welcher-upload-passt-zu-meiner-pipeline), bevor du den Upload in die CI einbindest.
+Ohne Manifest wird die Wurzel des Archivs zur Wurzel der Website. Mit [Deployment-Templates](templates.md) bilden die erzeugten Seiten und der Inhalt von `public/` den Webroot. Für den Upload brauchst du nur ein ZIP- oder tar.gz-Archiv und das Deploy-Token der Zieldomain. Ein eigener Docker-Client ist optional. [Vergleiche curl, Deploy-Image und Shell-Skript](ci.md#welcher-upload-passt-zu-meiner-pipeline), bevor du den Upload in die CI einbindest.
 
 ## Minimaler Upload mit curl
 
@@ -40,7 +40,7 @@ Die Domain ergibt sich aus dem Token. Für Commit, Pipeline, Prüfsumme und Wied
 
 ### Prüfsumme und Token-Schutz mit curl
 
-Die Prüfsumme kostet einen zusätzlichen Befehl und einen Lesedurchlauf über das fertige Archiv. StaticHub vergleicht den Wert mit den empfangenen Bytes und lehnt Abweichungen mit HTTP 400 ab. Die Prüfung sagt nichts darüber aus, ob der Inhalt als Website geeignet ist.
+Die Prüfsumme kostet einen zusätzlichen Befehl und einen Lesedurchlauf über das fertige Archiv. StaticHub vergleicht den übermittelten Wert mit den empfangenen Bytes und lehnt Abweichungen mit HTTP 400 ab. Vor dem Entpacken prüft der Worker das gespeicherte Archiv erneut gegen den beim Empfang berechneten Hash. Bei einer Abweichung meldet der Job `failed`. Die Prüfung sagt nichts darüber aus, ob der Inhalt als Website geeignet ist.
 
 Im Minimalbeispiel deaktiviert `set +x` die Shell-Befehlsausgabe. Das Token kann trotzdem als Argument von curl in der Prozessliste erscheinen. Gerade auf gemeinsam genutzten Runnern empfiehlt sich `--header @-`. Damit liest curl den Header über die Standardeingabe. Schütze das CI-Secret weiterhin vor fremden Jobs und Logausgaben.
 
@@ -98,6 +98,7 @@ Die Grenzen sind über Umgebungsvariablen einstellbar: `STATICHUB_UPLOAD_MAX_BYT
 Ordner werden nach UUIDs benannt, nie nach dem Hostnamen. Der Hostname lässt sich deshalb später ändern, ohne Dateien zu verschieben. Alle Dateien einer Domain liegen unter ihrem eigenen Ordner, die UUID zeigt der Admin an (Domains, Spalte „Uuid“).
 
 ```text
+originals/<uuid-hex>/<archiv-sha256>         privater Template-Upload
 artifacts/<domain-uuid>-<inhalts-hash>/      Webroot dieser Domain
 blobs/<domain-uuid>/<präfix>/<sha256>        schreibgeschützte Dateien dieser Domain
 domains/<domain-uuid>/revisions/<rev-uuid>   Verweis auf den Artefakt-Ordner

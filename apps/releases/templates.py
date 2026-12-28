@@ -1,0 +1,112 @@
+"""Opt-in-Rendering im privaten Staging-Verzeichnis des Deployment-Workers."""
+
+import hashlib
+import subprocess  # nosec B404 - fester Renderer ohne Shell
+import sys
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from django.conf import settings
+
+from . import blobs, storage
+from .archive import ExtractResult, tree_hash
+from .errors import InvalidArchiveError
+
+
+def version() -> str:
+    """Bindet Go-Binary samt Standardbibliothek und Python-Ausgabeschritt."""
+    return hashlib.sha256(
+        (blobs.checksum(BINARY) + blobs.checksum(Path(__file__))).encode()
+    ).hexdigest()
+
+
+MANIFEST = "statichub.templates.json"
+BINARY = Path(sys.prefix) / "bin" / "statichub-render"
+TIMEOUT = 5
+_ERRORS = {
+    10: "Netzwerksperre konnte nicht aktiviert werden.",
+    11: "Manifest oder Seitendaten ungültig oder zu groß.",
+    12: "Quelle oder Include fehlt, ist zyklisch oder überschreitet ein Limit.",
+    13: "Datenfeld fehlt, HTML-Kontext ungültig oder Ausgabelimit erreicht.",
+    14: "Syntax, Funktion oder Dateipfad ungültig.",
+}
+
+
+@dataclass(frozen=True)
+class Artifact:
+    path: Path
+    result: ExtractResult
+    version: str = ""
+    input_hash: str = ""
+    context_hashes: dict[str, str] = field(default_factory=dict)
+
+
+def _run(staging: Path) -> None:
+    try:
+        # Fester absoluter Pfad, keine Argumente aus dem Upload, keine geerbten Secrets.
+        result = subprocess.run(  # nosec B603  # noqa: S603 - festes Binary ohne Shell
+            [BINARY],
+            cwd=staging,
+            env={"GOMAXPROCS": "2"},
+            close_fds=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=TIMEOUT,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise InvalidArchiveError("Template: Zeitlimit überschritten.") from exc
+    except OSError as exc:
+        raise InvalidArchiveError("Template: Renderer nicht verfügbar.") from exc
+    if result.returncode:
+        reason = _ERRORS.get(result.returncode, "Renderer abgebrochen.")
+        raise InvalidArchiveError(f"Template: {reason}")
+
+
+def render_output(staging: Path) -> ExtractResult:
+    output = staging / "rendered"
+    assets = staging / "content" / "public"
+    if assets.is_dir():
+        assets.rename(output)
+    else:
+        output.mkdir()
+    _run(staging)
+    files = blobs.manifest(output)
+    reserved = {"_includes", "_data", "_pages", MANIFEST}
+    if any(name.split("/", 1)[0] in reserved for name in files):
+        raise InvalidArchiveError("Template: Geschützter Pfad in der Ausgabe.")
+    total = sum(size for size, _ in files.values())
+    if (
+        len(files) > settings.UNPACKED_MAX_FILES
+        or total > settings.UNPACKED_MAX_BYTES
+        or any(size > settings.UNPACKED_MAX_FILE_BYTES for size, _ in files.values())
+    ):
+        raise InvalidArchiveError("Template: Artefakt überschreitet das Deployment-Limit.")
+    return ExtractResult(tree_hash(files), len(files), total, files)
+
+
+def install(
+    domain_id: uuid.UUID, staging: Path, archive: Path, digest: str, source: ExtractResult
+) -> Artifact:
+    if MANIFEST not in source.files:
+        path = storage.install_artifact(domain_id, staging / "content", source.files)
+        return Artifact(path, source)
+    result = render_output(staging)
+    storage.check_free_space()
+    originals = blobs.directory(blobs.directory(storage.root() / "originals") / domain_id.hex)
+    archive.chmod(0o400)
+    try:
+        (originals / digest).hardlink_to(archive)
+    except FileExistsError:
+        if blobs.checksum(originals / digest) != digest:
+            raise blobs.ArtifactIntegrityError("Originalarchiv beschädigt.") from None
+    path = storage.install_artifact(domain_id, staging / "rendered", result.files)
+    return Artifact(
+        path,
+        result,
+        version(),
+        source.content_hash,
+        {name: source.files[name][1] for name in (MANIFEST, "_data/site.json")},
+    )

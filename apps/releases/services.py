@@ -23,8 +23,8 @@ from django.db.models import Max
 from apps.domains.models import DeployToken, Domain
 from apps.domains.permissions import DomainPermission, has_domain_permission
 
-from . import storage
-from .archive import ExtractResult, extract_archive
+from . import storage, templates
+from .archive import extract_archive
 from .errors import (
     ChecksumMismatchError,
     IdempotencyConflictError,
@@ -124,36 +124,48 @@ def process_archive(
     staging: Path,
 ) -> UploadResult:
     domain = token.domain
+    if archive.job and meta.idempotency_key:
+        with transaction.atomic():
+            locked = _locked_domain(token, archive.job)
+            prior = _replay(locked, meta, archive.digest)
+            if prior:
+                return finish(archive.job, UploadResult(prior, created=False, live=_is_live(prior)))
     extracted_dir = staging / "content"
     extracted_dir.mkdir(mode=0o755)
     extracted = extract_archive(archive.path, extracted_dir)
-    artifact = storage.install_artifact(domain.uuid, extracted_dir, extracted.files)
+    artifact = templates.install(domain.uuid, staging, archive.path, archive.digest, extracted)
     hosts = {domain.hostname, domain.draft_hostname}
-    report = analyze_site(artifact, hosts)
-    return _register_revision(token, meta, archive, extracted, report)
+    report = analyze_site(artifact.path, hosts)
+    return _register_revision(token, meta, archive, artifact, report)
 
 
 def _is_live(revision: Revision) -> bool:
     return Domain.objects.filter(pk=revision.domain_id, live_revision=revision).exists()
 
 
+def _locked_domain(token: DeployToken, job: DeploymentJob | None) -> Domain:
+    domain = Domain.objects.select_for_update().get(pk=token.domain_id)
+    if job and (
+        domain.mode != job.mode
+        or not DeployToken.objects.select_for_update()
+        .filter(pk=token.pk, domain=domain, revoked_at__isnull=True)
+        .exists()
+    ):
+        raise ReleaseError("Token widerrufen oder Veröffentlichungsmodus geändert.")
+    return domain
+
+
 def _register_revision(
     token: DeployToken,
     meta: UploadMeta,
     archive: Archive,
-    extracted: ExtractResult,
+    artifact: templates.Artifact,
     report: dict[str, object],
 ) -> UploadResult:
+    extracted = artifact.result
     job, archive_sha256 = archive.job, archive.digest
     with transaction.atomic():
-        domain = Domain.objects.select_for_update().get(pk=token.domain_id)
-        if job and (
-            domain.mode != job.mode
-            or not DeployToken.objects.select_for_update()
-            .filter(pk=token.pk, domain=domain, revoked_at__isnull=True)
-            .exists()
-        ):
-            raise ReleaseError("Token widerrufen oder Veröffentlichungsmodus geändert.")
+        domain = _locked_domain(token, job)
         replayed = _replay(domain, meta, archive_sha256)
         if replayed is not None:
             return finish(job, UploadResult(replayed, created=False, live=_is_live(replayed)))
@@ -162,6 +174,9 @@ def _register_revision(
             domain=domain,
             number=number,
             artifact_hash=extracted.content_hash,
+            renderer_version=artifact.version,
+            context_hashes=artifact.context_hashes,
+            input_hash=artifact.input_hash,
             archive_sha256=archive_sha256,
             git_commit=meta.git_commit,
             pipeline_ref=meta.pipeline_ref,

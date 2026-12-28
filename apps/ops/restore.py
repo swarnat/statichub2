@@ -15,6 +15,7 @@ from apps.functions.models import Secret
 from apps.releases import blobs, storage
 from apps.releases.archive import tree_hash
 from apps.releases.models import Revision
+from apps.releases.provenance import original_matches
 
 
 @dataclass
@@ -33,6 +34,11 @@ def _check_revisions(domain: Domain, report: RestoreReport) -> None:
     verified: set[str] = set()
     for revision in Revision.objects.filter(domain=domain):
         report.revisions += 1
+        if not original_matches(revision):
+            report.problems.append(
+                f"{domain.hostname}: Archiv oder Herkunftsdaten zu Revision "
+                f"{revision.number} fehlen oder sind beschädigt."
+            )
         artifact = storage.artifact_path(domain.uuid, revision.artifact_hash)
         if not artifact.is_dir():
             report.problems.append(

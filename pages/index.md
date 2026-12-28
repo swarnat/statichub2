@@ -17,6 +17,7 @@ Diese Dokumentation richtet sich an Plattform-Admins.
 | Domains, Rechte, Portal | [Benutzerportal](portal.md) |
 | KI-Editor, Playwright-Vergleich und Git-Übernahme | [KI-Editor konfigurieren](editor.md) |
 | Deployments, Revisionen, Rollback | [Deployment und Rollback](deployment.md) |
+| Gemeinsame Kopfzeilen und Seitendaten | [Templates beim Deployment](templates.md) |
 | CI/CD mit curl, Deploy-Image oder BusyBox-Shell | [CI/CD-Integrationen](ci.md) |
 | Freigabemodus und Draft-Vorschau | [Freigabemodus und Vorschau](freigabe.md) |
 | Visueller Review | [Visueller Review](review.md) |

@@ -12,12 +12,13 @@ Der Dev Container nutzt eigene Container und Ports. Ein parallel gestartetes `do
 
 ## Ohne Dev Container
 
-Voraussetzungen: Python 3.12, [uv](https://docs.astral.sh/uv/) und Docker.
+Für die vollständigen Tests brauchst du Linux (amd64 oder arm64), Python 3.12, [uv](https://docs.astral.sh/uv/), Docker, Make, Go 1.26.12 und einen C-Compiler mit Linux-Headern. Der Dev Container bringt den Compiler und Go mit.
 
 ```bash
 cp .env.example .env
 docker compose up -d postgres mailpit
-uv sync --all-groups
+uv sync --all-groups --frozen
+make verify-renderer
 uv run python manage.py migrate
 uv run python manage.py runserver
 ```

@@ -30,7 +30,7 @@ from .models import (
     SourceRepository,
 )
 from .runs import configuration
-from .workspace import source_path
+from .workspace import MANIFEST, source_path
 
 MAX_DIFF = 2 * 1024 * 1024
 
@@ -221,6 +221,10 @@ def _execute(run: EditRun) -> None:
     if inventory.commit != run.draft.commit:
         raise HarnessError("Zielbranch geändert. Git-Leseprüfung wiederholen.")
     sources = {name: workspace.read_file(name).content for name in workspace.list_files()}
+    if run.draft.scope == EditDraft.Scope.NEW and MANIFEST in sources:
+        raise HarnessError(
+            "Neue Template-Seiten bitte mit Manifest und _pages-Datei in Git anlegen."
+        )
     if run.draft.scope == EditDraft.Scope.NEW and run.target in sources:
         raise HarnessError("Die neue Seite existiert bereits.")
     images = bool(run.draft.allow_images and remaining(repo, run.draft))

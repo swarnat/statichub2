@@ -14,3 +14,4 @@ node_modules/
 *.sqlite3
 mutants/
 caddy-dns.token
+renderer.coverage

@@ -15,6 +15,7 @@ nav:
   - Benutzerportal: portal.md
   - KI-Editor konfigurieren: editor.md
   - Deployment und Rollback: deployment.md
+  - Templates beim Deployment: templates.md
   - CI/CD-Integrationen: ci.md
   - Freigabemodus und Vorschau: freigabe.md
   - Visueller Review: review.md
@@ -28,6 +29,6 @@ markdown_extensions:
   - pymdownx.superfences
   - tables
   - pymdownx.snippets:
-      base_path: [deploy/client]
+      base_path: [deploy/client, examples/template-site]
       check_paths: true
       restrict_base_path: true

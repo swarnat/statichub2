@@ -1,5 +1,6 @@
 """Git-Zugriff ohne Netzwerk, einschließlich echter Admin- und Worker-Aufrufe."""
 
+import base64
 import hashlib
 import json
 import uuid
@@ -380,3 +381,62 @@ def test_read_only_assets_for_review(repo, api):
     _, workspace, assets = GitReader(repo).checkout(writable=None, include_assets=False)
     assert workspace.list_files() == ["index.html"]
     assert not assets
+
+
+def test_template_git(repo, api):
+    files = {
+        "statichub.templates.json": b'{"version":1,"pages":{"index.html":{}}}',
+        "_data/site.json": b"{}",
+        "_pages/index.html": HTML,
+        "_includes/header.html": HTML,
+        "_pages/unused.html": HTML,
+        "public/media/a.js": b"asset",
+        "credentials.json": b"private",
+    }
+    api(BRANCH, [blob("public/" + p, v) for p, v in files.items()], *files.values())
+    inventory, workspace, _ = GitReader(repo).checkout(writable=None)
+    assert inventory.pages == {"/": "_pages/index.html"}
+    for path in ("statichub.templates.json", "_data/site.json", "_includes/header.html"):
+        assert workspace.read_file(path).content == files[path].decode()
+        workspace.replace_file(path, workspace.read_file(path).sha256, "changed")
+    for path in ("credentials.json", "public/media/a.js"):
+        assert path not in workspace.list_files()
+        with pytest.raises(ValueError, match="Gesperrter"):
+            workspace.create_file(path, "x")
+    assert inventory.media_paths == ["/media/a.js"]
+    assert inventory.git_files({"media/new.png": b"img"}) == {"public/media/new.png": b"img"}
+    with pytest.raises(GitError, match="existiert"):
+        inventory.git_files({"media/a.js": b"overwrite"})
+    with pytest.raises(GitError, match="Medienverwaltung"):
+        inventory.git_files({"public/media/new.js": b"bypass"})
+
+
+def test_template_publication(repo, api):
+    repo.webroot = ""
+    manifest = b'{"version":1,"pages":{"index.html":{}}}'
+    header = "_includes/header.html"
+    conn = api(
+        BRANCH,
+        [blob("_pages/index.html"), blob(header), blob("statichub.templates.json", manifest)],
+        manifest,
+        {"id": "e" * 40, "parent_ids": [COMMIT]},
+        {"iid": 7},
+    )
+    writer = Publisher(repo, Publication(base=COMMIT, turn=uuid.uuid4()), Mock())
+    writer.prepare({header: b"{{.Site.title}}", "media/new.png": b"image"})
+    actions = json.loads(conn.request.call_args_list[-2].kwargs["body"])["actions"]
+    assert [a["file_path"] for a in actions] == [header, "public/media/new.png"]
+    assert base64.b64decode(actions[0]["content"]) == b"{{.Site.title}}"
+
+
+@pytest.mark.parametrize(
+    "manifest", [b"invalid", b'{"pages":{}}', b'{"pages":{"missing.html":{}}}']
+)
+def test_bad_template_inventory(repo, api, manifest):
+    api(
+        BRANCH,
+        [blob("public/statichub.templates.json", manifest), blob("public/_pages/index.html")],
+        manifest,
+    )
+    with pytest.raises(GitError, match="Template"):
+        GitReader(repo).inventory()

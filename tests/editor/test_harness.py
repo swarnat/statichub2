@@ -31,6 +31,7 @@ from apps.editor.models import (
 )
 from apps.editor.workspace import Workspace
 from apps.functions.crypto import encrypt, generate_key
+from apps.releases import templates
 from apps.releases.errors import InvalidArchiveError
 from apps.reviews import isolated
 from apps.reviews.browser_slot import BROWSER_LOCK
@@ -592,3 +593,84 @@ def test_busy_browser_leaves_editor_review_queued(proposal):
         assert proposal.finished is None
     finally:
         other.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("failure", ["", "baseline", "proposal", "binary", "empty"])
+def test_template_browser(url, setup_run, client, data, site, browser_socket, monkeypatch, failure):
+    header = "_includes/header.html"
+    source = {
+        templates.MANIFEST: '{"version":1,"pages":{"index.html":{},"contact/index.html":{}}}',
+        "_data/site.json": '{"title":"A & B"}',
+        "_pages/index.html": '{{include "_includes/header.html"}}',
+        "_pages/contact/index.html": '{{include "_includes/header.html"}}',
+        header: "{{.Site.bad}}" if failure == "baseline" else "<h1>{{.Site.title}}</h1>",
+    }
+    if failure == "empty":
+        monkeypatch.setattr(templates, "_run", lambda _staging: None)
+    if failure == "binary":
+        monkeypatch.setattr(templates, "BINARY", templates.BINARY.with_name("missing"))
+    _, responses, _ = setup_run
+    pages = {"/": "_pages/index.html", "/contact/": "_pages/contact/index.html"}
+    site.probe.pages = pages
+    site.probe.save()
+    reader = Mock()
+    for module in ("agent", "review"):
+        monkeypatch.setattr(f"apps.editor.{module}.GitReader", Mock(return_value=reader))
+    reader.checkout.return_value = (
+        Inventory("f" * 40, dict.fromkeys(source, "x"), pages),
+        Workspace(source, writable=frozenset()),
+        {"public/style.css": b"x{}", "credentials.json": b"private"},
+    )
+    run = start(client, url, data)
+    assert run.target == pages["/contact/"]
+    responses.append(call("request_scope_extension", path=header, question="Kopfzeile ändern?"))
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.pending_path == header
+    assert client.post(url, {"turn": run.turn, "action": "approve"}).status_code == 302
+    replacement = "{{.Site.bad}}" if failure == "proposal" else "<h1>Neu {{.Site.title}}</h1>"
+    responses.extend(
+        [
+            call("read_file", path=header),
+            call("replace_text", path=header, old=source[header], new=replacement),
+            call("finish", summary="Fertig"),
+        ]
+    )
+    assert worker.run_next_job()
+    proposal = EditReview.objects.get()
+    if not failure:
+        base, after = review.sites(proposal)
+        assert set(base) == set(after) == {"index.html", "contact/index.html", "style.css"}
+        for path in ("index.html", "contact/index.html"):
+            assert base[path] == b"<h1>A &amp; B</h1>"
+            assert after[path] == b"<h1>Neu A &amp; B</h1>"
+    assert worker.run_next_job()
+    proposal.refresh_from_db()
+    if failure:
+        assert proposal.error
+        assert not proposal.digest
+        assert not proposal.shots.exists()
+    else:
+        assert not proposal.error
+        assert proposal.shots.count() == 4
+        assert proposal.shots.filter(unexpected=True, url="/").exists()
+        assert review.changes(proposal) == {header: b"<h1>Neu {{.Site.title}}</h1>"}
+        assert proposal.digest == review.digest(review.changes(proposal))
+
+
+def test_new_template_page_stops_before_inference(url, setup_run, client, data, monkeypatch):
+    calls, _, inventory = setup_run
+    reader = Mock()
+    reader.checkout.return_value = (
+        inventory,
+        Workspace({templates.MANIFEST: "{}"}, writable=frozenset()),
+        {},
+    )
+    monkeypatch.setattr("apps.editor.agent.GitReader", Mock(return_value=reader))
+    run = start(client, url, {**data, "scope": "new", "path": "/team/", "title": "Team"})
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "failed"
+    assert "_pages" in run.error
+    assert not calls

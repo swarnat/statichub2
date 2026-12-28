@@ -1,16 +1,18 @@
 # Qualitätssicherung
 
-Alle Prüfungen laufen lokal über pre-commit und in GitHub Actions.
+Für die lokalen Prüfungen und GitHub Actions gilt der folgende Umfang. Nach Änderungen in `renderer/` prüft und baut `make verify-renderer` das Programm vor den Python-Integrationstests neu.
 
+- Go 1.26.12 mit gofmt, go vet, Tests und Coverage-Bericht für SonarQube
 - Ruff (Lint und Format, inklusive Sicherheitsregeln), mypy im strict-Modus
 - bandit, pip-audit, gitleaks
 - Django-Check und Migrationsprüfung
 - pytest mit Branch-Coverage, Schwelle 80 %
 - SonarQube mit Quality Gate
 - Doku-Build mit `mkdocs build --strict`
-- hadolint für das `Dockerfile`, Compose-Prüfung und PostgreSQL-Erststart mit nur zwei Dateien inklusive Prüfung der Anwendungsrolle sowie Desktop- und Mobil-Screenshots im gebauten Produktionsimage ohne Netzwerkzugriff (CI-Job `docker`)
+- hadolint für das `Dockerfile`, Compose-Prüfung und PostgreSQL-Erststart mit drei Dateien inklusive Prüfung der Anwendungsrolle sowie Template-Beispiel unter UID 10001, Desktop- und Mobil-Screenshots im gebauten Produktionsimage ohne Netzwerkzugriff (CI-Job `docker`)
 
 ```bash
+make verify-renderer
 uv run ruff check . && uv run mypy . && uv run pytest
 ```
 

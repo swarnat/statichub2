@@ -70,3 +70,15 @@ Jede Antwort nach einer Umsetzung enthält:
 4. Offene Punkte und nicht ausgeführte Prüfungen.
 
 Im Bericht steht außerdem eine Zeile zur Dokumentation: welche Seiten unter `pages/` geprüft und welche geändert wurden.
+
+## Versionierung des Template-Renderers
+
+Die Manifestversion beschreibt das Eingabeformat. Die Revision bindet unabhängig davon
+die genaue Rendererfassung über `apps.releases.templates.version()` an das gebaute
+Go-Binary und den Python-Ausgabeschritt. Jede Änderung, die Ausgabebytes oder die
+Auswahl öffentlicher Dateien beeinflussen kann, muss diese Kennung ändern. Bei
+Auslagerung in weitere Module die Hash-Eingaben entsprechend erweitern.
+Vor der Abnahme mit `make verify-renderer` neu bauen. Für jede solche Änderung
+einen Regressionstest für die Ausgabe und den Versionswechsel ergänzen. Sync- und
+Async-Wiederholungen derselben Eingabe müssen die ursprüngliche Revision auch
+nach einem Wechsel ohne erneutes Rendern zurückgeben.

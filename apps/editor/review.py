@@ -3,6 +3,8 @@
 import hashlib
 import json
 from datetime import timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
 from django.conf import settings
@@ -11,6 +13,7 @@ from django.db.models import F
 from django.utils import timezone
 from PIL import Image
 
+from apps.releases import templates
 from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
 from apps.releases.inventory import url_for_html_file
@@ -77,6 +80,23 @@ def changes(review: EditReview) -> Site:
     return files
 
 
+def _render(files: Site) -> Site:
+    with TemporaryDirectory() as directory:
+        staging = Path(directory)
+        for name, data in files.items():
+            path = staging / "content" / safe_relative_path(name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as stream:
+                stream.write(data)
+        try:
+            result = templates.render_output(staging)
+        except InvalidArchiveError as exc:
+            raise HarnessError(str(exc)) from exc
+        if not set(json.loads(files[templates.MANIFEST])["pages"]).issubset(result.files):
+            raise HarnessError("Template-Ausgabe unvollständig.")
+        return {name: (staging / "rendered" / name).read_bytes() for name in result.files}
+
+
 def sites(review: EditReview) -> tuple[Site, Site]:
     run = review.suggestion.run
     repo = agent.authorize(run, EditRun.State.READY)
@@ -85,10 +105,17 @@ def sites(review: EditReview) -> tuple[Site, Site]:
         raise HarnessError("Git-Stand geändert. Leseprüfung wiederholen.")
     base = assets | {p: workspace.read_file(p).content.encode() for p in workspace.list_files()}
     files = changes(review)
-    if any(p.startswith("media/") and p in base for p in files):
+    patch = inventory.git_files(files)
+    if any(p.startswith("media/") and p in base for p in patch):
         raise HarnessError("Mediendatei existiert bereits.")
     review.digest = digest(files)
-    return base, base | files
+    if templates.MANIFEST in base:
+        before = _render(base)
+        after = _render(base | patch)
+        if before.keys() - after.keys():
+            raise HarnessError("Seiten entfernen ist im Template-Editor nicht möglich.")
+        return before, after
+    return base, base | patch
 
 
 def missing(url: str, page: PageStructure | None, files: Site) -> set[str]:
