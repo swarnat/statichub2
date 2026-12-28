@@ -294,3 +294,4 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Git-Inventar, geschützte JSON-Quellen, Medienpfade und gerenderter Editorvergleich beider Stände mit gemeinsamem Header.
 - [x] Renderer-Fingerprint und Kontext-Hashes, Replay nach Upgrade, beschädigte Originale und unveränderte Live- und Draft-Zeiger testen.
 - [x] Original, Eingabebaum, Kontext und Ausgabe bei Restore und Speicherübernahme ohne erneutes Rendering prüfen.
+- [x] Sonar-Nacharbeit: Git-Quellenauswahl, Include-Verarbeitung und einzelne Seitenausgabe ausgelagert, Pfadpräfixe vereinheitlicht und vier Fehlertests auf den geprüften Aufruf begrenzt.

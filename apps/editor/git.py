@@ -25,6 +25,8 @@ from .models import SourceRepository
 from .validators import validate_branch, validate_directory, validate_git_endpoint, validate_project
 from .workspace import CONFIG, MANIFEST, MAX_FILE_BYTES, SOURCE_TYPES, Workspace
 
+PUBLIC_PREFIX = "public/"
+MEDIA_PREFIX = "media/"
 JSON_MIME = "application/json"
 MAX_METADATA = 8 * 1024 * 1024
 MAX_TEMPLATE_PAGES = 128
@@ -67,11 +69,11 @@ class Inventory:
 
     @property
     def media_paths(self) -> list[str]:
-        prefix = "public/" if MANIFEST in self.blobs else ""
+        prefix = PUBLIC_PREFIX if MANIFEST in self.blobs else ""
         return [
             "/" + name.removeprefix(prefix)
             for name in self.blobs
-            if name.startswith(prefix + "media/")
+            if name.startswith(prefix + MEDIA_PREFIX)
         ]
 
     def git_files(self, files: dict[str, bytes]) -> dict[str, bytes]:
@@ -82,10 +84,10 @@ class Inventory:
         mapped = {}
         for name, data in files.items():
             path = name
-            if path.lower().startswith("public/media/"):
+            if path.lower().startswith(PUBLIC_PREFIX + MEDIA_PREFIX):
                 raise GitError("Medien nur über die Medienverwaltung ändern.")
-            if path.startswith("media/"):
-                path = "public/" + path
+            if path.startswith(MEDIA_PREFIX):
+                path = PUBLIC_PREFIX + path
                 if path in self.blobs:
                     raise GitError("Mediendatei existiert bereits.")
             mapped[path] = data
@@ -102,6 +104,17 @@ def _is_website_file(name: str, entry: dict[str, Any]) -> bool:
 
 def _editable(path: PurePosixPath) -> bool:
     return path.parts[0].lower() != "media" and path.suffix.lower() in SOURCE_TYPES
+
+
+def _is_source(path: str, inventory: Inventory) -> bool:
+    editable = _editable(PurePosixPath(path))
+    if MANIFEST not in inventory.blobs:
+        return editable
+    return path in CONFIG or (
+        editable
+        and path.startswith(("_pages/", "_includes/", PUBLIC_PREFIX))
+        and not path.lower().startswith(PUBLIC_PREFIX + MEDIA_PREFIX)
+    )
 
 
 def _inventory(commit: str, entries: Iterator[dict[str, Any]], prefix: str) -> Inventory:
@@ -297,13 +310,7 @@ class GitReader:
         assets: dict[str, bytes] = {}
         remaining = MAX_TOTAL
         for path, oid in inventory.blobs.items():
-            source = _editable(PurePosixPath(path))
-            if MANIFEST in inventory.blobs:
-                source = path in CONFIG or (
-                    source
-                    and path.startswith(("_pages/", "_includes/", "public/"))
-                    and not path.lower().startswith("public/media/")
-                )
+            source = _is_source(path, inventory)
             if not source and not include_assets:
                 continue
             limit = min(remaining, MAX_FILE_BYTES if source else MAX_ASSET)
