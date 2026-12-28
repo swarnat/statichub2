@@ -39,8 +39,11 @@ oder eine inzwischen bearbeitete Datei erfordert erneutes Lesen.
 
 ## Verbindungen vorbereiten
 
-Lege in der [Serverkonfiguration](setup.md#optionale-umgebungsvariablen) die erlaubten
-API-Adressen fest. Solange die Liste leer ist, lassen sich keine Ziele eintragen.
+Für Quellrepositorys auf **GitHub.com** und **GitLab.com** genügt die Anbieterauswahl.
+Die öffentlichen Git-APIs sind fest hinterlegt. Wenn du sie bisher in
+`STATICHUB_EDITOR_ENDPOINTS` eingetragen hast, kannst du diese beiden Einträge
+entfernen. Text- und Bilddienste sowie eigene Git-Server benötigen weiterhin
+die genaue HTTPS-Basisadresse in der [Serverkonfiguration](setup.md#ki-editor).
 Nutze für die Einrichtung zunächst Testwerte. Der Admin speichert die Einstellungen
 ohne Verbindungstest. Ein aktivierter Eintrag allein startet keinen Auftrag.
 
@@ -48,27 +51,27 @@ ohne Verbindungstest. Ein aktivierter Eintrag allein startet keinen Auftrag.
    und den gewünschten Grenzen für Anfragen und Token an.
 2. Lege bei Bedarf unter **Bildprofile** einen separaten Anbieter, die Bildgröße,
    das Format und die Qualität fest.
-3. Wähle unter **Quellrepositorys** die Domain und den Anbieter. Trage die API-Adresse,
-   den Projektpfad wie `verein/website`, den Zielbranch und das Website-Verzeichnis
-   wie `public` ein. Für das Stammverzeichnis bleibt das Feld leer.
-4. Ordne die Profile zu. Ohne Bildprofil oder mit Monatslimit null ist die
+3. Wähle unter **Quellrepositorys** die Domain. Unter **Git-Zugang** wählst du den Anbieter und trägst den Projektpfad wie `verein/website` sowie das Zugriffstoken ein.
+4. Nur für eine eigene Instanz öffnest du **Eigener Git-Server (optional)** und trägst die freigegebene API-Adresse ein. Bei bestehenden eigenen Instanzen ist der Abschnitt aufgeklappt. Leere das Feld für den Wechsel zurück zum öffentlichen Dienst und ersetze das Token.
+5. Lege unter **Website-Quellen** den Zielbranch und das Website-Verzeichnis wie `public` fest. Für das Stammverzeichnis bleibt das Feld leer.
+6. Ordne die Profile zu. Ohne Bildprofil oder mit Monatslimit null ist die
    Bildgenerierung gesperrt. Der Standard pro Auftrag sind drei Bilder.
 
 Ein Zugriffstoken ist zur Aktivierung des Repository-Eintrags erforderlich.
 API-Schlüssel und Git-Tokens werden mit `STATICHUB_SECRETS_KEY` verschlüsselt.
-Ein leeres Passwortfeld behält den bisherigen Wert. Verwende **Schlüssel entfernen**,
+Ein leeres Passwortfeld behält den bisherigen Wert. Verwende **Zugriffstoken entfernen** im Repository oder **Schlüssel entfernen** im KI-Profil,
 um ihn zu löschen. Beim Wechsel von Zieladresse, Anbieter, Projekt oder Domain
 musst du den Schlüssel neu eingeben oder entfernen.
 
 ## Git-Lesezugriff prüfen
 
-Starte den optionalen [Editor-Worker](setup.md#ki-editor) und gib die genaue
-HTTPS-Basisadresse in `STATICHUB_EDITOR_ENDPOINTS` frei.
+Starte den optionalen [Editor-Worker](setup.md#ki-editor).
 
 | Anbieter | API-Basisadresse | Zugang für die Leseprüfung |
 |---|---|---|
-| GitHub | `https://api.github.com` | Auf das Zielrepository begrenztes Token mit Leserecht für Inhalte |
-| GitLab | z. B. `https://git.example.org/api/v4` | Projekttoken mit Zugriff auf das Repository und lesendem API-Zugriff |
+| GitHub.com | automatisch `https://api.github.com` | Auf das Zielrepository begrenztes Token mit Leserecht für Inhalte |
+| GitLab.com | automatisch `https://gitlab.com/api/v4` | Projekttoken mit Zugriff auf das Repository und lesendem API-Zugriff |
+| Eigene Instanz | z. B. `https://git.example.org/api/v4` oder `https://github.example.org/api/v3` | Token der jeweiligen Instanz mit Leserecht für das Projekt |
 
 1. Speichere das Quellrepository mit Token. Die Prüfung funktioniert auch vor Aktivierung des Editors.
 2. Markiere es im Django-Admin unter **KI-Editor → Quellrepositorys**. Wähle die Aktion **Git-Lesezugriff und Website-Verzeichnis prüfen** und klicke auf **Ausführen**.

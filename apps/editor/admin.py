@@ -1,7 +1,7 @@
 """Vorlagen werden im Admin nur als neue Version gespeichert."""
 
 from datetime import datetime
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from django import forms
 from django.contrib import admin
@@ -22,6 +22,10 @@ from .models import (
     SourceRepository,
 )
 from .worker import enqueue_checks
+
+if TYPE_CHECKING:
+    from django.contrib.admin.options import _FieldsetSpec
+
 
 T = TypeVar("T", bound=models.Model)
 
@@ -118,7 +122,27 @@ class ProfileForm(CredentialForm[Connection]):
 
 
 class RepositoryForm(CredentialForm[SourceRepository]):
-    pass
+    endpoint = forms.URLField(
+        label="Eigene Git-API-Adresse",
+        required=False,
+        assume_scheme="https",
+        max_length=200,
+        help_text="Nur für eigene Instanzen. Beispiel für GitLab: https://git.example.org/api/v4. "
+        "Die Adresse muss in STATICHUB_EDITOR_ENDPOINTS freigegeben sein.",
+    )
+    credential = forms.CharField(
+        label="Zugriffstoken",
+        required=False,
+        max_length=4000,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+        help_text="Für die Aktivierung erforderlich. Leer lassen behält das gespeicherte Token.",
+    )
+    remove_key = forms.BooleanField(label="Zugriffstoken entfernen", required=False)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if not self.instance.custom_server:
+            self.initial["endpoint"] = ""
 
 
 @admin.register(InferenceProfile, ImageGenerationProfile)
@@ -142,6 +166,33 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
     list_select_related = ("domain", "probe")
     actions = ("probe_access",)
     readonly_fields = ("result", "checked", "page_list")
+
+    def get_fieldsets(
+        self, request: HttpRequest, obj: SourceRepository | None = None
+    ) -> "_FieldsetSpec":
+        custom = (obj and obj.custom_server) or request.POST.get("endpoint")
+        sections: _FieldsetSpec = (
+            (None, {"fields": ("domain", "enabled")}),
+            (
+                "Git-Zugang",
+                {
+                    "description": "GitHub.com und GitLab.com sind voreingestellt.",
+                    "fields": ("provider", "project", "credential", "remove_key")
+                    if obj
+                    else ("provider", "project", "credential"),
+                },
+            ),
+            (
+                "Eigener Git-Server (optional)",
+                {"fields": ("endpoint",), "classes": () if custom else ("collapse",)},
+            ),
+            ("Website-Quellen", {"fields": ("branch", "webroot")}),
+            ("KI-Profile", {"fields": ("text_profile", "image_profile")}),
+            ("Bildkontingente", {"fields": (("images_per_job", "images_per_month"),)}),
+        )
+        if obj:
+            return (*sections, ("Git-Leseprüfung", {"fields": ("result", "checked", "page_list")}))
+        return sections
 
     @admin.display(description="Leseprüfung")
     def result(self, obj: SourceRepository) -> str:

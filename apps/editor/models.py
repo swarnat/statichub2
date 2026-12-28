@@ -4,12 +4,20 @@ import uuid
 from typing import ClassVar
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 
 from apps.domains.models import Domain
 
-from .validators import validate_branch, validate_directory, validate_endpoint, validate_project
+from .validators import (
+    GIT_ENDPOINTS,
+    validate_branch,
+    validate_directory,
+    validate_endpoint,
+    validate_git_endpoint,
+    validate_project,
+)
 
 
 class Purpose(models.TextChoices):
@@ -123,6 +131,7 @@ class ImageGenerationProfile(Connection):
 
 
 class SourceRepository(Connection):
+    endpoint = models.URLField("Eigene Git-API-Adresse", blank=True)
     domain = models.OneToOneField(Domain, on_delete=models.CASCADE, verbose_name="Domain")
     enabled = models.BooleanField("Editor aktivieren", default=False)
     provider = models.CharField(
@@ -166,6 +175,25 @@ class SourceRepository(Connection):
 
     def __str__(self) -> str:
         return str(self.domain)
+
+    @property
+    def api_endpoint(self) -> str:
+        return self.endpoint or GIT_ENDPOINTS.get(self.provider, "")
+
+    @property
+    def custom_server(self) -> bool:
+        return bool(
+            self.endpoint and self.endpoint.removesuffix("/") != GIT_ENDPOINTS.get(self.provider)
+        )
+
+    def clean(self) -> None:
+        super().clean()
+        if self.provider in GIT_ENDPOINTS:
+            self.endpoint = self.api_endpoint
+            try:
+                validate_git_endpoint(self.provider, self.endpoint)
+            except ValidationError as exc:
+                raise ValidationError({"endpoint": exc}) from exc
 
 
 class RepositoryCheck(models.Model):

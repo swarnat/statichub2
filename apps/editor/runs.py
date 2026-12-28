@@ -23,7 +23,7 @@ def configuration(repo: SourceRepository) -> Json:
     return {
         "repository": [
             repo.pk,
-            repo.endpoint,
+            repo.api_endpoint,
             repo.project,
             repo.branch,
             repo.webroot,
