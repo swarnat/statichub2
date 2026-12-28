@@ -37,7 +37,9 @@ GitHub oder GitLab (auch selbst gehostet), Server, Projekt, Zielbranch,
 Website-Verzeichnis, Token und Inferenzprofile. Ein Verbindungstest prüft Zugriff
 und Verzeichnis. Repositorybeschränkte GitHub-Tokens bzw. GitLab-Projekttokens
 werden getrennt von Deploy-Tokens verschlüsselt. Schlüssel kommen aus der
-Laufzeitumgebung. Nur freigegebene Git- und API-Hosts sind erreichbar.
+Laufzeitumgebung. GitHub.com und GitLab.com sind nur für den jeweils passenden Git-Anbieter
+automatisch freigegeben. Für eigene Instanzen und KI-Dienste gelten die expliziten
+Freigaben in `STATICHUB_EDITOR_ENDPOINTS`.
 
 - `can_edit_source` erlaubt Bearbeitung und Uploads.
 - `can_publish_source` erlaubt die Übernahme eines geprüften Vorschlags.

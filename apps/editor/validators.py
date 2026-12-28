@@ -6,6 +6,21 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
+GIT_ENDPOINTS = {
+    "github": "https://api.github.com",
+    "gitlab": "https://gitlab.com/api/v4",
+}
+
+
+def validate_git_endpoint(provider: str, value: str) -> None:
+    if value.removesuffix("/") == GIT_ENDPOINTS.get(provider):
+        return
+    if value.removesuffix("/") in GIT_ENDPOINTS.values():
+        raise ValidationError("Die Git-API passt nicht zum gewählten Anbieter.")
+    validate_endpoint(value)
+    if urlsplit(value).scheme != "https":
+        raise ValidationError("Der Git-Server benötigt HTTPS.")
+
 
 def validate_endpoint(value: str) -> None:
     try:

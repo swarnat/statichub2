@@ -22,7 +22,7 @@ from apps.releases.errors import InvalidArchiveError
 from apps.releases.inventory import url_for_html_file
 
 from .models import SourceRepository
-from .validators import validate_branch, validate_directory, validate_endpoint, validate_project
+from .validators import validate_branch, validate_directory, validate_git_endpoint, validate_project
 from .workspace import MAX_FILE_BYTES, SOURCE_TYPES, Workspace
 
 JSON_MIME = "application/json"
@@ -104,14 +104,14 @@ class GitReader:
 
     def __init__(self, repo: SourceRepository) -> None:
         try:
-            validate_endpoint(repo.endpoint)
+            validate_git_endpoint(repo.provider, repo.api_endpoint)
             validate_project(repo.project)
             validate_branch(repo.branch)
             if repo.webroot:
                 validate_directory(repo.webroot)
         except ValidationError:
-            raise GitError("Git-Konfiguration oder freigegebene API-Adresse prüfen.") from None
-        self.endpoint = urlsplit(repo.endpoint)
+            raise GitError("Git-Konfiguration und freigegebene HTTPS-Adresse prüfen.") from None
+        self.endpoint = urlsplit(repo.api_endpoint)
         if self.endpoint.scheme != "https" or repo.provider not in {"github", "gitlab"}:
             raise GitError("Git benötigt einen unterstützten Anbieter mit HTTPS.")
         self.github = repo.provider == "github"
