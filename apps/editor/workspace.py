@@ -1,6 +1,8 @@
 """Dateiwerkzeuge für eine geprüfte Arbeitskopie. Kein Zugriff auf das Host-Dateisystem."""
 
 import hashlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -55,6 +57,16 @@ class Workspace:
         self._files = self._original.copy()
         self._writable = writable
         self._read: dict[str, str] = {}
+
+    @contextmanager
+    def atomic(self) -> Iterator[None]:
+        """Bei Fehlern Dateien und Lesebestätigungen gemeinsam zurücksetzen."""
+        files, read = self._files.copy(), self._read.copy()
+        try:
+            yield
+        except Exception:
+            self._files, self._read = files, read
+            raise
 
     def list_files(self) -> list[str]:
         return sorted(self._files)

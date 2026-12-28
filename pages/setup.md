@@ -81,7 +81,7 @@ openssl rand -base64 32 | tr '+/' '-_'
 
 **Ist optional** – Für [Editorprofile](editor.md) enthält `STATICHUB_EDITOR_ENDPOINTS` die exakten API-Basisadressen, durch Kommas getrennt, etwa `https://git.example.org/api/v4,https://model.example.org/v1`. Standardmäßig ist keine Adresse freigegeben. Verwende HTTPS für externe Ziele. Zugangsdaten gehören ausschließlich in die vorgesehenen Schlüsselfelder im Admin.
 
-Aktiviere für die Bearbeitung das Compose-Profil `editor`. Aktualisiere auch den Browserdienst auf dieselbe Image-Version. Die Volumes `editor-ipc` und `render-ipc` enthalten die jeweiligen Unix-Sockets. Der Editor benötigt kein Release-Volume. Verwende für Updates ebenfalls das Profil `editor`.
+Aktiviere für die Bearbeitung das Compose-Profil `editor`. Aktualisiere auch den Browserdienst auf dieselbe Image-Version. Die Volumes `editor-ipc` und `render-ipc` enthalten die jeweiligen Unix-Sockets. Der Editor benötigt kein Release-Volume. Verwende für Updates ebenfalls das Profil `editor` und aktualisiere Worker und Runner gemeinsam, damit die Socket-Protokolle übereinstimmen.
 
 ```bash
 docker compose --profile editor up -d editor-worker

@@ -29,6 +29,18 @@ Jede andere Pillow-Version wird vollständig geprüft. Weitere Sicherheitsmeldun
 bleiben auch bei 13.0.0 aktiv. Vor dem Einsatz von `ImageMath` muss die Ausnahme
 neu bewertet werden. Mit `uv run pip-audit` siehst du alle Befunde ohne Ausnahme.
 
+## KI-Editor mit echtem Textmodell
+
+Im lokalen Testsystem mit PostgreSQL kannst du einen OpenAI-kompatiblen HTTPS-Endpunkt ohne API-Schlüssel prüfen. Das Modell erhält die englischen Testvorlagen, den Auftrag und die angeforderten Dateien einer fiktiven Café-Website. Die Anfrage kann beim Anbieter Kosten verursachen. Ohne beide Testvariablen überspringt die Suite den Test.
+
+```bash
+STATICHUB_TEST_EDITOR_ENDPOINT=https://modell.example.org/v1 \
+STATICHUB_TEST_EDITOR_MODEL=modellname \
+uv run pytest -o addopts= -q tests/editor/test_live.py
+```
+
+Der Test startet den Auftrag im Portal und prüft das geänderte Copyright in beiden HTML-Dateien. Alle anderen Inhalte müssen bytegenau erhalten bleiben. Playwright vergleicht beide Seiten auf Desktop und Mobilgeräten. Es werden keine echten Repositorys gelesen oder beschrieben.
+
 ## Mutation-Testing
 
 Coverage zeigt, welche Zeilen laufen, aber nicht, ob die Tests Fehler bemerken. Für die sicherheitsrelevanten Module (Rechteprüfung `apps/domains/permissions.py`, Archiv-Upload `apps/releases/archive.py`) verändert [mutmut](https://github.com/boxed/mutmut) den Code gezielt (zum Beispiel `>` zu `>=`) und prüft, ob mindestens ein Test fehlschlägt.

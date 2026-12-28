@@ -1,13 +1,11 @@
 """Echte Unix-Socket-Kommunikation mit simulierten Git- und Modellantworten."""
 
 import json
-import socketserver
 import subprocess
 import sys
 import time
 from datetime import timedelta
 from io import BytesIO
-from threading import Thread
 from unittest.mock import Mock
 
 import pytest
@@ -35,7 +33,6 @@ from apps.functions.crypto import encrypt, generate_key
 from apps.releases.errors import InvalidArchiveError
 from apps.reviews import isolated
 from apps.reviews.compare import parse_structure
-from apps.reviews.render import PlaywrightRenderer
 
 
 def call(name: str, **args: str) -> Json:
@@ -44,18 +41,6 @@ def call(name: str, **args: str) -> Json:
         "type": "function",
         "function": {"name": name, "arguments": json.dumps(args)},
     }
-
-
-@pytest.fixture
-def socket_path(tmp_path, settings):
-    path = str(tmp_path / "editor.sock")
-    settings.EDITOR_SOCKET = path
-    with socketserver.UnixStreamServer(path, runner.Handler) as server:
-        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
-        thread.start()
-        yield path
-        server.shutdown()
-        thread.join()
 
 
 @pytest.fixture
@@ -128,7 +113,7 @@ def test_dialog_scope_and_followup(url, setup_run, client, data):
     assert "Private home" not in json.dumps(calls)
     assert "Hello" in json.dumps(calls[-1])
     assert "text-key" not in json.dumps(calls)
-    assert calls[0]["parallel_tool_calls"] is False
+    assert calls[0]["parallel_tool_calls"] is True
     assert "generate_image" not in [tool["function"]["name"] for tool in calls[0]["tools"]]
     PromptVersion.objects.create(purpose=Purpose.SYSTEM, text="NEW VERSION")
     stale = {"turn": str(run.turn), "action": "answer", "answer": "Um 14 Uhr."}
@@ -322,20 +307,8 @@ def proposal(url, setup_run, client, data):
 
 
 @pytest.mark.browser
-def test_editor_browser(proposal, site, url, client, settings, monkeypatch, tmp_path):
-    path = str(tmp_path / "render.sock")
-    settings.RENDER_SOCKET = path
-    monkeypatch.setattr(
-        isolated, "PlaywrightRenderer", lambda roots, **_kwargs: PlaywrightRenderer(roots)
-    )
-    with socketserver.UnixStreamServer(path, isolated.Handler) as server:
-        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
-        thread.start()
-        try:
-            assert worker.run_next_job()
-        finally:
-            server.shutdown()
-            thread.join()
+def test_editor_browser(proposal, site, url, client, browser_socket):
+    assert worker.run_next_job()
     proposal.refresh_from_db()
     assert not proposal.error
     assert proposal.pages == 2
@@ -502,8 +475,8 @@ def test_runner_process_without_environment(tmp_path):
             for name in ("alpha.html", "beta.html"):
                 gateway = Mock(
                     side_effect=[
-                        {"call": call("list_files")},
-                        {"call": call("ask_user", question="Wann?")},
+                        {"calls": [call("list_files")]},
+                        {"calls": [call("ask_user", question="Wann?")]},
                     ]
                 )
                 job: Json = {

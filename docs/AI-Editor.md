@@ -84,7 +84,11 @@ und Laufzeit begrenzen. Zunächst einen Editor-Auftrag gleichzeitig ausführen.
 | `request_validation`, `finish` | Prüfung anfordern und Vorschlag abschließen. Keine Selbstfreigabe. |
 
 Der Textadapter nutzt OpenAI-kompatible Chat Completions mit strukturierten
-Werkzeugaufrufen. Profile enthalten API-Adresse, Modell, verschlüsselten Schlüssel,
+Werkzeugaufrufen. Pro Antwort sind bis zu acht Lesezugriffe oder ein gemeinsamer
+Schreibvorgang für bis zu acht verschiedene Dateien erlaubt. Die Ausführung erfolgt
+in Reihenfolge mit eigener Antwort pro Aufruf-ID. Bei einem Schreibfehler wird
+die gesamte Gruppe zurückgenommen. Bildgenerierung, Dialog und Abschluss
+verlangen einzelne Aufrufe. Profile enthalten API-Adresse, Modell, verschlüsselten Schlüssel,
 Timeout, Kontext-, Ausgabe- und Aufruflimits. Nur relevante Inhalte übermitteln.
 Kein automatischer Anbieterwechsel. System-, Werkzeug- und Bildprompts sind
 englisch. Benutzereingaben bleiben unverändert, der Dialog deutsch und Website-Texte

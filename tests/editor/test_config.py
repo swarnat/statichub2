@@ -1,7 +1,11 @@
 """Domänengrenzen und Versionierung der Editor-Konfiguration."""
 
+from importlib import import_module
+
 import pytest
+from django.apps import apps
 from django.contrib.auth.models import Permission, User
+from django.db import connection
 from django.urls import reverse
 
 from apps.domains.models import Domain, DomainMembership
@@ -80,3 +84,14 @@ def test_incomplete_configuration():
     PromptVersion.objects.filter(purpose=Purpose.SYSTEM).delete()
     with pytest.raises(ValueError, match="Unvollständige"):
         prompt_versions(Domain.objects.create(hostname="site.example.org"))
+
+
+def test_summary_migration_keeps_custom_prompts():
+    migration = import_module("apps.editor.migrations.0013_editor_summary")
+    summaries = PromptVersion.objects.filter(purpose=Purpose.SUMMARY, domain=None)
+    assert summaries.latest("pk").text == migration.SUMMARY
+    summaries.filter(text=migration.SUMMARY).delete()
+    custom = PromptVersion.objects.create(purpose=Purpose.SUMMARY, text="Summarize in a sentence.")
+    migration.update_default(apps, connection.schema_editor())
+    assert summaries.latest("pk") == custom
+    assert summaries.count() == 2

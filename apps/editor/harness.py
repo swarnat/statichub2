@@ -8,6 +8,10 @@ from .workspace import Workspace, source_path
 
 Json = dict[str, Any]
 Gateway = Callable[[Json], Json]
+Action = tuple[str, dict[str, str]]
+MAX_CALLS_PER_REPLY = 8
+WRITES = {"replace_text", "replace_file", "create_file"}
+READ_ONLY = {"read_file", "list_files", "search_text", "list_media"}
 MAX_TURNS = 100
 MAX_MESSAGE = 8000
 MAX_ARGUMENT = 5 * 1024 * 1024
@@ -143,29 +147,48 @@ class Harness:
             "changes": changes,
         }
 
+    def _output(self, name: str, args: dict[str, str]) -> object:
+        try:
+            return self._invoke(name, args)
+        except PermissionError:
+            return {"error": "Outside authorized scope. Request permission first."}
+        except (KeyError, ValueError, FileExistsError):
+            return {"error": "Invalid path, content or match. Read the file again before editing."}
+
+    def _outputs(self, actions: list[Action]) -> list[object]:
+        if len(actions) == 1 or all(name in READ_ONLY for name, _ in actions):
+            return [self._output(*action) for action in actions]
+        paths = {args["path"] for name, args in actions if name in WRITES}
+        if len(paths) != len(actions):
+            return [{"error": "No calls executed. Retry one function per response."}] * len(actions)
+
+        try:
+            with self.workspace.atomic():
+                return [self._invoke(*action) for action in actions]
+        except PermissionError:
+            error = "Batch rolled back. Outside authorized scope. Request permission first."
+        except (KeyError, ValueError, FileExistsError):
+            error = "Batch rolled back. Read the files again and retry one edit at a time."
+        return [{"error": error}] * len(actions)
+
     def run(self) -> Json:
         for _ in range(MAX_TURNS):
             reply = self.gateway({"kind": "text", "messages": self.history})
-            call = reply["call"]
-            name, args = parse_call(call, images=self.job["images"])
-            if name in {"ask_user", "request_scope_extension", "finish"}:
-                return self._stop(name, args)
-            try:
-                output = self._invoke(name, args)
-            except PermissionError:
-                output = {"error": "Outside authorized scope. Request permission first."}
-            except (KeyError, ValueError, FileExistsError):
-                output = {
-                    "error": "Invalid path, content or match. Read the file again before editing."
-                }
-            self.history.extend(
-                [
-                    {"role": "assistant", "content": None, "tool_calls": [call]},
+            calls = reply["calls"]
+            actions = [parse_call(call, images=self.job["images"]) for call in calls]
+            if len(actions) == 1 and actions[0][0] in {
+                "ask_user",
+                "request_scope_extension",
+                "finish",
+            }:
+                return self._stop(*actions[0])
+            self.history.append({"role": "assistant", "content": None, "tool_calls": calls})
+            for call, output in zip(calls, self._outputs(actions), strict=True):
+                self.history.append(
                     {
                         "role": "tool",
                         "tool_call_id": call["id"],
                         "content": json.dumps(output, ensure_ascii=False),
-                    },
-                ]
-            )
+                    }
+                )
         raise HarnessError("Maximale Zahl der Werkzeugaufrufe erreicht.")

@@ -1,4 +1,4 @@
-"""OpenAI-kompatible Chat Completions mit genau einem Werkzeugaufruf pro Schritt."""
+"""OpenAI-kompatible Chat Completions mit begrenzten Werkzeugaufrufen."""
 
 import http.client
 import json
@@ -12,7 +12,7 @@ from apps.functions.crypto import decrypt
 from apps.functions.errors import FunctionError
 from apps.functions.tls import strict_context
 
-from .harness import HarnessError, Json, parse_call, tools
+from .harness import MAX_CALLS_PER_REPLY, HarnessError, Json, parse_call, tools
 from .models import InferenceProfile
 from .validators import validate_endpoint
 
@@ -59,14 +59,37 @@ def _request(profile: InferenceProfile, body: bytes) -> bytes:
     return data
 
 
-def complete(profile: InferenceProfile, messages: list[Json], *, images: bool) -> tuple[Json, int]:
+def _validated_calls(calls: object, *, images: bool) -> list[Json]:
+    if not isinstance(calls, list) or not 1 <= len(calls) <= MAX_CALLS_PER_REPLY:
+        raise HarnessError("Unerwartete Anzahl von Werkzeugaufrufen.")
+    result: list[Json] = []
+    ids: set[str] = set()
+    for call in calls:
+        key = call["id"]
+        if call["type"] != "function" or not isinstance(key, str) or not key or key in ids:
+            raise HarnessError("Ungültige oder doppelte Werkzeugkennung.")
+        ids.add(key)
+        name, args = parse_call(call, images=images)
+        result.append(
+            {
+                "id": key,
+                "type": "function",
+                "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)},
+            }
+        )
+    return result
+
+
+def complete(
+    profile: InferenceProfile, messages: list[Json], *, images: bool
+) -> tuple[list[Json], int]:
     body = json.dumps(
         {
             "model": profile.model,
             "messages": messages,
             "tools": tools(images=images),
             "tool_choice": "required",
-            "parallel_tool_calls": False,
+            "parallel_tool_calls": True,
             "max_tokens": profile.max_output,
         },
         ensure_ascii=False,
@@ -80,13 +103,7 @@ def complete(profile: InferenceProfile, messages: list[Json], *, images: bool) -
     raw = _request(profile, body)
     try:
         payload = json.loads(raw)
-        calls = payload["choices"][0]["message"]["tool_calls"]
-        if not isinstance(calls, list) or len(calls) != 1:
-            raise HarnessError("Der Textdienst muss genau ein Werkzeug aufrufen.")
-        call = calls[0]
-        if call["type"] != "function" or not isinstance(call["id"], str) or not call["id"]:
-            raise HarnessError("Ungültige Werkzeugkennung.")
-        name, args = parse_call(call, images=images)
+        calls = _validated_calls(payload["choices"][0]["message"]["tool_calls"], images=images)
         tokens = int((payload.get("usage") or {}).get("total_tokens", 0))
         if not 0 <= tokens <= profile.max_context:
             raise HarnessError("Tokenlimit überschritten.")
@@ -100,8 +117,4 @@ def complete(profile: InferenceProfile, messages: list[Json], *, images: bool) -
         OverflowError,
     ):
         raise HarnessError("Textdienst liefert keinen gültigen Werkzeugaufruf.") from None
-    return {
-        "id": call["id"],
-        "type": "function",
-        "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)},
-    }, tokens
+    return calls, tokens
