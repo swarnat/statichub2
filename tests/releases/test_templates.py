@@ -93,8 +93,10 @@ def test_invalid_job(token: tuple[DeployToken, str], domain: Domain) -> None:
     assert job.state == "failed"
     assert "SECRET" not in str(job.result)
     assert storage.read_live_pointer(domain.uuid) == first.uuid
+    archive = io.BytesIO(package(b"{{.Site.missing}}"))
+    meta = UploadMeta()
     with pytest.raises(ReleaseError, match="Template"):
-        accept_upload(token[0], io.BytesIO(package(b"{{.Site.missing}}")), UploadMeta())
+        accept_upload(token[0], archive, meta)
 
 
 @pytest.mark.browser
@@ -120,12 +122,10 @@ def test_example_preview_review(
     expected = (output / "index.html").read_bytes()
     assert b"Rad &amp; Tat" in expected
     assert b"{{" not in expected
+    archive = io.BytesIO(package(b'{{include "_includes/../../other-domain/x.html"}}'))
+    meta = UploadMeta()
     with pytest.raises(ReleaseError, match="Template"):
-        accept_upload(
-            token,
-            io.BytesIO(package(b'{{include "_includes/../../other-domain/x.html"}}')),
-            UploadMeta(),
-        )
+        accept_upload(token, archive, meta)
     domain.refresh_from_db()
     assert domain.draft_revision == draft
     monkeypatch.setattr(templates, "BINARY", root / "unavailable")
@@ -155,8 +155,10 @@ def test_timeout_and_environment(
     monkeypatch.setenv("DJANGO_SECRET_KEY", "canary")
     monkeypatch.setattr(templates, "BINARY", probe)
     monkeypatch.setattr(templates, "TIMEOUT", 0.15)
+    archive = io.BytesIO(package(b"test"))
+    meta = UploadMeta()
     with pytest.raises(ReleaseError, match="Zeitlimit"):
-        accept_upload(token[0], io.BytesIO(package(b"test")), UploadMeta())
+        accept_upload(token[0], archive, meta)
 
 
 @pytest.mark.parametrize(

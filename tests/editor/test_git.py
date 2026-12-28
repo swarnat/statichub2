@@ -438,5 +438,6 @@ def test_bad_template_inventory(repo, api, manifest):
         [blob("public/statichub.templates.json", manifest), blob("public/_pages/index.html")],
         manifest,
     )
+    reader = GitReader(repo)
     with pytest.raises(GitError, match="Template"):
-        GitReader(repo).inventory()
+        reader.inventory()

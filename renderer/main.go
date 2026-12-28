@@ -111,25 +111,10 @@ func (c *compiler) rewrite(list *parse.ListNode) error {
 		case *parse.RangeNode:
 			branch = &v.BranchNode
 		case *parse.ActionNode:
-			args := v.Pipe.Cmds[0].Args
-			if simple(v.Pipe) {
-				continue
-			}
-			if len(args) != 2 || len(v.Pipe.Cmds) != 1 || len(v.Pipe.Decl) != 0 || args[0].String() != "include" {
-				return invalid
-			}
-			file, ok := args[1].(*parse.StringNode)
-			if !ok || !strings.HasPrefix(file.Text, "_includes/") || !validPath(file.Text) {
-				return invalid
-			}
-			if err := c.compile(file.Text); err != nil {
+			node, err := c.rewriteAction(v)
+			if err != nil {
 				return err
 			}
-			// Use a parser-created $ pipeline so html/template can specialize the
-			// include for each calling context without trusting rendered strings.
-			call, _ := parse.Parse("call", `{{template "file" $}}`, "", "")
-			node := call["call"].Root.Nodes[0].(*parse.TemplateNode)
-			node.Name = file.Text
 			list.Nodes[i] = node
 			continue
 		default:
@@ -146,6 +131,29 @@ func (c *compiler) rewrite(list *parse.ListNode) error {
 		}
 	}
 	return nil
+}
+
+func (c *compiler) rewriteAction(v *parse.ActionNode) (parse.Node, error) {
+	args := v.Pipe.Cmds[0].Args
+	if simple(v.Pipe) {
+		return v, nil
+	}
+	if len(args) != 2 || len(v.Pipe.Cmds) != 1 || len(v.Pipe.Decl) != 0 || args[0].String() != "include" {
+		return nil, invalid
+	}
+	file, ok := args[1].(*parse.StringNode)
+	if !ok || !strings.HasPrefix(file.Text, "_includes/") || !validPath(file.Text) {
+		return nil, invalid
+	}
+	if err := c.compile(file.Text); err != nil {
+		return nil, err
+	}
+	// Use a parser-created $ pipeline so html/template can specialize the
+	// include for each calling context without trusting rendered strings.
+	call, _ := parse.Parse("call", `{{template "file" $}}`, "", "")
+	node := call["call"].Root.Nodes[0].(*parse.TemplateNode)
+	node.Name = file.Text
+	return node, nil
 }
 
 func simple(p *parse.PipeNode) bool {
