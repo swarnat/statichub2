@@ -87,8 +87,12 @@ def _output(directory: Path) -> Site:
     return result
 
 
+def html_urls(files: Site) -> set[str]:
+    return {url_for_html_file(p) for p in files if p.lower().endswith((".html", ".htm"))}
+
+
 def _pages(listing: bytes, sources: Site, files: Site) -> dict[str, str]:
-    urls = {url_for_html_file(p) for p in files if p.lower().endswith((".html", ".htm"))}
+    urls = html_urls(files)
     pages = {}
     for row in csv.DictReader(StringIO(listing.decode())):
         path = row["path"]

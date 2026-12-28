@@ -115,6 +115,13 @@ def _editable(path: PurePosixPath) -> bool:
     return path.parts[0].lower() != "media" and path.suffix.lower() in SOURCE_TYPES
 
 
+def _source_text(data: bytes) -> str:
+    try:
+        return data.decode()
+    except UnicodeError:
+        raise GitError("Website-Quellen müssen UTF-8 verwenden.") from None
+
+
 def is_source(path: str, inventory: Inventory) -> bool:
     if inventory.kind in {"hugo", "custom"}:
         return project_source(path, inventory.kind)
@@ -369,10 +376,7 @@ class GitReader:
                 raise GitError("Git-Antwort überschreitet das Größenlimit.")
             remaining -= len(data)
             if source:
-                try:
-                    sources[path] = data.decode()
-                except UnicodeError:
-                    raise GitError("Website-Quellen müssen UTF-8 verwenden.") from None
+                sources[path] = _source_text(data)
             else:
                 assets[path] = data
         return inventory, Workspace(sources, writable=writable, kind=inventory.kind), assets

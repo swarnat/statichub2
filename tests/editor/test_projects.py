@@ -229,6 +229,18 @@ def test_individual_analysis_without_rendered_output(site, project, monkeypatch)
     assert "Projekttyp" in queue().error
 
 
+def test_removed_taxonomy_blocks_review(hugo_socket):
+    base = HOTEL | {
+        ROOM: HOTEL[ROOM].replace(b"title:", b"tags: [Hotel]\ntitle:"),
+        "layouts/_default/list.html": b"<h1>{{ .Title }}</h1>",
+    }
+    output, pages = hugo.build(base)
+    assert "/tags/hotel/" in hugo.html_urls(output)
+    assert "/tags/hotel/" not in pages
+    with pytest.raises(review.ProposalBuildError, match="HTML-Pfade"):
+        review.hugo_sites(EditRun(), base, {ROOM: HOTEL[ROOM]})
+
+
 def test_invalid_hugo(hugo_socket, monkeypatch):
     with pytest.raises(HarnessError, match="Hugo-Build"):
         hugo.build(HOTEL | {"hugo.toml": b"[]["})

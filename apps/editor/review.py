@@ -111,6 +111,8 @@ def hugo_sites(run: EditRun, base: Site, patch: Site) -> tuple[Site, Site]:
         after, new = hugo.build(base | patch)
     except hugo.InvalidBuildError as exc:
         raise ProposalBuildError("Hugo kann den geänderten Stand nicht bauen.") from exc
+    if hugo.html_urls(before) - hugo.html_urls(after):
+        raise ProposalBuildError("Hugo-Ausgabe enthält nicht alle bisherigen HTML-Pfade.")
     if old.items() - new.items() or (run.target and new.get(run.draft.path) != run.target):
         raise ProposalBuildError("Hugo-Ausgabe enthält nicht alle erwarteten Seiten und Pfade.")
     return before, after

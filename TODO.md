@@ -303,3 +303,4 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Docker-Test ohne Netzwerk und synthetisches Hugo-Projekt mit Chromium und simulierten API-Antworten.
 - [ ] Hugo-Test mit echtem Textmodell wiederholen. Beim ersten Versuch meldeten Modellliste und Chat-Endpunkt HTTP 504.
 - [ ] Abnahme am tatsächlichen Hotel-Repository inklusive CI-Ausgabe und Vergleich der Hugo-Version.
+- [x] PR #33 · Auch entfallene generierte Hugo-Seiten sperren, Git-Textprüfung auslagern und HTML-Endungen zentral halten.

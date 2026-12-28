@@ -9,12 +9,13 @@ HUGO_CONFIGS = {
     for stem in ("hugo", "config")
     for ext in ("toml", "yaml", "yml", "json")
 }
-CONTENT = {".md", ".markdown", ".html", ".htm"}
+HTML = {".html", ".htm"}
+CONTENT = HTML | {".md", ".markdown"}
 DATA = {".toml", ".yaml", ".yml", ".json", ".csv"}
 ASSETS = {".css", ".scss", ".sass", ".js", ".ts"}
 FOLDERS = {
     "content": CONTENT,
-    "layouts": {".html", ".htm", ".xml", ".gohtml"},
+    "layouts": {*HTML, ".xml", ".gohtml"},
     "assets": ASSETS,
     "data": DATA,
     "i18n": DATA,
@@ -37,7 +38,7 @@ def project_source(name: str, kind: str) -> bool:
     root = path.parts[0]
     suffix = path.suffix.lower()
     if kind == "custom":
-        return (path.name == name and suffix in {".html", ".htm", ".css", ".js"}) or (
+        return (path.name == name and suffix in {*HTML, ".css", ".js"}) or (
             suffix in CONTENT | DATA | ASSETS and root in {*FOLDERS, "src", "pages", "templates"}
         )
     return kind == "hugo" and suffix in FOLDERS.get(root, set())
