@@ -2,7 +2,7 @@
 
 Dieses Konzept beschreibt das Zielbild. Den Umsetzungsstand führt [TODO.md](../TODO.md).
 Die erste Ausbaustufe bearbeitet direkt auslieferbares HTML, CSS und JavaScript.
-Der Editor unterstützt außerdem ein festes Hugo-Extended-Profil und ein pro Quellrepository editierbares Memory. Eine optionale Analyse nutzt begrenzte Quellauszüge. Die technischen Berechtigungen und die Zuordnung von Hugo-URLs zu Inhaltsdateien bestimmt der Worker unabhängig vom Modell. Details stehen in der [Betriebsanleitung](../pages/editor.md).
+Der Editor unterstützt außerdem ein festes Hugo-Extended-Profil und ein pro Quellrepository editierbares Memory. Die optionale Analyse startet mit den verfügbaren `AGENTS.md` und `README.md` des Projektverzeichnisses. Die KI wählt weitere Pfade über die Lesewerkzeuge `list_files` und `read_file` am festgehaltenen Commit aus. Die technischen Berechtigungen und die Zuordnung von Hugo-URLs zu Inhaltsdateien bestimmt der Worker unabhängig vom Modell. Details stehen in der [Betriebsanleitung](../pages/editor.md).
 
 ## Arbeitsablauf im Portal
 

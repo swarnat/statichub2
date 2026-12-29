@@ -80,7 +80,8 @@ def test_hotel(site, project, admin_client, client, socket_path, browser_socket,
     body = request.call_args.args[1].decode()
     for name in ("test-token", "secrets.json", "workflows", "public/index.html"):
         assert name not in body
-    assert ROOM in body
+    assert ROOM not in body
+    assert json.loads(body)["messages"][1]["content"] == "{}"
     calls = Mock(
         side_effect=[
             ([call("read_file", path=ROOM)], 1),
@@ -256,16 +257,17 @@ def test_invalid_hugo(hugo_socket, monkeypatch):
 
 
 def test_analysis_limits(site, project, monkeypatch):
-    inventory, workspace, _ = git.GitReader(site).checkout(writable=None)
+    reader = git.GitReader(site)
+    inventory = reader.inventory()
     monkeypatch.setattr(text_api, "request", Mock(return_value=b"{}"))
     with pytest.raises(HarnessError, match="Ungültige"):
-        memory.describe(site, inventory, workspace)
+        memory.describe(site, inventory, reader, active=lambda: True)
     site.text_profile.max_context = 1
     with pytest.raises(HarnessError, match="Kontextlimit"):
-        memory.describe(site, inventory, workspace)
+        memory.describe(site, inventory, reader, active=lambda: True)
     site.text_profile.max_calls = 0
     with pytest.raises(HarnessError, match="gesperrt"):
-        memory.describe(site, inventory, workspace)
+        memory.describe(site, inventory, reader, active=lambda: True)
 
 
 @pytest.mark.browser
@@ -304,3 +306,159 @@ def test_hotel_live(site, project, settings, client, socket_path, browser_socket
     report = EditReview.objects.get()
     assert not report.error, report.error
     assert report.shots.filter(url=URL, pixels__gt=0).count() == 2
+
+
+def test_discovery_live(site, project, settings, monkeypatch):
+    """Synthetische Website mit eigenem Build und getrennten Inhaltsdateien."""
+    if not ENDPOINT or not MODEL:
+        pytest.skip("Kein Test-Endpunkt und Modell konfiguriert")
+    project.clear()
+    project.update(
+        {
+            "AGENTS.md": b"Preserve room identifiers.",
+            "README.md": b"Sample hotel website. Inspect the generator for page mappings.",
+            "build.py": b"import json\nfrom pathlib import Path\nfor f in Path('content').glob('*.json'):\n    room = json.loads(f.read_text())\n    Path('public', room['slug'] + '.html').write_text(Path('views/room.j2').read_text().replace('TITLE',room['title']))",
+            "views/room.j2": b"<h1>TITLE</h1>",
+            "content/double.json": b'{"slug":"double","title":"Double room"}',
+        }
+    )
+    settings.EDITOR_ENDPOINTS = [ENDPOINT]
+    profile = site.text_profile
+    profile.endpoint = ENDPOINT
+    profile.model = MODEL
+    profile.save()
+    assert not profile.ciphertext
+    request = Mock(wraps=text_api.request)
+    monkeypatch.setattr(text_api, "request", request)
+    probe = queue(analyze=True)
+    site.refresh_from_db()
+    assert site.memory, probe.error
+    assert b"build.py" not in request.call_args_list[0].args[1]
+    assert b"room['slug']" in request.call_args.args[1]
+    assert "build.py" in site.memory
+
+
+def response(*calls: dict[str, object], notes: str = NOTES, reason: str = "stop") -> bytes:
+    message = {"tool_calls": list(calls)} if calls else {"content": notes}
+    return json.dumps({"choices": [{"message": message, "finish_reason": reason}]}).encode()
+
+
+def test_only_guides_then_explicit_reads(site, project, monkeypatch):
+    project.clear()
+    project.update(
+        {
+            "AGENTS.md": b"Keep URLs",
+            "README.md": b"Hotel",
+            "build.py": b"render rooms",
+            "content/a.json": b"not selected",
+            "data/credentials.json": b"password",
+        }
+    )
+    reader = Mock(wraps=git.GitReader(site).analysis_text)
+    monkeypatch.setattr(git.GitReader, "analysis_text", reader)
+    request = Mock(
+        side_effect=[
+            response(call("list_files")),
+            response(
+                call("read_file", path="build.py"),
+                {**call("read_file", path="data/credentials.json"), "id": "second"},
+            ),
+            response(),
+        ]
+    )
+    monkeypatch.setattr(text_api, "request", request)
+    probe = queue(analyze=True)
+    assert not probe.commit
+    site.refresh_from_db()
+    assert site.memory == NOTES
+    first, second, third = [json.loads(c.args[1]) for c in request.call_args_list]
+    assert set(json.loads(first["messages"][1]["content"])) == {"AGENTS.md", "README.md"}
+    assert {t["function"]["name"] for t in first["tools"]} == {"list_files", "read_file"}
+    assert "build.py" not in str(first)
+    assert "build.py" in str(second)
+    assert "render rooms" not in str(second)
+    assert "render rooms" in str(third)
+    assert "Path unavailable" in str(third)
+    assert "password" not in str(third)
+    assert "not selected" not in str(third)
+    assert reader.call_count == 3
+
+
+def test_analysis_pages(site, project):
+    project.clear()
+    project.update({f"content/{i:03}.json": b"x" for i in range(400)})
+    project.update(
+        {
+            "AGENTS.md": b"x" * memory.CHUNK + b"end",
+            "media/test.json": b"media",
+            "ci/job.py": b"blocked",
+            "data/key.json": b"secret",
+        }
+    )
+    reader = git.GitReader(site)
+    inventory = reader.inventory()
+    explorer = memory.Explorer(reader, inventory)
+    assert explorer.listing("", 0)["data"] == ["AGENTS.md", "content/"]
+    assert explorer.listing("content/", 360)["data"][-1] == "content/399.json"
+    assert explorer.initial()["AGENTS.md"]["next_offset"] == memory.CHUNK
+    assert explorer.read("AGENTS.md", memory.CHUNK)["data"] == "end"
+    for path in ["../README.md", "media/test.json", "ci/job.py", "data/key.json", "/etc/passwd"]:
+        assert "error" in explorer.read(path, 0)
+    key = memory.fingerprint(site, inventory)
+    inventory.blobs["AGENTS.md"] = "a" * 40
+    assert key != memory.fingerprint(site, inventory)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        response(call("replace_file", path=ROOM)),
+        response(call("list_files"), call("list_files")),
+        response(call("list_files", offset="-1")),
+        response(call("read_file", unexpected="x")),
+        response(notes=""),
+        response(reason="length"),
+        response(*[call("list_files")] * 9),
+    ],
+)
+def test_invalid_discovery_does_not_replace_memory(site, project, monkeypatch, reply):
+    site.memory = NOTES
+    site.save()
+    monkeypatch.setattr(text_api, "request", Mock(return_value=reply))
+    assert "Ungültige" in queue(analyze=True).error
+    site.refresh_from_db()
+    assert site.memory == NOTES
+
+
+def test_discovery_limits(site, project, monkeypatch):
+    reader = git.GitReader(site)
+    inventory = reader.inventory()
+    request = Mock(return_value=response(call("list_files")))
+    monkeypatch.setattr(text_api, "request", request)
+    with pytest.raises(HarnessError, match="ersetzt"):
+        memory.describe(site, inventory, reader, active=lambda: False)
+    request.assert_not_called()
+    site.text_profile.max_calls = 2
+    with pytest.raises(HarnessError, match="Ungültige"):
+        memory.describe(site, inventory, reader, active=lambda: True)
+    assert request.call_count == 2
+    assert "tools" not in json.loads(request.call_args.args[1])
+
+
+def test_analysis_budget(site, project, monkeypatch):
+    site.text_profile.max_context = site.text_profile.max_output + 2500
+    project["build.py"] = b"x" * memory.CHUNK
+    reader = git.GitReader(site)
+    inventory = reader.inventory()
+    request = Mock(side_effect=[response(call("read_file", path="build.py")), response()])
+    monkeypatch.setattr(text_api, "request", request)
+    assert memory.describe(site, inventory, reader, active=lambda: True) == NOTES
+    assert b"Omitted due to context" in request.call_args.args[1]
+    assert "tools" not in json.loads(request.call_args.args[1])
+    explorer = memory.Explorer(reader, inventory)
+    explorer.remaining = 1
+    with pytest.raises(HarnessError, match="Größenlimit"):
+        explorer.read("build.py", 0)
+    project["build.py"] = b"binary\x00"
+    with pytest.raises(git.GitError, match="UTF-8"):
+        explorer.read("build.py", 0)

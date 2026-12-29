@@ -301,6 +301,7 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Projektprofile, erweiterte Dateitypen und explizite KI-Analyse mit englischem Projekt-Memory, manuellen Hinweisen und Aktualisierung bei Strukturänderungen.
 - [x] Isolierter Hugo-Build für Seitenliste und Playwright, URL-Zuordnung, Markdown, statische Medien und begrenzte Korrektur bei fehlerhaftem Vorschlag.
 - [x] Docker-Test ohne Netzwerk und synthetisches Hugo-Projekt mit Chromium und simulierten API-Antworten.
-- [ ] Hugo-Test mit echtem Textmodell wiederholen. Beim ersten Versuch meldeten Modellliste und Chat-Endpunkt HTTP 504.
+- [x] Hugo-Test mit echtem Textmodell nach Wiederherstellung des KI-Servers erfolgreich wiederholen.
+- [x] Projektanalyse mit AGENTS.md und README.md starten und weitere Quellen über begrenzte Lesewerkzeuge erkunden. Erkennung eines eigenen Generators mit Qwen getestet.
 - [ ] Abnahme am tatsächlichen Hotel-Repository inklusive CI-Ausgabe und Vergleich der Hugo-Version.
 - [x] PR #33 · Auch entfallene generierte Hugo-Seiten sperren, Git-Dateiauswahl und Textprüfung auslagern und HTML-Endungen zentral halten.

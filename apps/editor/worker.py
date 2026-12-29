@@ -45,6 +45,18 @@ def _claim() -> RepositoryCheck | None:
     return job
 
 
+def _current(job: RepositoryCheck) -> QuerySet[RepositoryCheck]:
+    return RepositoryCheck.objects.filter(pk=job.pk, started=job.started, finished=None)
+
+
+def _renew(job: RepositoryCheck) -> bool:
+    now = timezone.now()
+    if not _current(job).update(started=now):
+        return False
+    job.started = now
+    return True
+
+
 def run_next_job() -> bool:
     job = _claim()
     if not job:
@@ -55,13 +67,12 @@ def run_next_job() -> bool:
             or run_next_edit()
             or run_next_review()
         )
-    current = RepositoryCheck.objects.filter(pk=job.pk, started=job.started, finished=None)
     try:
         inspect_project(job)
     except (GitError, HarnessError) as exc:
-        current.update(finished=timezone.now(), error=str(exc))
+        _current(job).update(finished=timezone.now(), error=str(exc))
     except (ValueError, OSError, TypeError, RecursionError):
-        current.update(finished=timezone.now(), error="Projektprüfung fehlgeschlagen.")
+        _current(job).update(finished=timezone.now(), error="Projektprüfung fehlgeschlagen.")
     return True
 
 
@@ -71,24 +82,15 @@ def inspect_project(job: RepositoryCheck) -> None:
     inventory = reader.inventory()
     key = memory.fingerprint(repo, inventory)
     analyze = job.analyze or (repo.auto_analyze and key != repo.memory_key)
+    if inventory.kind == "hugo":
+        _, workspace, assets = reader.load(inventory, writable=frozenset())
+        inventory.pages.update(inspect_site(workspace, assets))
     notes = ""
-    if inventory.kind == "hugo" or analyze:
-        _, workspace, assets = reader.load(
-            inventory, writable=frozenset(), include_assets=inventory.kind == "hugo"
-        )
-        if inventory.kind == "hugo":
-            inventory.pages.update(inspect_site(workspace, assets))
-        if (
-            analyze
-            and RepositoryCheck.objects.filter(
-                pk=job.pk, started=job.started, finished=None
-            ).exists()
-        ):
-            notes = memory.describe(repo, inventory, workspace)
+    if analyze and _renew(job):
+        notes = memory.describe(repo, inventory, reader, active=lambda: _renew(job))
     with transaction.atomic():
         SourceRepository.objects.select_for_update().filter(pk=repo.pk).first()
-        current = RepositoryCheck.objects.filter(pk=job.pk, started=job.started, finished=None)
-        updated = current.update(
+        updated = _current(job).update(
             finished=timezone.now(),
             project_type=inventory.kind,
             commit=inventory.commit if inventory.pages else "",

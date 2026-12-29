@@ -35,7 +35,7 @@ neu bewertet werden. Mit `uv run pip-audit` siehst du alle Befunde ohne Ausnahme
 
 ## KI-Editor mit echtem Textmodell
 
-Im lokalen Testsystem mit PostgreSQL kannst du einen OpenAI-kompatiblen HTTPS-Endpunkt ohne API-Schlüssel prüfen. Das Modell erhält die englischen Testvorlagen, den Auftrag und die angeforderten Dateien einer fiktiven Café-Website oder eines synthetischen Hugo-Hotels. Für den Hoteltest wähle `tests/editor/test_projects.py::test_hotel_live` im selben Aufruf. Die Anfrage kann beim Anbieter Kosten verursachen. Ohne beide Testvariablen überspringt die Suite den Test.
+Im lokalen Testsystem mit PostgreSQL kannst du einen OpenAI-kompatiblen HTTPS-Endpunkt ohne API-Schlüssel prüfen. Das Modell erhält die englischen Testvorlagen, den Auftrag und die angeforderten Dateien einer fiktiven Café-Website oder eines synthetischen Hugo-Hotels. Für den Hoteltest wähle `tests/editor/test_projects.py::test_hotel_live` im selben Aufruf. Mit `tests/editor/test_projects.py::test_discovery_live` prüfst du, ob das Modell selbstständig den Generator eines synthetischen JSON-Projekts findet und im Projekt-Memory benennt. Die Anfrage kann beim Anbieter Kosten verursachen. Ohne beide Testvariablen überspringt die Suite den Test.
 
 ```bash
 STATICHUB_TEST_EDITOR_ENDPOINT=https://modell.example.org/v1 \
