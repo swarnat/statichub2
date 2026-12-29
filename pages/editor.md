@@ -185,7 +185,7 @@ Bild anforderst. Der Worker wiederholt einen reservierten Aufruf nicht automatis
 
 1. Richte eine HTTPS-Basisadresse für den Textdienst ein. Der Worker verwendet `POST /chat/completions` mit `max_tokens`, `tool_choice=required` und `parallel_tool_calls=true`. Der Endpunkt muss strukturierte Werkzeugaufrufe unterstützen. Ein einzelner Aufruf je Antwort genügt. Wähle das Kontextlimit passend zum Modell. Der Hub [schätzt die Eingabe](#kontextverwaltung) und reserviert das Ausgabelimit.
 2. Wähle im [Portal](portal.md#ki-editor) eine Seite aus und starte **Änderung mit KI vorbereiten**. Der Textdienst erhält die englischen Vorlagen, den Auftrag, die Dialoghistorie, Medienangaben und angeforderte Quelltexte. Stelle sicher, dass der Betreiber des Dienstes diese Daten verarbeiten darf. Halte vertrauliche Inhalte aus dem Website-Verzeichnis heraus.
-3. Beantworte Rückfragen. Bei der Freigabe einer weiteren Datei gilt die Erlaubnis für genau den angezeigten Pfad im laufenden Dialog. Die Promptversionen bleiben für diesen Auftrag fest. Das Aufruflimit gilt über alle Antworten hinweg, höchstens 100 Modellaufrufe. Wenn du die Bildgenerierung aktivierst, kann die KI sie im Rahmen der Kontingente eigenständig nutzen.
+3. Beantworte Rückfragen. Bei der Freigabe einer weiteren Datei gilt die Erlaubnis für genau den angezeigten Pfad im laufenden Dialog. Die Promptversionen bleiben für diesen Auftrag fest. Im Portal siehst du die [Aufruflimits für Durchgang und Sitzung](#pausieren-und-fortsetzen). Wenn du die Bildgenerierung aktivierst, kann die KI sie im Rahmen der Kontingente eigenständig nutzen.
 4. Kontrolliere die Quelländerungen und den Playwright-Vergleich. Öffne **Vorher**, **Nachher** und **Unterschiede** pro Gerät. Bei neuen Seiten gibt es nur **Nachher**. Bei relativen Links berücksichtigt die Prüfung das erste `<base href>` der jeweiligen Seite. Neue Fehler wie fehlende lokale Links und JavaScript-Ausnahmen sperren die Übernahme. Fordere im Dialog eine Korrektur an. Du kannst weitere Bilder und PDF-Dateien mitsenden. Der Textdienst erhält bei der nächsten Antwort bis zu 20 Befunde zu neuen Fehlern und unerwarteten Änderungen. Scheitert der Browserdienst, kannst du die Prüfung nach der Fehlerbehebung erneut starten.
 5. Die Git-Arbeitskopie ist auf 100 MiB begrenzt. Für den Vergleich gelten die Seiten- und Pixelgrenzen des [visuellen Reviews](review.md). Pro Vorschlag werden höchstens 100 MiB Aufnahmen gespeichert. PostgreSQL enthält auch private Entwürfe, Medien, Dialoge und Diffs. Berücksichtige das bei Speicherplanung und Sicherungen.
 
@@ -208,7 +208,7 @@ Prüfe bei einer Fehlermeldung im **KI-Protokoll** zuerst den Grundbedarf. Beleg
 
 ## KI-Protokoll
 
-Im Textprofil speichert **KI-Protokoll** standardmäßig Metadaten. Im Editor sieht der Autor für jeden abgeschlossenen Modellversuch Zeitpunkt, Modell, Laufzeit, Kontextbedarf, Größe der letzten Werkzeugergebnisse, aufgerufene Werkzeuge und Fehler. Die angezeigte Schätzung gilt jeweils für eine Anfrage. Die gemeldeten Token oben im Dialog summieren mehrere Aufrufe. Ein Dienst kann die Nutzungsdaten weglassen. Auch lokal blockierte Versuche zählen zum Aufruflimit. Über **Aus** deaktivierst du neue Einträge.
+Im Textprofil speichert **KI-Protokoll** standardmäßig Metadaten. Im Editor sieht der Autor für jeden abgeschlossenen Modellversuch Zeitpunkt, Modell, Laufzeit, Kontextbedarf, Größe der letzten Werkzeugergebnisse, aufgerufene Werkzeuge und Fehler. Die angezeigte Schätzung gilt jeweils für eine Anfrage. Die gemeldeten Token oben im Dialog summieren mehrere Aufrufe. Ein Dienst kann die Nutzungsdaten weglassen. Vom Hub wegen des Kontextlimits abgewiesene Anfragen erscheinen im Protokoll und verbrauchen keinen Modellaufruf. Über **Aus** deaktivierst du neue Einträge.
 
 **Debug-Protokoll für Plattform-Admins** ergänzt für künftige Aufrufe Anfrage, Systemanweisungen, Werkzeugdefinitionen, Nachrichten einschließlich Werkzeugergebnissen und die Modellantwort mit Werkzeugargumenten. Nur Superuser erhalten diese Details über die Einzelansicht oder beim JSON-Export. Unter **KI-Editor → KI-Bearbeitungen** können sie auch Protokolle anderer Autoren exportieren. Der Export enthält alle noch vorhandenen Versuche des Dialogs einschließlich Wiederholungen.
 
@@ -216,11 +216,21 @@ Der Worker verschlüsselt Debug-Daten mit dem vorhandenen Secret-Schlüssel. HTT
 
 Die Aufbewahrung pro neuem Eintrag beträgt standardmäßig sieben Tage (einstellbar von 1 bis 90). Abgelaufene Einträge sind sofort unsichtbar und werden vom laufenden Editor-Worker entfernt. Das Verwerfen des Dialogs löscht auch sein Protokoll. Die Frist gilt unabhängig von Sicherungen und heruntergeladenen Kopien.
 
+## Pausieren und fortsetzen
+
+Im **Textprofil** begrenzt **Aufrufe je Durchgang** die selbstständige Bearbeitung nach einer Eingabe (1 bis 1.000, bei neuen Profilen 100). Bestehende Profile behalten beim Update ihre Einstellung, häufig 20. Prüfe sie nach dem Update. **Aufrufe je Sitzung** gilt vom Start bis zum Verwerfen des Dialogs (Standard 500). Der Wert 0 hebt nur das Sitzungslimit auf. Jeder weitere Durchgang erfordert eine Aktion im Portal.
+
+Bei 80 % warnt das Portal während der Bearbeitung. Nach dem letzten erlaubten Aufruf führt der Runner die zugehörige Werkzeuggruppe noch aus. Fordert das Modell eine Rückfrage, eine Dateifreigabe oder den Abschluss an, zeigt der Editor dieses Ergebnis wie gewohnt. Andernfalls pausiert er. **Fortsetzen** gibt höchstens einen weiteren Durchgang bis zum Sitzungslimit frei. Am Sitzungslimit kann ein Admin den Wert im bestehenden Textprofil erhöhen. Antworten, Freigabeentscheidungen, weitere Änderungen und Wiederholungen starten einen neuen Durchgang. Die Gesamtzahl der Aufrufe, der Tokenverbrauch und Bildkontingente bleiben erhalten. Automatische Build-Korrekturen nutzen das Restbudget des Durchgangs.
+
+Der Hub speichert den letzten Pausenstand verschlüsselt in PostgreSQL mit dem vorhandenen Secret-Schlüssel. Dazu gehören die geänderten Dateien, der Werkzeugverlauf und die Lesepositionen. Dieser Stand gehört zum privaten Dialog und ist unabhängig von der Aufbewahrungsfrist des KI-Protokolls. Beim Fortsetzen prüft der Worker Rechte, Konfiguration und Git-Commit erneut. Bereits ausgeführte Werkzeuge werden beim Laden nicht erneut aufgerufen. Die nächste Pause ersetzt den Stand. Ein reguläres Ergebnis oder das Verwerfen des Dialogs löscht ihn.
+
+**Bearbeitung beenden und Zwischenstand prüfen** startet für vorhandene Änderungen den normalen Quellvergleich und die Browserprüfung ohne weiteren Modellaufruf. Der Zwischenstand kann unvollständig sein. Prüfe ihn vor einer separaten Freigabe sorgfältig.
+
 ## Bearbeitung wiederholen
 
 Bei einem Kontextfehler prüfe im zugeordneten Textprofil, ob Modell, Kontextlimit und Ausgabelimit zusammenpassen. Passe die Werte bei Bedarf an und klicke im Portal auf **Erneut versuchen**. Ohne Anpassung kann derselbe Fehler erneut auftreten. Das bestehende Textprofil und der API-Endpunkt müssen gleich bleiben. Der Hub prüft auch den Git-Stand und die übrige Projektkonfiguration erneut.
 
-Der Worker startet die fehlgeschlagene Runde mit der letzten Eingabe, dem bisherigen Dialog und dem letzten gespeicherten Vorschlag. Zwischenschritte aus der abgebrochenen Runde werden neu erarbeitet. Bisherige Modellaufrufe und Bildkontingente zählen weiter. Prüfe bei ausgeschöpftem Aufruflimit die Einstellung **Aufrufe je Auftrag**. Die Obergrenze bleibt bei 100.
+Bei einem Fehler bleibt der letzte Pausenstand erhalten. Fehlt er, nutzt der Worker den letzten gespeicherten Vorschlag und die letzte Eingabe. Schritte seit dem letzten gespeicherten Stand können erneut nötig sein. Bereits vor dem Update fehlgeschlagene Aufträge besitzen keinen Pausenstand.
 
 ## Mehrere Werkzeugaufrufe
 

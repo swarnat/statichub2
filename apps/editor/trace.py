@@ -136,10 +136,11 @@ class Trace:
                 .filter(pk=self.run.pk, turn=self.run.turn)
                 .exists()
             ):
+                previous = self.run.traces.order_by("-pk").values_list("number", flat=True).first()
                 EditTrace.objects.create(
                     run=self.run,
                     turn=self.run.turn,
-                    number=self.run.calls,
+                    number=max(self.run.calls, (previous or 0) + 1),
                     expires=timezone.now() + timedelta(days=self.profile.trace_days),
                     info=self.info,
                     encrypted=encrypted,

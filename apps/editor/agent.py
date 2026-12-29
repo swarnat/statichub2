@@ -1,6 +1,7 @@
 """Vertrauenswürdige Vermittlung für einen isolierten Bearbeitungslauf."""
 
 import difflib
+import json
 import uuid
 from datetime import timedelta
 
@@ -11,15 +12,18 @@ from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.domains.permissions import DomainPermission, has_domain_permission
+from apps.functions.crypto import decrypt, encrypt
+from apps.functions.errors import FunctionError
 
 from . import runner, text_api
 from .budget import DEFAULT_FACTOR
 from .generation import generate_image, remaining
 from .git import GitError, GitReader
-from .harness import MAX_CALLS_PER_REPLY, MAX_TURNS, HarnessError, Json, parse_call, restore
+from .harness import MAX_CALLS_PER_REPLY, HarnessError, Json, parse_call, restore
 from .image_api import ImageError, UncertainImageError
 from .media import list_media, reference_urls
 from .models import (
+    EditCheckpoint,
     EditDraft,
     EditReview,
     EditRun,
@@ -31,7 +35,7 @@ from .models import (
     RepositoryCheck,
     SourceRepository,
 )
-from .runs import configuration
+from .runs import allowance, configuration
 from .trace import Trace
 from .workspace import MANIFEST, source_path
 
@@ -107,17 +111,27 @@ class Gateway:
         self.images = images
         self.image_args: dict[str, str] | None = None
 
+    def _count(self, delta: int) -> None:
+        self.run.calls += delta
+        self.run.turn_calls += delta
+        if not _active(self.run).update(
+            calls=self.run.calls, turn_calls=self.run.turn_calls, heartbeat=timezone.now()
+        ):
+            raise HarnessError("Auftrag nicht mehr aktuell.")
+
     def __call__(self, event: Json) -> Json:
         repo = authorize(self.run)
         if event.get("kind") == "image":
             return self._image(event["args"])
-        if event.get("kind") != "text" or self.run.calls >= min(
-            MAX_TURNS, repo.text_profile.max_calls
-        ):
-            raise HarnessError("Das Aufruflimit wurde erreicht.")
-        self.run.calls += 1
-        if not _active(self.run).update(calls=self.run.calls, heartbeat=timezone.now()):
-            raise HarnessError("Auftrag nicht mehr aktuell.")
+        limit = allowance(repo.text_profile, self.run.calls - self.run.turn_calls)
+        if event.get("kind") != "text":
+            raise HarnessError("Ungültige Anfrage des Runners.")
+        if self.run.turn_calls >= limit:
+            return {"pause_now": True}
+        return self._text(event, repo, limit)
+
+    def _text(self, event: Json, repo: SourceRepository, limit: int) -> Json:
+        self._count(1)
         trace = Trace(self.run, repo.text_profile)
         trace.factor = self.factor
         try:
@@ -129,6 +143,8 @@ class Gateway:
                 trace=trace,
             )
         except HarnessError as exc:
+            if not trace.info["sent"]:
+                self._count(-1)
             trace.finish(exc)
             raise
         trace.info["tools"] = [call["function"]["name"] for call in calls]
@@ -141,7 +157,11 @@ class Gateway:
             if name == "generate_image":
                 self.image_args = args
         self.factor = trace.factor
-        result: Json = {"calls": calls, "available": trace.available}
+        result: Json = {
+            "calls": calls,
+            "available": trace.available,
+            "pause_after": self.run.turn_calls >= limit,
+        }
         if "removed_groups" in trace.info or "obsolete_saved" in trace.info:
             result["history"] = event["messages"]
         return result
@@ -254,11 +274,44 @@ def _record(run: EditRun, result: Json, changes: dict[str, str], diff: str) -> N
     message = result["message"]
     dialog = [*run.dialog, {"role": "assistant", "content": message}]
     if _active(run).update(state=state, dialog=dialog, pending_path=path):
+        EditCheckpoint.objects.filter(run=run).delete()
         suggestion = EditSuggestion.objects.create(
             run=run, turn=run.turn, changes=changes, diff=diff, summary=message
         )
         if state == EditRun.State.READY:
             EditReview.objects.create(suggestion=suggestion)
+
+
+def _pause(run: EditRun, result: Json, changes: dict[str, str]) -> None:
+    data = {
+        "changes": changes,
+        "history": result["history"],
+        "summary": result["summary"],
+        "seen": result["seen"],
+    }
+    encrypted = encrypt(json.dumps(data, ensure_ascii=False))
+    with transaction.atomic():
+        if _active(run).update(state=EditRun.State.PAUSED, heartbeat=None):
+            EditCheckpoint.objects.update_or_create(
+                run=run, defaults={"encrypted": encrypted, "files": len(changes), "finalize": False}
+            )
+
+
+def _continue(run: EditRun, job: Json, *, images: bool) -> Json:
+    saved = EditCheckpoint.objects.filter(run=run).first()
+    if saved:
+        data = json.loads(decrypt(saved.encrypted))
+        if saved.finalize:
+            return {
+                "action": "finish",
+                "changes": data["changes"],
+                "message": "Zwischenstand zur Prüfung eingereicht.",
+            }
+        job.update(changes=data["changes"], history=data["history"], seen=data["seen"])
+        job["task"].update(
+            previously_changed=list(data["changes"]), workspace_summary=data["summary"]
+        )
+    return runner.execute(settings.EDITOR_SOCKET, job, Gateway(run, images=images))
 
 
 def _execute(run: EditRun) -> None:
@@ -277,10 +330,13 @@ def _execute(run: EditRun) -> None:
     images = bool(run.draft.allow_images and remaining(repo, run.draft))
     job = _job(run, allowed, sources, images=images)
     job.update(read_lines=repo.text_profile.read_lines, tool_tokens=repo.text_profile.tool_tokens)
-    result = runner.execute(settings.EDITOR_SOCKET, job, Gateway(run, images=images))
+    result = _continue(run, job, images=images)
     authorize(run)
     changes = restore(sources, allowed, result["changes"], inventory.kind).changes()
-    _record(run, result, changes, _diff(sources, changes))
+    if result["action"] == "pause":
+        _pause(run, result, changes)
+    else:
+        _record(run, result, changes, _diff(sources, changes))
 
 
 @transaction.atomic
@@ -312,6 +368,8 @@ def run_next_edit() -> bool:
         _execute(run)
     except (GitError, HarnessError) as exc:
         error = str(exc)
+    except FunctionError:
+        error = "Zwischenstand nicht verfügbar. Secret-Schlüssel prüfen."
     except ValidationError:
         error = "Medien oder Bearbeitungsbereich prüfen."
     except (OSError, ValueError, TypeError, KeyError, RecursionError):

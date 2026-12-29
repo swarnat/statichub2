@@ -132,7 +132,16 @@ class InferenceProfile(Connection):
     timeout = models.PositiveIntegerField(
         "Zeitlimit in Sekunden", default=90, validators=[MinValueValidator(1)]
     )
-    max_calls = models.PositiveSmallIntegerField("Aufrufe je Auftrag", default=20)
+    max_calls = models.PositiveSmallIntegerField(
+        "Aufrufe je Durchgang",
+        default=100,
+        validators=[MinValueValidator(1), MaxValueValidator(1000)],
+    )
+    max_session_calls = models.PositiveIntegerField(
+        "Aufrufe je Sitzung",
+        default=500,
+        help_text="0 erlaubt unbegrenzt viele manuell freigegebene Durchgänge.",
+    )
     max_context = models.PositiveIntegerField("Kontextlimit in Token", default=32768)
     max_output = models.PositiveIntegerField("Ausgabelimit in Token", default=4096)
 
@@ -431,6 +440,7 @@ class EditRun(models.Model):
     class State(models.TextChoices):
         QUEUED = "queued", "Eingereiht"
         RUNNING = "running", "In Bearbeitung"
+        PAUSED = "paused", "Pausiert · Aufruflimit erreicht"
         QUESTION = "question", "Rückfrage"
         SCOPE = "scope", "Zusätzliche Datei angefordert"
         READY = "ready", "Vorschlag verfügbar"
@@ -449,6 +459,7 @@ class EditRun(models.Model):
     pending_path = models.CharField(max_length=1024, blank=True)
     dialog = models.JSONField(default=list)
     calls = models.PositiveIntegerField(default=0)
+    turn_calls = models.PositiveIntegerField(default=0)
     tokens = models.PositiveIntegerField(default=0)
     error = models.CharField(max_length=300, blank=True)
 
@@ -462,6 +473,18 @@ class EditRun(models.Model):
     @property
     def busy(self) -> bool:
         return self.state in {self.State.QUEUED, self.State.RUNNING}
+
+
+class EditCheckpoint(models.Model):
+    """Privater Zwischenstand bis zum nächsten Ergebnis oder Verwerfen des Dialogs."""
+
+    run = models.OneToOneField(EditRun, on_delete=models.CASCADE, related_name="checkpoint")
+    encrypted = models.TextField(editable=False)
+    files = models.PositiveIntegerField()
+    finalize = models.BooleanField(default=False)
+
+    def __str__(self) -> str:
+        return f"Zwischenstand #{self.run_id}"
 
 
 class EditTrace(models.Model):
