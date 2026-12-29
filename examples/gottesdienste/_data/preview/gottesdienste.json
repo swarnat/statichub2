@@ -1,0 +1,8 @@
+{
+  "data": {
+    "events": [
+      {"title":"Familiengottesdienst","date":"Sonntag, 10 Uhr","location":"Kapelle","type":"Familie","isEvening":false,"hour":10},
+      {"title":"Abendgottesdienst","date":"Sonntag, 18 Uhr","location":"Kirche","type":"Abend","isEvening":true,"hour":18}
+    ]
+  }
+}

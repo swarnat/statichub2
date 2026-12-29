@@ -312,3 +312,21 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] KI-Protokoll je Editor-Dialog mit Metadaten, verschlüsselter Admin-Diagnose, Aufbewahrung, Zugriffstests und JSON-Export.
 - [x] Kontext pro Bearbeitung schätzen, Leseergebnisse und Suche paginieren, ältere Werkzeuggruppen lokal verdichten. Große HTML-Datei und fortlaufende Teilzugriffe getestet.
 - [x] Getrennte Aufruflimits, Warnung und verschlüsselte Pause mit Fortsetzung oder direkter Prüfung des Zwischenstands. Wiederaufnahme über mehrere Runner und Schutz vor erneuter Bildanfrage getestet.
+
+## Zeitgesteuerte Datenquellen
+
+- [x] Manifest v2, domainbezogene Freigabe, HTTPS-GET, Feldwahl und Secret-Referenzen.
+- [x] Separater Datenkontext und begrenzte boolesche, numerische und Textfilter im Go-Renderer.
+- [x] Persistente Zeitplanung, letzte gültige Werte, Wiederholungen und unveränderliche Datenrevisionen.
+- [x] Freigabemodus, geschützte Entwürfe, Rollback-Pause, Portal und Editor mit Beispieldaten.
+- [x] Beispiel Gottesdienste, Admin-Anleitung und Regressionstests.
+- [ ] Praktische Abnahme mit der individuellen Kalender-API auf einer Testdomain.
+
+## Langfristige Roadmap – Serverless Functions und dynamische Daten
+
+- [ ] Einen versionierten Quelltyp `script.v1` für JavaScript im Website-Repository konzipieren. Ausführung in einer separaten Laufzeit mit CPU-, Speicher-, Laufzeit- und Ausgabelimits, ohne Zugriff auf Host, Plattformdatenbank und andere Domains.
+- [ ] HTTP-Ziele und Secret-Referenzen je Funktion freigeben, mehrere Quellen zusammenführen und transformieren.
+- [ ] Aktualisierungen durch authentifizierte Webhooks anstoßen.
+- [ ] Seitenabhängigkeiten ermitteln und nur betroffene Seiten neu rendern.
+- [ ] Zeitabhängige Templates, Datumsformatierung, Zeitzonen und Vergleiche mit einem reproduzierbaren Zeitpunkt ergänzen.
+- [ ] Listen sortieren, gruppieren, begrenzen und filtern.

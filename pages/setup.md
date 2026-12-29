@@ -4,6 +4,8 @@ Für den Start brauchst du drei Dateien im selben Verzeichnis, `docker-compose.y
 
 Das Image enthält den Renderer für [optionale Templates](templates.md). Dafür muss der Linux-Kernel im Deployment-Worker und bei aktiviertem Editor auch im Editor-Worker einen zusätzlichen seccomp-Filter mit Thread-Synchronisierung zulassen. Prüfe das mit dem Beispiel auf einer Testdomain. Bei einer Sperre scheitert der Template-Auftrag, gewöhnliche Uploads brauchen den Renderer nicht.
 
+Optional für [Datenquellen](datenquellen.md) in `.env` die erlaubten API-Hosts über `STATICHUB_HTTP_ALLOWED_HOSTS` eintragen, durch Kommas getrennt und ohne URL-Schema. Nach Änderungen die Docker-Dienste mit `docker compose up -d` aktualisieren. Der bestehende Deployment-Worker übernimmt die Zeitplanung.
+
 ## 1. Server und DNS vorbereiten
 
 ### Systemanforderungen

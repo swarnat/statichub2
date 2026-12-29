@@ -23,7 +23,7 @@ from django.db.models import Max
 from apps.domains.models import DeployToken, Domain
 from apps.domains.permissions import DomainPermission, has_domain_permission
 
-from . import storage, templates
+from . import sources, storage, templates
 from .archive import extract_archive
 from .errors import (
     ChecksumMismatchError,
@@ -133,10 +133,15 @@ def process_archive(
     extracted_dir = staging / "content"
     extracted_dir.mkdir(mode=0o755)
     extracted = extract_archive(archive.path, extracted_dir)
-    artifact = templates.install(domain.uuid, staging, archive.path, archive.digest, extracted)
-    hosts = {domain.hostname, domain.draft_hostname}
-    report = analyze_site(artifact.path, hosts)
-    return _register_revision(token, meta, archive, artifact, report)
+    ids, values = (
+        sources.prepare(domain, extracted_dir)
+        if templates.MANIFEST in extracted.files
+        else ({}, {})
+    )
+    artifact = templates.install(
+        domain.uuid, staging, (archive.path, archive.digest), extracted, values
+    )
+    return _register_revision(token, meta, archive, artifact, (ids, values))
 
 
 def _is_live(revision: Revision) -> bool:
@@ -160,8 +165,9 @@ def _register_revision(
     meta: UploadMeta,
     archive: Archive,
     artifact: templates.Artifact,
-    report: dict[str, object],
+    inputs: tuple[sources.Config, sources.Config],
 ) -> UploadResult:
+    report = analyze_site(artifact.path, {token.domain.hostname, token.domain.draft_hostname})
     extracted = artifact.result
     job, archive_sha256 = archive.job, archive.digest
     with transaction.atomic():
@@ -176,6 +182,8 @@ def _register_revision(
             artifact_hash=extracted.content_hash,
             renderer_version=artifact.version,
             context_hashes=artifact.context_hashes,
+            source_ids=inputs[0],
+            source_data=inputs[1],
             input_hash=artifact.input_hash,
             archive_sha256=archive_sha256,
             git_commit=meta.git_commit,
@@ -190,10 +198,10 @@ def _register_revision(
         storage.link_revision(domain.uuid, revision.uuid, revision.artifact_hash)
         if domain.mode == Domain.Mode.DIRECT:
             result = finish(job, UploadResult(revision, created=True, live=True))
-            _switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE, actor_token=token)
+            switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE, actor_token=token)
             return result
-        _set_draft(domain, revision, actor_token=token)
-        transaction.on_commit(lambda: _enqueue_review(domain.pk, revision.pk))
+        set_draft(domain, revision, actor_token=token)
+        transaction.on_commit(lambda: enqueue_review(domain.pk, revision.pk))
         return finish(job, UploadResult(revision, created=True, live=False))
 
 
@@ -217,14 +225,14 @@ def finish(job: DeploymentJob | None, result: UploadResult) -> UploadResult:
     return result
 
 
-def _enqueue_review(domain_id: int, revision_id: int) -> None:
+def enqueue_review(domain_id: int, revision_id: int) -> None:
     """Reiht nach dem Commit den Review-Job für den neuen Draft ein."""
-    from apps.reviews.services import enqueue_review  # noqa: PLC0415
+    from apps.reviews.services import enqueue_review as enqueue  # noqa: PLC0415
 
-    enqueue_review(Domain.objects.get(pk=domain_id), Revision.objects.get(pk=revision_id))
+    enqueue(Domain.objects.get(pk=domain_id), Revision.objects.get(pk=revision_id))
 
 
-def _set_draft(domain: Domain, revision: Revision, actor_token: DeployToken | None) -> None:
+def set_draft(domain: Domain, revision: Revision, actor_token: DeployToken | None) -> None:
     previous = domain.draft_revision
     domain.draft_revision = revision
     domain.save(update_fields=["draft_revision"])
@@ -237,7 +245,7 @@ def _set_draft(domain: Domain, revision: Revision, actor_token: DeployToken | No
     )
 
 
-def _switch_live(
+def switch_live(
     domain: Domain,
     revision: Revision,
     action: str,
@@ -252,6 +260,7 @@ def _switch_live(
     previous_pointer = storage.read_live_pointer(domain.uuid)
     storage.set_live_pointer(domain.uuid, revision.uuid)
     try:
+        sources.activate(domain, revision, rollback=action == ReleaseEvent.Action.ROLLBACK)
         domain.live_revision = revision
         domain.save(update_fields=["live_revision"])
         ReleaseEvent.objects.create(
@@ -295,7 +304,7 @@ def _rollback(
             if problems:
                 raise MissingPrerequisitesError(problems)
         storage.link_revision(domain.uuid, revision.uuid, revision.artifact_hash)
-        _switch_live(domain, revision, ReleaseEvent.Action.ROLLBACK, actor_user=actor_user)
+        switch_live(domain, revision, ReleaseEvent.Action.ROLLBACK, actor_user=actor_user)
         return revision
 
 
@@ -338,6 +347,7 @@ def reconcile(domain: Domain) -> str:
             if locked.live_revision_id == pointed.pk:
                 return "unchanged"
             previous = locked.live_revision
+            sources.activate(locked, pointed, rollback=True)
             locked.live_revision = pointed
             locked.save(update_fields=["live_revision"])
             ReleaseEvent.objects.create(
@@ -418,7 +428,7 @@ def approve_draft(
         blockers = review_blockers(locked, draft, baseline)
         if blockers:
             raise StaleReviewError(" ".join(blockers))
-        _switch_live(locked, draft, ReleaseEvent.Action.APPROVED, actor_user=user)
+        switch_live(locked, draft, ReleaseEvent.Action.APPROVED, actor_user=user)
         locked.draft_revision = None
         locked.save(update_fields=["draft_revision"])
         return draft

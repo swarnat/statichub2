@@ -244,6 +244,8 @@ Aktualisiere `editor-worker`, `editor-hugo` und `editor-runner` gemeinsam. Die S
 
 ## Template-Projekte
 
+Bei [Manifest v2](datenquellen.md) liest der Editor die Beispieldaten aus `_data/preview/` für beide Renderläufe. Er fragt keine API ab. Die Quell- und Beispieldateien bearbeitest du direkt in Git.
+
 Wähle als Git-Verzeichnis den Ordner mit `statichub.templates.json`. Die Leseprüfung ordnet die URLs aus dem Manifest ihren Dateien in `_pages/` zu. Nur aufgeführte Seiten erscheinen zur Auswahl. Für eine gemeinsame Kopfzeile unter `_includes/` erlaube die zusätzliche Datei oder wähle den globalen Auftrag. Prüfe anschließend die Auswirkungen auf alle verweisenden Seiten.
 
 Als JSON-Quellen sind ausschließlich `statichub.templates.json` und `_data/site.json` zugelassen. Styles und Skripte liegen unter `public/`. Geprüfte Medien mit der URL `/media/…` landen in Git unter `public/media/…`. Dieser Ordner bleibt für Quelländerungen gesperrt. Lege neue Template-Seiten in Git mit Manifest-Eintrag und passender Datei unter `_pages/` an und wiederhole die Leseprüfung. Der Auftrag **Neue Unterseite** endet bei Template-Projekten mit einem Hinweis. Das Entfernen bestehender Seiten blockiert die Browserprüfung.

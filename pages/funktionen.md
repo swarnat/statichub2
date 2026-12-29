@@ -1,5 +1,7 @@
 # Dynamische Funktionen
 
+Für regelmäßige Abrufe mit statischer HTML-Ausgabe verwende [Datenquellen](datenquellen.md). Sie nutzen dieselbe Host-Freigabe und denselben Secret-Speicher.
+
 Statische Websites brauchen manchmal ein Kontaktformular oder einen Preis aus einer fremden Quelle. StaticHub stellt dafür **Endpunkte unter `/api/`** bereit. Jeder Endpunkt gehört zu einem **Funktionstyp** mit fester Version.
 
 | Funktionstyp | Aufgabe | Ausführung |

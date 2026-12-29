@@ -126,3 +126,11 @@ Arbeite in funktionsfähigen, überprüfbaren Etappen. Beginne mit einem vollst�
 Das [Editorkonzept](docs/AI-Editor.md) ergänzt die bestehende CI um die Bearbeitung
 der Website-Quellen vor dem Deployment. Quellcodeübernahme und Release-Freigabe
 sind getrennte Rechte. Der Editor bleibt pro Domain standardmäßig deaktiviert.
+
+## Zeitgesteuerte Datenquellen für Template-Websites
+
+Manifest v2 bindet private JSON-Definitionen aus dem Website-Repository ein. Jede Domain genehmigt die konkrete Quelle einschließlich Parametern, Feldern und Secret-Referenz im Portal. Die Plattform begrenzt erreichbare Hosts. Eine neue Definition bleibt bis zur Zustimmung gesperrt. Der Deployment-Worker ruft freigegebene Quellen bei der Bereitstellung und anschließend zeitgesteuert ab. Der isolierte Renderer sieht ausschließlich projizierte Daten. Der Editor arbeitet offline mit Beispieldaten.
+
+Ein Wechsel des Datenstands darf nur aus dem privaten Original der aktiven Revision mit identischer Rendererfassung und unveränderter Funktionskonfiguration entstehen. Der Worker prüft die Veröffentlichung unter der Domain-Sperre. Gleiche Ausgabe erzeugt keine neue Revision. Im Freigabemodus erfordern automatische Live-Wechsel eine ausdrückliche Domain-Einstellung. Offene Entwürfe bleiben erhalten. Ein Rollback stellt die unveränderte Ausgabe wieder her und pausiert die Aktualisierung. Vertrag und Grenzen stehen unter [Datenquellen](pages/datenquellen.md).
+
+Langfristig können isolierte Serverless-Funktionen weitere Quelltypen bereitstellen. Die Roadmap steht in TODO.md.

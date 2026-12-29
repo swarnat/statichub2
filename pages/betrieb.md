@@ -10,7 +10,7 @@ Alle Dienste laufen als Docker-Container auf einer VM (2 vCPU, 8 GB RAM), verwal
 | `review-worker` | Vergleich und Speicherung der Ergebnisse |
 | `browser` | Chromium ohne Netzwerk oder Anwendungssecrets |
 | `deploy-api` | Empfang der Archive und Statusabfragen |
-| `deployment-worker` | Entpacken, Analyse und Veröffentlichung |
+| `deployment-worker` | Entpacken, Analyse, Veröffentlichung und zeitgesteuerte Datenabrufe |
 | `function-worker` | E-Mail-Zustellung |
 | `editor-worker` | optional, verarbeitet Git- und KI-Aufträge, Uploads und Browservergleiche für den [KI-Editor](editor.md) (Profil `editor`) |
 | `editor-runner` | optional, bearbeitet die übergebenen Website-Quellen im Arbeitsspeicher ohne Netzwerk (Profil `editor`) |
@@ -76,6 +76,7 @@ Die Datenbank wird vor den Dateien gesichert. Artefakte sind unveränderlich und
 
 - Jede Revision verweist auf das Artefakt ihrer Domain. Die Prüfung liest die Dateien jedes unterschiedlichen Webroots und vergleicht den SHA-256-Gesamthash mit der Revision. Bei großen Beständen dafür Zeit und I/O einplanen.
 - Für [Template-Revisionen](templates.md) prüfen `verify_restore` und `scope_artifacts` das Originalarchiv im Volume `releases` und die öffentliche Ausgabe. Sie entpacken eine private Kopie unter den aktuellen Upload- und Entpackgrenzen und vergleichen die SHA-256-Werte von Archiv, Eingabebaum, Manifest und `_data/site.json` mit der Revision. Der Renderer läuft dabei nicht. Plane dafür zusätzlichen Speicher ein. Schütze das Backup wie die privaten Quellen.
+- Bei [Datenquellen](datenquellen.md) liegen Zeitplan, Quelldefinitionen und Datenstände in PostgreSQL. Die Wiederherstellungsprüfung vergleicht auch den Hash der aufbereiteten Daten. Pausiere Quellen vor der Sicherung für einen Umzug, damit die wiederhergestellte Instanz keine Abrufe startet.
 - Jeder Live-Zeiger zeigt auf die Revision, die die Datenbank als live führt, und auf ein vorhandenes Artefakt.
 - Alle Secrets einschließlich der Git-Tokens und API-Schlüssel des KI-Editors lassen sich mit dem vorhandenen Schlüssel entschlüsseln (ohne Wertausgabe).
 

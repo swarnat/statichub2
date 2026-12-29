@@ -5,7 +5,7 @@
 | Caddy | HTTPS, statische Auslieferung, Reverse Proxy, JSON-Access-Logs |
 | Django | Admin, Portal, Revisionen, Freigabe, Secrets, Funktionen |
 | PostgreSQL | Domains, Rechte, Revisionen, verschlüsselte Secrets, Jobs, Audit |
-| deploy-api und deployment-worker | Upload, Warteschlange, optionale [Template-Verarbeitung](templates.md) und Installation des statischen Webroots |
+| deploy-api und deployment-worker | Upload, Warteschlange, optionale [Template-Verarbeitung](templates.md), [Datenaktualisierung](datenquellen.md) und Installation des statischen Webroots |
 | review-worker und browser | Review-Jobs und isolierte Screenshots |
 | editor-worker | Vermittelt Git, Inferenz, Medienprüfung, temporäres Template-Rendering und Browservergleich für den [KI-Editor](editor.md), ohne Zugriff auf Release-Volumes |
 | editor-runner | Isolierter Python-Prozess pro Bearbeitung im optionalen Container ohne Netzwerk. Das einzige Volume enthält den Unix-Socket. |

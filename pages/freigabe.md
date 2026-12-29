@@ -2,6 +2,8 @@
 
 Im **Freigabemodus** geht ein Upload nicht live, sondern wird zum **aktiven Draft**. Erst ein berechtigter Mensch gibt ihn nach Prüfung frei.
 
+Für [Datenquellen](datenquellen.md) kannst du reine Datenänderungen automatisch veröffentlichen lassen. Ein bestehender Draft bleibt erhalten. Prüfe ihn nach einem Live-Wechsel erneut gegen die neue Vergleichsbasis.
+
 ## Draft und feste Draft-Adresse
 
 - Jede Domain hat bei der Anlage genau eine zufällig benannte, feste Draft-Adresse, zum Beispiel `d-k7m4qx.preview.example.net`. Sie ändert sich nie.

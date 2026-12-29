@@ -6,10 +6,11 @@ import sys
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from django.conf import settings
 
-from . import blobs, storage
+from . import blobs, sources, storage
 from .archive import ExtractResult, tree_hash
 from .errors import InvalidArchiveError
 
@@ -17,7 +18,11 @@ from .errors import InvalidArchiveError
 def version() -> str:
     """Bindet Go-Binary samt Standardbibliothek und Python-Ausgabeschritt."""
     return hashlib.sha256(
-        (blobs.checksum(BINARY) + blobs.checksum(Path(__file__))).encode()
+        (
+            blobs.checksum(BINARY)
+            + blobs.checksum(Path(__file__))
+            + blobs.checksum(Path(sources.__file__))
+        ).encode()
     ).hexdigest()
 
 
@@ -48,7 +53,7 @@ def _run(staging: Path) -> None:
         result = subprocess.run(  # nosec B603  # noqa: S603 - festes Binary ohne Shell
             [BINARY],
             cwd=staging,
-            env={"GOMAXPROCS": "2"},
+            env={"GOMAXPROCS": "2", "MALLOC_ARENA_MAX": "1"},
             close_fds=True,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -65,7 +70,15 @@ def _run(staging: Path) -> None:
         raise InvalidArchiveError(f"Template: {reason}")
 
 
-def render_output(staging: Path) -> ExtractResult:
+def render_output(staging: Path, values: dict[str, Any] | None = None) -> ExtractResult:
+    root = staging / "content"
+    if values is None:
+        values = sources.preview(root)
+    if values:
+        path = root / "_data/statichub-values.json"
+        if path.exists():
+            raise InvalidArchiveError("Reservierter Datenpfad im Archiv.")
+        path.write_bytes(sources.check_size(values))
     output = staging / "rendered"
     assets = staging / "content" / "public"
     if assets.is_dir():
@@ -88,14 +101,19 @@ def render_output(staging: Path) -> ExtractResult:
 
 
 def install(
-    domain_id: uuid.UUID, staging: Path, archive: Path, digest: str, source: ExtractResult
+    domain_id: uuid.UUID,
+    staging: Path,
+    original: tuple[Path, str],
+    source: ExtractResult,
+    values: dict[str, Any] | None = None,
 ) -> Artifact:
     if MANIFEST not in source.files:
         path = storage.install_artifact(domain_id, staging / "content", source.files)
         return Artifact(path, source)
-    result = render_output(staging)
+    result = render_output(staging, values)
     storage.check_free_space()
     originals = blobs.directory(blobs.directory(storage.root() / "originals") / domain_id.hex)
+    archive, digest = original
     archive.chmod(0o400)
     try:
         (originals / digest).hardlink_to(archive)
@@ -108,5 +126,12 @@ def install(
         result,
         version(),
         source.content_hash,
-        {name: source.files[name][1] for name in (MANIFEST, "_data/site.json")},
+        context(source, values or {}),
     )
+
+
+def context(source: ExtractResult, values: dict[str, Any]) -> dict[str, str]:
+    hashes = {name: source.files[name][1] for name in (MANIFEST, "_data/site.json")}
+    if values:
+        hashes["Data"] = sources.digest(values)
+    return hashes

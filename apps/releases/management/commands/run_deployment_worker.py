@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
 from apps.releases.jobs import run_next
+from apps.releases.refresh import run_due
 
 
 class Command(BaseCommand):
@@ -15,5 +16,6 @@ class Command(BaseCommand):
     def handle(self, *_args: Any, **_options: Any) -> None:
         while True:
             close_old_connections()
-            if not run_next():
+            uploaded = run_next()
+            if not run_due() and not uploaded:
                 time.sleep(1)
