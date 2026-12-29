@@ -31,8 +31,9 @@ from apps.reviews.render import DEVICES, Renderer, RenderResult, new_revision_ke
 
 from . import agent, hugo
 from .git import GitError, GitReader
-from .harness import MAX_TURNS, HarnessError
+from .harness import HarnessError
 from .models import EditDraft, EditReview, EditRun, EditShot
+from .runs import allowance
 from .workspace import source_path
 
 MAX_SHOTS_BYTES = 100 * 1024 * 1024
@@ -246,7 +247,9 @@ def correct_build(review: EditReview, error: str) -> None:
     ):
         return
     if (
-        run.calls >= min(MAX_TURNS, run.profile["text"][3])
+        not run.turn_calls
+        or run.turn_calls
+        >= allowance(run.draft.domain.sourcerepository.text_profile, run.calls - run.turn_calls)
         or run.suggestions.filter(review__proposal_failed=True)
         .exclude(pk=review.suggestion_id)
         .exists()

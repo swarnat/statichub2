@@ -26,6 +26,7 @@ from apps.editor.forms import DraftForm
 from apps.editor.generation import enqueue_image, remaining
 from apps.editor.media import MAX_REFERENCES, update_media
 from apps.editor.models import (
+    EditCheckpoint,
     EditDraft,
     EditMedia,
     EditReview,
@@ -36,7 +37,7 @@ from apps.editor.models import (
     SourceRepository,
 )
 from apps.editor.publish import enqueue as enqueue_publication
-from apps.editor.runs import reply, retry_run, start_run
+from apps.editor.runs import allowance, reply, require_budget, retry_run, start_run
 from apps.editor.trace import available, export
 from apps.previews import access
 from apps.previews.models import ShareLink
@@ -743,10 +744,16 @@ def _dialog_action(request: HttpRequest, draft: EditDraft | None, repo: SourceRe
 def _continue_editor(request: HttpRequest, run: EditRun, repo: SourceRepository) -> None:
     action = request.POST.get("action", "")
     turn = request.POST.get("turn", "")
-    if action == "retry":
-        retry_run(repo, run, turn)
-        messages.success(request, "Bearbeitung erneut eingereiht.")
+    if action in {"retry", "resume", "finalize"}:
+        retry_run(repo, run, turn, action)
+        messages.success(
+            request,
+            "Zwischenstand zur Prüfung eingereiht."
+            if action == "finalize"
+            else "Bearbeitung erneut eingereiht.",
+        )
         return
+    require_budget(repo, run)
     reply(run, turn, action, request.POST.get("answer", ""))
     if action == "answer" and (request.FILES or "remove_reference" in request.POST):
         probe = RepositoryCheck.objects.filter(
@@ -805,6 +812,8 @@ def _draft_context(request: HttpRequest, domain: Domain, *, submit: bool = False
         "decline",
         "reset",
         "retry",
+        "resume",
+        "finalize",
         "retry_review",
         "publish",
         "merge",
@@ -827,6 +836,8 @@ def _add_run_context(
     domain = repo.domain
     review = EditReview.objects.filter(suggestion__turn=run.turn, suggestion__run=run).first()
     publication = Publication.objects.filter(turn=run.turn).first()
+    profile = repo.text_profile
+    next_calls = allowance(profile, run.calls)
     context.update(
         publication=publication,
         target=repo.branch,
@@ -842,7 +853,16 @@ def _add_run_context(
         else [],
         run=run,
         traces=available(run).defer("encrypted"),
-        call_limit=min(100, repo.text_profile.max_calls),
+        checkpoint_files=EditCheckpoint.objects.filter(run=run)
+        .values_list("files", flat=True)
+        .first()
+        if run.state == EditRun.State.PAUSED
+        else None,
+        call_limit=profile.max_calls,
+        session_limit=profile.max_session_calls,
+        next_calls=next_calls,
+        warn_limit=run.turn_calls * 5 >= profile.max_calls * 4
+        or (profile.max_session_calls and run.calls * 5 >= profile.max_session_calls * 4),
         suggestions=run.suggestions.defer("changes").order_by("-pk"),
         attachments=run.draft.media.defer("payload"),
     )

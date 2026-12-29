@@ -32,6 +32,7 @@ def test_profile_secrets(admin_client, settings):
         "endpoint": API,
         "timeout": 90,
         "max_calls": 20,
+        "max_session_calls": 500,
         "max_context": 10000,
         "max_output": 500,
         "trace_mode": "metadata",

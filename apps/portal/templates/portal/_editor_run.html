@@ -2,7 +2,13 @@
 <section aria-label="Bearbeitungsauftrag">
   <h3>{{ draft.get_scope_display }} {{ draft.path }}</h3>
   <p>{{ draft.instruction|linebreaksbr }}</p>
-  <p class="muted">Basis <code>{{ draft.commit|slice:":12" }}</code> · {{ run.calls }}/{{ call_limit }} Modellaufrufe · {{ run.tokens }} gemeldete Token</p>
+  <p class="muted">Basis <code>{{ draft.commit|slice:":12" }}</code> · {{ run.tokens }} gemeldete Token</p>
+  <p>Modellaufrufe · Durchgang {{ run.turn_calls }}/{{ call_limit }} · Sitzung {{ run.calls }}/{% if session_limit %}{{ session_limit }}{% else %}unbegrenzt{% endif %}</p>
+  {% if not next_calls %}
+    <p class="msg">Aufruflimit der Sitzung erreicht. Für weitere Aufrufe muss ein Admin das Textprofil anpassen.</p>
+  {% elif warn_limit and run.busy %}
+    <p class="msg">Mindestens 80 % des Aufruflimits sind verbraucht. Am Limit pausiert die Bearbeitung.</p>
+  {% endif %}
   {% include "portal/_editor_trace.html" %}
   <output class="msg"
           aria-live="polite"{% if run.busy %} hx-get="{{ editor_url }}" hx-trigger="every 4s" hx-target="#domain-content" hx-swap="outerHTML"{% endif %}>{{ run.get_state_display }}{% if run.error %} · {{ run.error }}{% endif %}</output>
@@ -11,7 +17,26 @@
     <p><strong>{% if entry.role == "user" %}Du{% else %}KI{% endif %}</strong><br>{{ entry.content|linebreaksbr }}</p>
   {% endfor %}
   {% if not publication %}
-    {% if run.state == "failed" %}
+    {% if run.state == "paused" %}
+      <p>Der Arbeitsstand ist gespeichert. {{ checkpoint_files }} Datei{{ checkpoint_files|pluralize:"en" }} geändert. Es wurde nichts veröffentlicht.</p>
+      <form method="post"
+            action="{{ editor_url }}"
+            hx-post="{{ editor_url }}"
+            hx-target="#domain-content"
+            hx-swap="outerHTML">
+        {% csrf_token %}
+        <input type="hidden" name="turn" value="{{ run.turn }}">
+        {% if next_calls %}
+          <p>Beim Fortsetzen können weitere Kosten entstehen.</p>
+          <button type="submit"
+                  name="action"
+                  value="resume">Fortsetzen · bis zu {{ next_calls }} weitere Modellaufrufe freigeben</button>
+        {% endif %}
+        {% if run.checkpoint.files %}
+          <button type="submit" name="action" value="finalize">Bearbeitung beenden und Zwischenstand prüfen</button>
+        {% endif %}
+      </form>
+    {% elif run.state == "failed" %}
       <form method="post"
             action="{{ editor_url }}"
             hx-post="{{ editor_url }}"

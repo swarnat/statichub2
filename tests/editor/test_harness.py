@@ -244,8 +244,12 @@ def test_failed_job(reason, url, setup_run, client, data, site, monkeypatch):
         responses.append(call("list_files"))
     assert worker.run_next_job()
     run.refresh_from_db()
-    assert run.state == "failed"
-    assert run.error
+    if reason == "limit":
+        assert run.state == "paused"
+        assert not run.error
+    else:
+        assert run.state == "failed"
+        assert run.error
     assert not run.suggestions.exists()
     assert len(calls) == int(reason in {"unknown", "limit"})
 
@@ -769,6 +773,8 @@ def test_retry_context_with_saved_proposal(site, url, setup_run, client, data, m
     assert run.state == "failed"
     assert "Kontextlimit" in run.error
     assert run.traces.latest("pk").info["sent"] is False
+    assert run.calls == len(calls)
+    assert run.turn_calls == 0
     assert "Erneut versuchen" in client.get(url).content.decode()
     retry = {"action": "retry", "turn": run.turn}
     site.text_profile.max_context *= 2
@@ -784,6 +790,7 @@ def test_retry_context_with_saved_proposal(site, url, setup_run, client, data, m
     assert queued.heartbeat is None
     assert queued.dialog == run.dialog
     assert queued.calls == run.calls
+    assert queued.turn_calls == 0
     assert queued.tokens == run.tokens
     assert queued.prompts == run.prompts
     assert queued.turn != run.turn
@@ -822,7 +829,7 @@ def test_retry_guards(reason, message, site, url, client, data):
     if reason == "git":
         site.probe.delete()
     if reason == "limit":
-        EditRun.objects.update(calls=site.text_profile.max_calls)
+        EditRun.objects.update(calls=site.text_profile.max_session_calls)
     retry = {"action": "retry", "turn": run.turn}
     assert message in client.post(url, retry, follow=True).content.decode()
     assert EditRun.objects.get().turn == run.turn
@@ -944,3 +951,161 @@ def test_compact_large_html(site, url, setup_run, client, data, monkeypatch):
     assert run.traces.filter(info__has_key="removed_groups").exists()
     assert all(t.info["estimate"] <= 10500 for t in run.traces.all())
     assert data["instruction"] in calls[-1]["messages"][1]["content"]
+
+
+@pytest.mark.parametrize("finalize", [True, False])
+def test_checkpoint_resume_or_review(url, setup_run, site, client, data, finalize):
+    calls, responses, _ = setup_run
+    site.text_profile.max_calls = 1
+    site.text_profile.max_session_calls = 2
+    site.text_profile.save()
+    path = "contact/index.html"
+    run = start(client, url, data)
+    responses.extend(
+        [
+            call("read_file", path=path),
+            call("replace_text", path=path, old="Hello", new="Zwischenstand"),
+        ]
+    )
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "paused"
+    assert run.checkpoint.files == 0
+    assert "Hello" not in run.checkpoint.encrypted
+    assert not worker.run_next_job()
+    assert (
+        "Noch keine Änderungen"
+        in client.post(url, {"turn": run.turn, "action": "finalize"}, follow=True).content.decode()
+    )
+    post = {"action": "resume", "turn": run.turn}
+    assert "erneut eingereiht" in client.post(url, post, HTTP_HX_REQUEST="true").content.decode()
+    assert "veraltet" in client.post(url, post, follow=True).content.decode()
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "paused"
+    assert run.calls == 2
+    assert run.turn_calls == 1
+    assert run.checkpoint.files == 1
+    assert "Zwischenstand" not in run.checkpoint.encrypted
+    assert not EditReview.objects.exists()
+    assert len(calls) == 2
+    assert "Hello" in calls[1]["messages"][-1]["content"]
+    html = client.get(url).content.decode()
+    assert "1 Datei geändert" in html
+    assert "Sitzung 2/2" in html
+    assert 'value="resume"' not in html
+    assert (
+        "Aufruflimit der Sitzung"
+        in client.post(url, {"action": "resume", "turn": run.turn}, follow=True).content.decode()
+    )
+    if finalize:
+        assert client.post(url, {"action": "finalize", "turn": run.turn}).status_code == 302
+    else:
+        site.text_profile.max_session_calls = 0
+        site.text_profile.save()
+        assert "unbegrenzt" in client.get(url).content.decode()
+        assert client.post(url, {"action": "resume", "turn": run.turn}).status_code == 302
+        responses.append(call("finish", summary="Fertig."))
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "ready", run.error
+    assert len(calls) == (2 if finalize else 3)
+    assert run.calls == len(calls)
+    assert run.tokens == 12 * run.calls
+    assert not hasattr(run, "checkpoint")
+    assert EditReview.objects.get().suggestion.changes == {path: "Zwischenstand"}
+
+
+def test_checkpoint_after_image(url, setup_run, site, client, data, monkeypatch):
+    calls, responses, _ = setup_run
+    site.text_profile.max_calls = 1
+    site.text_profile.save()
+    site.image_profile = ImageGenerationProfile.objects.create(
+        name="images", model="test", endpoint="https://images.example.org"
+    )
+    site.images_per_month = 1
+    site.save()
+    generated = Mock(
+        return_value=Mock(path="/media/team.webp", width=100, height=100, mime="image/webp")
+    )
+    monkeypatch.setattr(agent, "generate_image", generated)
+    run = start(client, url, {**data, "allow_images": "on"})
+    responses.extend(
+        [
+            call("generate_image", prompt="Team picture", filename="team"),
+            call("ask_user", question="Wohin?"),
+        ]
+    )
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "paused"
+    assert client.post(url, {"turn": run.turn, "action": "resume"}).status_code == 302
+    assert worker.run_next_job()
+    assert "/media/team.webp" in calls[-1]["messages"][-1]["content"]
+    generated.assert_called_once()
+    run.refresh_from_db()
+    assert run.state == "question"
+    responses.append(call("ask_user", question="Welche Größe?"))
+    client.post(url, {"turn": run.turn, "action": "answer", "answer": "In den Footer."})
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.turn_calls == 1
+    assert run.calls == 3
+
+
+def test_checkpoint_rechecks_git_and_rights(url, setup_run, site, client, data, settings):
+    _, responses, _ = setup_run
+    site.text_profile.max_calls = 1
+    site.text_profile.save()
+    run = start(client, url, data)
+    responses.append(call("list_files"))
+    assert worker.run_next_job()
+    post = {"action": "resume", "turn": run.turn}
+    DomainMembership.objects.update(can_edit_source=False)
+    assert client.post(url, post).status_code == 403
+    DomainMembership.objects.update(can_edit_source=True)
+    site.probe.commit = "a" * 40
+    site.probe.save()
+    assert "Git-Stand" in client.post(url, post, follow=True).content.decode()
+    site.probe.commit = run.draft.commit
+    site.probe.save()
+    client.post(url, post)
+    settings.SECRETS_KEY = generate_key()
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert "Secret-Schlüssel" in run.error
+    assert run.checkpoint
+
+
+def test_retry_existing_limit_and_pause_if_session_reduced(url, site, setup_run, client, data):
+    calls, _, _ = setup_run
+    site.text_profile.max_calls = 20
+    site.text_profile.save()
+    run = start(client, url, data)
+    EditRun.objects.update(state=EditRun.State.FAILED, calls=20, turn_calls=20)
+    client.post(url, {"turn": run.turn, "action": "retry"})
+    run.refresh_from_db()
+    assert run.state == "queued"
+    assert run.turn_calls == 0
+    assert run.calls == 20
+    site.text_profile.max_session_calls = 20
+    site.text_profile.save()
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "paused"
+    assert not calls
+    assert client.post(url, {"turn": run.turn, "action": "reset"}).status_code == 302
+    assert not EditRun.objects.exists()
+
+
+def test_limit_warning_and_resume_guard(url, site, client, data):
+    run = start(client, url, data)
+    EditRun.objects.update(calls=80, turn_calls=80)
+    html = client.get(url).content.decode()
+    assert "80 %" in html
+    assert "80/100" in html
+    assert "80/500" in html
+    assert (
+        "Kein pausierter"
+        in client.post(url, {"turn": run.turn, "action": "resume"}, follow=True).content.decode()
+    )

@@ -13,7 +13,7 @@ Action = tuple[str, dict[str, str]]
 MAX_CALLS_PER_REPLY = 8
 WRITES = {"replace_text", "replace_file", "create_file"}
 READ_ONLY = {"read_file", "list_files", "search_text", "list_media"}
-MAX_TURNS = 100
+MAX_TURNS = 1000
 MAX_MESSAGE = 8000
 MAX_ARGUMENT = 5 * 1024 * 1024
 OPTIONAL = {
@@ -145,7 +145,24 @@ class Harness:
         self.history: list[Json] = [
             {"role": "system", "content": job["instructions"]},
             {"role": "user", "content": json.dumps(job["task"], ensure_ascii=False)},
+            *job.get("history", []),
         ]
+        for path, (digest, offset) in job.get("seen", {}).items():
+            item = self.workspace.peek(path)
+            if item.sha256 == digest and 0 <= offset <= len(item.content):
+                self.workspace.read_file(path)
+                self.reader.seen[path] = (digest, offset)
+
+    def _pause(self) -> Json:
+        task = json.loads(self.history[1]["content"])
+        return {
+            "kind": "result",
+            "action": "pause",
+            "changes": self.workspace.changes(),
+            "history": self.history[2:],
+            "summary": task.get("workspace_summary", []),
+            "seen": self.reader.seen,
+        }
 
     def _invoke(self, name: str, args: dict[str, str]) -> object:
         if name == "list_media":
@@ -222,6 +239,8 @@ class Harness:
     def run(self) -> Json:
         for _ in range(MAX_TURNS):
             reply = self.gateway({"kind": "text", "messages": self.history})
+            if reply.get("pause_now"):
+                return self._pause()
             calls = reply["calls"]
             if "history" in reply:
                 self.history = reply["history"]
@@ -245,4 +264,6 @@ class Harness:
                         "content": json.dumps(output, ensure_ascii=False),
                     }
                 )
-        raise HarnessError("Maximale Zahl der Werkzeugaufrufe erreicht.")
+            if reply.get("pause_after"):
+                return self._pause()
+        return self._pause()

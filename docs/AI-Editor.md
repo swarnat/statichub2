@@ -101,6 +101,11 @@ Werkzeugnamen. Optional sehen Plattform-Admins verschlüsselt gespeicherte
 Anfragen und Antworten. Der Worker fasst ältere Werkzeuggruppen lokal zusammen
 und bewahrt Arbeitskopie, Dialog, Freigaben und Projekt-Memory.
 
+Am Durchgangs- oder Sitzungslimit sichert der Hub nach der letzten Werkzeuggruppe
+einen verschlüsselten Zwischenstand. Die ausdrückliche Fortsetzung lädt ihn nach
+erneuter Rechte- und Git-Prüfung in eine neue Arbeitskopie. Der Benutzer kann
+stattdessen die bisherigen Änderungen ohne weitere Inferenz prüfen lassen.
+
 Django-Admins pflegen globale oder domainspezifische englische Vorlagen für
 `system`, `analyze_request`, `clarification`, `edit_page`, `create_page`,
 `global_edit`, `image_generation`, `validate_changes` und `summarize_changes`.

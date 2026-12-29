@@ -310,3 +310,4 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Fehlgeschlagene KI-Runde mit bisherigem Dialog und letztem Vorschlag wiederholen. Angepasste Modellgrenzen, Doppelklick, Git-Stand, Rechte und Verbrauch prüfen.
 - [x] KI-Protokoll je Editor-Dialog mit Metadaten, verschlüsselter Admin-Diagnose, Aufbewahrung, Zugriffstests und JSON-Export.
 - [x] Kontext pro Bearbeitung schätzen, Leseergebnisse und Suche paginieren, ältere Werkzeuggruppen lokal verdichten. Große HTML-Datei und fortlaufende Teilzugriffe getestet.
+- [x] Getrennte Aufruflimits, Warnung und verschlüsselte Pause mit Fortsetzung oder direkter Prüfung des Zwischenstands. Wiederaufnahme über mehrere Runner und Schutz vor erneuter Bildanfrage getestet.

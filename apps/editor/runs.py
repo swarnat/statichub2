@@ -7,9 +7,11 @@ from django.core.exceptions import ValidationError
 from .forms import new_page_path
 from .harness import MAX_MESSAGE, MAX_TURNS, Json
 from .models import (
+    EditCheckpoint,
     EditDraft,
     EditRun,
     ImageRequest,
+    InferenceProfile,
     RepositoryCheck,
     SourceRepository,
     prompt_versions,
@@ -89,10 +91,25 @@ def _check_turn(run: EditRun, turn: str) -> None:
         raise ValidationError("Dieser Dialog ist veraltet.")
 
 
-def retry_run(repo: SourceRepository, run: EditRun, turn: str) -> None:
+def allowance(profile: InferenceProfile, calls: int) -> int:
+    limit = min(MAX_TURNS, profile.max_calls)
+    if profile.max_session_calls:
+        limit = min(limit, profile.max_session_calls - calls)
+    return max(0, limit)
+
+
+def require_budget(repo: SourceRepository, run: EditRun) -> None:
+    if not allowance(repo.text_profile, run.calls):
+        raise ValidationError("Aufruflimit der Sitzung erreicht. Bitte das Textprofil prüfen.")
+
+
+def retry_run(repo: SourceRepository, run: EditRun, turn: str, action: str = "retry") -> None:
     """Unter Repository- und Laufsperre die letzte Eingabe erneut einreihen."""
     _check_turn(run, turn)
-    if run.state != EditRun.State.FAILED:
+    if action in {"resume", "finalize"}:
+        if run.state != EditRun.State.PAUSED or not EditCheckpoint.objects.filter(run=run).exists():
+            raise ValidationError("Kein pausierter Zwischenstand vorhanden.")
+    elif run.state != EditRun.State.FAILED:
         raise ValidationError("Nur fehlgeschlagene Bearbeitungen können wiederholt werden.")
     if not RepositoryCheck.objects.filter(repository=repo, commit=run.draft.commit).exists():
         raise ValidationError("Der geprüfte Git-Stand fehlt oder hat sich geändert.")
@@ -104,14 +121,18 @@ def retry_run(repo: SourceRepository, run: EditRun, turn: str) -> None:
         "text": current["text"],
     }:
         raise ValidationError("Die Projektkonfiguration hat sich geändert. Bitte neu starten.")
-    if run.calls >= min(MAX_TURNS, repo.text_profile.max_calls):
-        raise ValidationError("Aufruflimit erreicht. Bitte das Limit im Textprofil prüfen.")
+    if action != "finalize":
+        require_budget(repo, run)
+    elif not EditCheckpoint.objects.filter(run=run, files__gt=0).exists():
+        raise ValidationError("Noch keine Änderungen zur Prüfung vorhanden.")
+    EditCheckpoint.objects.filter(run=run).update(finalize=action == "finalize")
     run.profile = current
     run.state = EditRun.State.QUEUED
+    run.turn_calls = 0
     run.turn = uuid.uuid4()
     run.error = ""
     run.heartbeat = None
-    run.save(update_fields=["profile", "state", "turn", "error", "heartbeat"])
+    run.save(update_fields=["profile", "state", "turn", "turn_calls", "error", "heartbeat"])
 
 
 def reply(run: EditRun, turn: str, action: str, answer: str) -> None:
@@ -132,5 +153,6 @@ def reply(run: EditRun, turn: str, action: str, answer: str) -> None:
         raise ValidationError("Diese Antwort passt nicht zum aktuellen Dialog.")
     run.dialog = [*run.dialog, {"role": "user", "content": answer.strip()}]
     run.state = EditRun.State.QUEUED
+    run.turn_calls = 0
     run.turn = uuid.uuid4()
-    run.save(update_fields=["dialog", "state", "turn", "pending_path", "extra_paths"])
+    run.save(update_fields=["dialog", "state", "turn", "turn_calls", "pending_path", "extra_paths"])
