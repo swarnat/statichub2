@@ -24,9 +24,10 @@ from django.utils.text import slugify
 
 from .models import EditDraft, EditMedia, ReferenceImage, RepositoryCheck
 
+JPEG_MIME = "image/jpeg"
 MIMES = {
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
+    ".jpg": JPEG_MIME,
+    ".jpeg": JPEG_MIME,
     ".png": "image/png",
     ".gif": "image/gif",
     ".webp": "image/webp",
@@ -132,7 +133,7 @@ def reference_urls(draft: EditDraft) -> list[str]:
     for item in draft.references.order_by("pk"):
         if not item.finished or item.error or not item.payload:
             raise ValidationError("Referenzbild prüfen oder entfernen.")
-        urls.append("data:image/jpeg;base64," + base64.b64encode(item.payload).decode("ascii"))
+        urls.append(f"data:{JPEG_MIME};base64," + base64.b64encode(item.payload).decode("ascii"))
     return urls
 
 
@@ -204,7 +205,7 @@ def check_next_media() -> bool:
     try:
         if isinstance(item, ReferenceImage):
             jpeg = _inspect(bytes(payload), item.mime, "reference")
-            current.update(finished=timezone.now(), payload=jpeg, mime="image/jpeg")
+            current.update(finished=timezone.now(), payload=jpeg, mime=JPEG_MIME)
         else:
             width, height = inspect_payload(bytes(payload), item.mime)
             EditMedia.objects.filter(**claim).update(

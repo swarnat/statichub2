@@ -248,6 +248,7 @@ def test_reference_formats():
     Image.new("RGB", (4, 4)).save(
         buf, "PNG", save_all=True, append_images=[Image.new("RGB", (4, 4), "blue")]
     )
+    animated = buf.getvalue()
     with pytest.raises(inspect_media.InvalidMediaError):
-        inspect_media.reference_jpeg(buf.getvalue(), "image/png")
+        inspect_media.reference_jpeg(animated, "image/png")
     assert inspect_media.reference_jpeg(picture("WEBP"), "image/webp").startswith(b"\xff\xd8")
