@@ -128,6 +128,7 @@ class DeploymentJob(models.Model):
 class DataSchedule(models.Model):
     domain = models.OneToOneField(Domain, on_delete=models.CASCADE)
     automatic = models.BooleanField(default=False)
+    pending = models.BooleanField(default=False)
     paused = models.BooleanField(default=False)
     generation = models.UUIDField(default=uuid.uuid4)
     lease_until = models.DateTimeField(null=True)

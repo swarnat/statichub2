@@ -33,6 +33,7 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('automatic', models.BooleanField(default=False)),
+                ('pending', models.BooleanField(default=False)),
                 ('paused', models.BooleanField(default=False)),
                 ('generation', models.UUIDField(default=uuid.uuid4)),
                 ('lease_until', models.DateTimeField(null=True)),

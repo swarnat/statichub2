@@ -64,6 +64,10 @@ def rebuild(base: Revision, values: dict[str, Any], staging: Path) -> templates.
     return templates.install(domain.uuid, staging, (archive, checksum), extracted, values)
 
 
+def publishes_live(domain: Domain) -> bool:
+    return domain.mode == Domain.Mode.DIRECT or domain.dataschedule.automatic
+
+
 def publish(
     domain: Domain,
     base: Revision,
@@ -71,7 +75,7 @@ def publish(
     artifact: templates.Artifact,
     report: dict[str, object],
 ) -> None:
-    direct = domain.mode == Domain.Mode.DIRECT or domain.dataschedule.automatic
+    direct = publishes_live(domain)
     if not direct and domain.draft_revision_id:
         raise ReleaseError("Aktiver Entwurf hat Vorrang.")
     result = artifact.result
@@ -97,6 +101,8 @@ def publish(
     if direct:
         services.switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE)
     else:
+        domain.dataschedule.pending = True
+        domain.dataschedule.save(update_fields=["pending"])
         services.set_draft(domain, revision, None)
         transaction.on_commit(lambda: services.enqueue_review(domain.pk, revision.pk))
 
@@ -121,7 +127,9 @@ def execute(source: DataSource, base: Revision) -> None:
     previous = sources.digest(values)
     values[source.name] = rows
     artifact = None
-    if sources.digest(values) != previous:
+    # Ein bereits gerenderter Draft ist noch keine Live-Veröffentlichung.
+    pending = source.domain.dataschedule.pending and publishes_live(source.domain)
+    if pending or sources.digest(values) != previous:
         with storage.staging_dir() as staging:
             artifact = rebuild(base, values, staging)
             report = analyze_site(artifact.path, {base.domain.hostname, base.domain.draft_hostname})
@@ -129,8 +137,13 @@ def execute(source: DataSource, base: Revision) -> None:
         domain = current(source, base)
         if domain:
             sources.record(source, rows)
-            if artifact and artifact.result.content_hash != base.artifact_hash:
-                publish(domain, base, values, artifact, report)
+            if artifact is None:
+                return
+            if artifact.result.content_hash == base.artifact_hash:
+                domain.dataschedule.pending = False
+                domain.dataschedule.save(update_fields=["pending"])
+                return
+            publish(domain, base, values, artifact, report)
 
 
 def run_due() -> bool:

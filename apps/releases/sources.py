@@ -26,7 +26,7 @@ MAX_CONFIG = 16384
 VERSION = 2
 HTTP_OK = 200
 MAX_SOURCES = 16
-KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+KEY = re.compile(r"[A-Za-z_]\w{0,63}", re.ASCII)
 OPTIONS = {"type", "url", "params", "select", "fields", "preview_file", "interval", "token_secret"}
 Config = dict[str, Any]
 Rows = list[Config]
@@ -56,7 +56,7 @@ def decode(raw: bytes) -> Any:
 
 
 def interval(value: str) -> timedelta:
-    if not re.fullmatch(r"[1-9][0-9]{0,4}[mhd]", value):
+    if not re.fullmatch(r"[1-9]\d{0,4}[mhd]", value, re.ASCII):
         raise ValueError
     minutes = int(value[:-1]) * {"m": 1, "h": 60, "d": 1440}[value[-1]]
     if not MIN_INTERVAL <= minutes <= MAX_INTERVAL:
@@ -224,6 +224,7 @@ def activate(domain: Domain, revision: Revision, *, rollback: bool) -> None:
         return
     schedule, _ = DataSchedule.objects.get_or_create(domain=domain)
     schedule.generation = uuid.uuid4()
+    schedule.pending = False
     schedule.paused = schedule.paused or rollback
     schedule.lease_until = None
     schedule.save()

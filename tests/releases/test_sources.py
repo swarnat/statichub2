@@ -189,8 +189,9 @@ def test_preview(api):
     ],
 )
 def test_bad_definition(change, token, api):
+    files = FILES | {CONFIG: json.dumps(json.loads(FILES[CONFIG]) | change).encode()}
     with pytest.raises(ReleaseError):
-        upload(token, FILES | {CONFIG: json.dumps(json.loads(FILES[CONFIG]) | change).encode()})
+        upload(token, files)
     api.assert_not_called()
 
 
@@ -272,3 +273,25 @@ def test_authentication_and_replay(domain, token, api, monkeypatch):
     assert services.accept_upload(token[0], io.BytesIO(data), meta).revision == first
     api.assert_called_once()
     assert "local-fixture" not in str(first.source_data)
+
+
+def test_enable_automatic_after_data_draft(live, domain, api, admin_client):
+    domain.mode = Domain.Mode.APPROVAL
+    domain.save(update_fields=["mode"])
+    api.return_value = ssrf.FetchResult(200, b'{"data":{"events":[]}}')
+    tick()
+    domain.refresh_from_db()
+    draft = domain.draft_revision
+    assert draft.refreshed_from == live
+    tick()
+    assert domain.revisions.count() == 2
+    url = f"/domains/{domain.uuid}/sources/"
+    admin_client.post(url, {"action": "automatic", "enabled": "on"})
+    tick()
+    domain.refresh_from_db()
+    assert domain.live_revision.artifact_hash == draft.artifact_hash
+    assert domain.live_revision != draft
+    assert domain.draft_revision == draft
+    assert not domain.dataschedule.pending
+    tick()
+    assert domain.revisions.count() == 3

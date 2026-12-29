@@ -320,6 +320,7 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Persistente Zeitplanung, letzte gültige Werte, Wiederholungen und unveränderliche Datenrevisionen.
 - [x] Freigabemodus, geschützte Entwürfe, Rollback-Pause, Portal und Editor mit Beispieldaten.
 - [x] Beispiel Gottesdienste, Admin-Anleitung und Regressionstests.
+- [x] PR #43 · Bereits als Entwurf gerenderte Daten bei Aktivierung der Automatik erneut für die Live-Schaltung berücksichtigen und ASCII-Regeln der Quellen prüfen.
 - [ ] Praktische Abnahme mit der individuellen Kalender-API auf einer Testdomain.
 
 ## Langfristige Roadmap – Serverless Functions und dynamische Daten
