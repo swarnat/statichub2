@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StaticHub – Statische Websites selbst hosten und sicher freigeben</title>
+<meta name="description" content="StaticHub ist ein Open-Source-Server für statische Websites. Er vergleicht jede Änderung mit dem Live-Stand, bevor sie veröffentlicht wird.">
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body id="oben">
+<a class="skip" href="#inhalt">Zum Inhalt springen</a>
+<header><div class="wrap">
+<a class="brand" href="#oben"><img src="mark.svg" width="32" height="32" alt="">StaticHub</a>
+<nav aria-label="Hauptmenü"><a href="#ablauf">Ablauf</a><a href="#funktionen">Funktionen</a><a href="#einblicke">Einblicke</a><a href="#open-source">Open Source</a><a href="#fragen">Fragen</a></nav>
+</div></header>
+<main id="inhalt">
+<section class="hero"><div class="wrap pair">
+<div class="intro">
+<h1>Websites veröffentlichen. <span>Änderungen verstehen.</span></h1>
+<p>StaticHub ist ein Open-Source-Server für statische Websites. Deine CI lädt hoch, StaticHub zeigt dir jede Abweichung vom Live-Stand, und du entscheidest, was online geht.</p>
+<div class="actions"><a class="button" href="https://swarnat.github.io/statichub2/setup/">Selbst installieren</a><a href="https://github.com/swarnat/statichub2">Code auf GitHub</a></div>
+</div>
+<div class="panel"><table>
+<caption>Entwurf prüfen, Revision 4</caption>
+<tbody>
+<tr><th scope="row"><code>/kontakt/</code></th><td><span class="tag">erwartet</span></td></tr>
+<tr><th scope="row"><code>/</code></th><td><span class="tag warn">unerwartet</span></td></tr>
+<tr><th scope="row"><code>/angebot/</code></th><td><span class="tag warn">unerwartet</span></td></tr>
+<tr><th scope="row"><code>/preise/</code></th><td><span class="tag warn">unerwartet</span></td></tr>
+<tr><th scope="row"><code>/team/</code></th><td><span class="tag warn">unerwartet</span></td></tr>
+</tbody></table>
+<p>Nur die Öffnungszeiten sollten neu sein. Auf allen Seiten fehlt jetzt aber der Menüpunkt „Preise“.</p>
+</div>
+</div></section>
+<section class="wrap block">
+<div class="pair"><h2>Eine kleine Änderung. Fünf veränderte Seiten.</h2>
+<p class="lead">Ob KI, Kollegin oder du selbst: Eine Anpassung an einer Stelle kann Navigation, Links oder Layout überall verändern. StaticHub fotografiert jede HTML-Seite auf Desktop und Smartphone und stellt Live-Stand, Entwurf und Differenz nebeneinander.</p></div>
+<a class="shot" href="img/vergleich.webp" aria-label="Seitenvergleich in voller Größe öffnen"><img src="img/vergleich.webp" width="1920" height="1080" alt="Kontaktseite im Vergleich mit Live-Stand, Entwurf, Differenz und geänderten Texten"></a>
+</section>
+<section class="tint" id="ablauf"><div class="wrap block">
+<h2>Vom Push bis zur Website</h2>
+<ol class="columns steps">
+<li><div class="sample"><strong>Deine CI</strong><div><span>Website bauen</span><span>fertig</span></div><div><span>Archiv hochladen</span><span>fertig</span></div><div class="mark"><span>Revision 4</span><span>Entwurf</span></div></div>
+<h3>Hochladen</h3><p>Nach dem Build schickt deine CI den fertigen Ordner an StaticHub. Ein Deploy-Token gilt für genau eine Domain.</p></li>
+<li><div class="sample"><strong>Visueller Review</strong><div><span>Bilder</span><span>Desktop und Mobil</span></div><div><span>Inhalte</span><span>Texte und Links</span></div><div class="mark"><span>Unerwartet</span><span>4 Seiten</span></div></div>
+<h3>Prüfen</h3><p>Der Entwurf liegt geschützt unter einer festen Adresse. Der Review zeigt dir, welche Seiten du genauer ansehen solltest.</p></li>
+<li><div class="sample"><strong>Freigabe</strong><div><span>Geprüfter Entwurf</span><span>Revision 5</span></div><div><span>Vergleichsbasis</span><span>Revision 3</span></div><div class="mark"><span>Revision 5</span><span>live</span></div></div>
+<h3>Freigeben</h3><p>Ist der Fehler behoben, gibst du die neue Revision frei. Online geht genau das Artefakt, das du geprüft hast.</p></li>
+</ol></div></section>
+<section class="wrap block" id="vorteile">
+<h2>Was du davon hast</h2>
+<div class="columns gains"><div><h3>Fehler vor dem Livegang sehen</h3><p>Jede HTML-Seite wird vor der Freigabe mit dem Live-Stand verglichen. So fällt auch auf, was niemand ändern wollte.</p></div><div><h3>In einem Schritt zurück</h3><p>Eine früher veröffentlichte Revision ist ohne neuen Build wieder live. StaticHub löscht keine Revision automatisch.</p></div><div><h3>Dein Generator bleibt</h3><p>Hugo, Astro oder handgeschriebenes HTML. StaticHub übernimmt den fertigen Ordner als ZIP oder tar.gz.</p></div><div><h3>Ein Server für viele Websites</h3><p>Jedes Projekt veröffentlicht unabhängig aus seiner eigenen CI. Um HTTPS kümmert sich Caddy.</p></div><div><h3>Klare Zuständigkeiten</h3><p>Rechte gelten pro Domain. Wer Texte bearbeitet, muss sie nicht auch freigeben dürfen.</p></div><div><h3>Auf deinem eigenen Server</h3><p>Websites, Revisionen, Zugangsdaten und Statistik liegen in deiner Installation. Sie läuft in Docker-Containern.</p></div></div>
+</section>
+<section class="tint" id="funktionen"><div class="wrap block">
+<div><h2>Alles für den Weg ins Netz.</h2><p class="lead">Fang mit einem einfachen Upload an und schalte den Rest dazu, wenn du ihn brauchst. Jeder Punkt führt in die Dokumentation.</p></div>
+<div class="columns modules"><div><h3>Veröffentlichen</h3><a href="https://swarnat.github.io/statichub2/ci/"><strong>CI/CD-Anbindung</strong>GitHub Actions, GitLab und viele weitere</a><a href="https://swarnat.github.io/statichub2/deployment/"><strong>Revisionen und Rollback</strong>Jeder Stand bleibt abrufbar</a><a href="https://swarnat.github.io/statichub2/templates/"><strong>Templates</strong>Gemeinsame Kopfzeilen und Seitendaten</a><a href="https://swarnat.github.io/statichub2/portal/#deploy-tokens"><strong>Deploy-Tokens</strong>Pro Domain, nur für den Upload</a></div><div><h3>Prüfen und bearbeiten</h3><a href="https://swarnat.github.io/statichub2/freigabe/"><strong>Freigabe und Vorschau</strong>Feste Adresse und befristete Gastzugänge</a><a href="https://swarnat.github.io/statichub2/review/"><strong>Visueller Review</strong>Bilder, Texte und Links im Vergleich</a><a href="https://swarnat.github.io/statichub2/editor/"><strong>KI-Editor</strong>Änderungen beschreiben, prüfen, übernehmen</a><a href="https://swarnat.github.io/statichub2/portal/"><strong>Benutzerportal</strong>Rechte für jedes Mitglied</a></div><div><h3>Betreiben</h3><a href="https://swarnat.github.io/statichub2/funktionen/"><strong>Dynamische Funktionen</strong>Kontaktformulare und Daten aus freigegebenen Quellen</a><a href="https://swarnat.github.io/statichub2/statistik/"><strong>Statistik</strong>Aus den Server-Logs, pro Domain zuschaltbar</a><a href="https://swarnat.github.io/statichub2/caddy/"><strong>HTTPS und DNS</strong>Zertifikate für alle Domains</a><a href="https://swarnat.github.io/statichub2/betrieb/"><strong>Backup und Restore</strong>Mit Anleitung für den Ernstfall</a></div></div>
+</div></section>
+<section class="wrap block" id="einblicke">
+<h2>StaticHub im Einsatz</h2>
+<div class="tour"><article><div><h3>Alle Websites im Blick</h3><p>Das Portal zeigt für jede Domain, was live ist und welcher Entwurf wartet. Direktmodus oder Freigabemodus wählst du pro Domain.</p></div><a class="shot" href="img/domains.webp" aria-label="Alle Websites im Blick in voller Größe öffnen"><img src="img/domains.webp" width="1920" height="1080" alt="Domainliste mit Modus, Live-Stand und Entwurf für vier Websites"></a></article><article><div><h3>Erwartet oder überraschend?</h3><p>Du trägst ein, welche Seiten sich ändern sollen. Alles andere hebt der Review hervor und verlangt eine ausdrückliche Bestätigung.</p></div><a class="shot" href="img/review.webp" aria-label="Erwartet oder überraschend? in voller Größe öffnen"><img src="img/review.webp" width="1920" height="1080" alt="Visueller Review mit vier unerwarteten Änderungen"></a></article><article><div><h3>Jeder Stand bleibt erhalten</h3><p>Commit, Zeitpunkt und Urheber stehen im Verlauf. Eine frühere Revision schaltest du mit einem Klick wieder live.</p></div><a class="shot" href="img/revisionen.webp" aria-label="Jeder Stand bleibt erhalten in voller Größe öffnen"><img src="img/revisionen.webp" width="1920" height="1080" alt="Revisionsliste mit Entwurf, Live-Stand und zwei früheren Revisionen"></a></article><article><div><h3>Ändern in eigenen Worten</h3><p>Beschreibe, was auf welcher Seite anders werden soll. Die KI bereitet einen Vorschlag vor, den du als Quellvergleich und im Bild prüfst. Der Editor ist optional und nutzt den KI-Dienst, den du einrichtest.</p></div><a class="shot" href="img/editor.webp" aria-label="Ändern in eigenen Worten in voller Größe öffnen"><img src="img/editor.webp" width="1920" height="1080" alt="KI-Editor mit einem Auftrag für die Kontaktseite"></a></article><article><div><h3>Verstehen, was gelesen wird</h3><p>Anfragen, häufige Seiten und Fehler stammen aus den Server-Logs. In deine Website kommt dafür kein Tracking-Skript.</p></div><a class="shot" href="img/statistik.webp" aria-label="Verstehen, was gelesen wird in voller Größe öffnen"><img src="img/statistik.webp" width="1920" height="1080" alt="Statistik mit Säulendiagramm der Anfragen pro Tag"></a></article><article><div><h3>Formulare ohne eigenes Backend</h3><p>Ein Kontaktformular braucht nur einen Endpunkt. In der Vorschau wird der Versand simuliert, es geht keine echte Mail hinaus.</p></div><a class="shot" href="img/funktionen.webp" aria-label="Formulare ohne eigenes Backend in voller Größe öffnen"><img src="img/funktionen.webp" width="1920" height="1080" alt="Konfigurierter Endpunkt für ein Kontaktformular"></a></article><article><div><h3>Aufgaben sauber trennen</h3><p>Bearbeiten, freigeben, Statistik ansehen. Jedes Recht vergibst du einzeln, und der Server prüft es bei jedem Zugriff.</p></div><a class="shot" href="img/rechte.webp" aria-label="Aufgaben sauber trennen in voller Größe öffnen"><img src="img/rechte.webp" width="1920" height="1080" alt="Mitgliederliste mit einzeln vergebenen Rechten"></a></article></div>
+<p class="note">Die Aufnahmen zeigen eine Testinstanz mit erfundenen Websites und Zahlen. Ein Klick öffnet sie in 1920 × 1080 Pixeln.</p>
+</section>
+<section id="open-source"><div class="wrap block">
+<div class="pair"><h2>Offen für alle. Auch der Code.</h2>
+<p>Wer deine Websites ausliefert, sollte dir nichts verbergen. Deshalb entwickeln wir StaticHub als Open-Source-Projekt. Du kannst nachlesen, wie es arbeitet, es auf deinem Server betreiben und mitbestimmen, was als Nächstes entsteht.</p></div>
+<div class="columns">
+<div><h3>Ausprobieren</h3><p>Drei Dateien und Docker Compose genügen für deine eigene Installation. Ein Konto bei uns brauchst du nicht.</p><a href="https://swarnat.github.io/statichub2/setup/">Zur Installation</a></div>
+<div><h3>Mitreden</h3><p>Fehlt dir etwas oder klemmt es irgendwo? Beschreib es auf GitHub. Dafür musst du nicht programmieren können.</p><a href="https://github.com/swarnat/statichub2/issues">Idee oder Fehler melden</a></div>
+<div><h3>Mitbauen</h3><p>Code, Dokumentation oder ein Beispiel für deine CI. Was du für deinen Alltag verbesserst, hilft auch anderen.</p><a href="https://github.com/swarnat/statichub2">Auf GitHub ansehen</a></div>
+</div>
+<aside><strong>Wie StaticHub entsteht</strong><p>Wir entwickeln StaticHub mit KI-Agenten. Konzept, Aufgabenliste und die Regeln für die Agenten liegen offen im Repository, und jede Änderung durchläuft automatische Prüfungen. Auch diese Website wird mit StaticHub veröffentlicht.</p></aside>
+</div></section>
+<section class="wrap" id="fragen"><h2>Gut zu wissen</h2><div>
+<details open><summary>Welche Website-Generatoren funktionieren?</summary><p>Alle, die statische Dateien erzeugen. StaticHub bekommt das fertige Ergebnis deiner CI und muss den Generator nicht kennen.</p></details><details><summary>Was brauche ich für den Betrieb?</summary><p>Empfohlen ist eine Linux-VM mit 2 vCPU und 8 GB RAM, dazu Docker mit Compose und eine eigene Domain. Das <a href="https://swarnat.github.io/statichub2/setup/">Setup</a> führt dich von der leeren VM bis zur ersten Website.</p></details><details><summary>Muss jede Änderung freigegeben werden?</summary><p>Nein. Im Direktmodus geht ein geprüfter Upload sofort live. Den Freigabemodus schaltest du für die Domains ein, bei denen ein Mensch zuerst schauen soll.</p></details><details><summary>Muss ich KI verwenden?</summary><p>Nein. Der KI-Editor ist pro Domain ausgeschaltet, bis du ihn einrichtest. Deployment, Review und Rollback funktionieren ohne ihn.</p></details><details><summary>Was erkennt der Review nicht?</summary><p>Er vergleicht Seiten so, wie sie nach dem Laden aussehen. Geöffnete Menüs, Dialoge oder ausgefüllte Formulare prüfst du selbst in der Vorschau.</p></details>
+</div></section>
+</main>
+<footer><div class="wrap">
+<div class="closing"><div><h2>Bring deine erste Website online</h2><p>Installiere StaticHub, lege eine Domain an und verbinde deine CI.</p></div>
+<div class="actions"><a class="button" href="https://swarnat.github.io/statichub2/setup/">Zur Installation</a><a href="https://swarnat.github.io/statichub2/">Dokumentation lesen</a></div></div>
+<div class="legal"><strong>StaticHub</strong><nav aria-label="Fußzeile"><a href="https://github.com/swarnat/statichub2">GitHub</a><a href="https://grace-cadence.de/index.html#impressum">Impressum</a><a href="#oben">Nach oben</a></nav></div>
+</div></footer>
+</body>
+</html>

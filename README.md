@@ -1,0 +1,13 @@
+# Website von StaticHub
+
+Dieser Branch enthält nur die Projekt-Website und hat keine gemeinsame Historie mit `main`. Bitte nicht zusammenführen.
+
+- `public/` ist der fertige Webroot aus HTML und CSS, ohne Build-Schritt.
+- `public/img/` enthält Aufnahmen einer Testinstanz mit Beispieldaten (1920 × 1080).
+- `.github/workflows/statichub.yml` lädt `public/` bei jedem Push auf `website` zu `https://api.statichub.de` hoch.
+
+Das Deploy-Token der Zieldomain liegt als Actions-Secret `STATICHUB_TOKEN` im Repository oder in der Umgebung `website`.
+
+Lokal ansehen: `python3 -m http.server -d public 8090`
+
+Schrift: Atkinson Hyperlegible Next, SIL Open Font License, siehe `public/fonts/LICENSE.txt`.

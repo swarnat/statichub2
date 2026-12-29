@@ -1,0 +1,27 @@
+name: Website
+on:
+  push:
+    branches: [website]
+permissions:
+  contents: read
+concurrency:
+  group: statichub-website
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: website
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: StaticHub
+        run: |
+          docker run --rm -e STATICHUB_TOKEN -e DEPLOY_COMMIT -e DEPLOY_RUN \
+            -e STATICHUB_URL=https://api.statichub.de \
+            -v "$PWD/public:/work/dist:ro" swarnat/statichub:deploy-1
+        env:
+          STATICHUB_TOKEN: ${{ secrets.STATICHUB_TOKEN }}
+          DEPLOY_COMMIT: ${{ github.sha }}
+          DEPLOY_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
