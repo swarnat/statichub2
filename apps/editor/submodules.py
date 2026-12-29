@@ -8,6 +8,8 @@ from io import BytesIO
 from urllib.parse import urlsplit
 
 SCP = re.compile(r"(?:[\w.-]+@)?([\w.-]+):(?!/)(\S+)", re.ASCII)
+# Wert in Git-Konfiguration: Text in Anführungszeichen, freier Text oder Kommentar bis Zeilenende.
+VALUE = re.compile(r'"([^"]*)"|([^"#;]+)|[#;].*')
 SCHEMES = {"https", "http", "ssh", "git"}
 MAX_SCAN = 500 * 1024 * 1024
 
@@ -15,6 +17,10 @@ MAX_SCAN = 500 * 1024 * 1024
 def blob_oid(data: bytes) -> str:
     # SHA-1 ist das Git-Objektformat, kein Sicherheits- oder Passwort-Hash.
     return hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
+
+
+def _value(raw: str) -> str:
+    return "".join(match[1] or match[2] or "" for match in VALUE.finditer(raw)).strip()
 
 
 def parse(data: bytes) -> dict[str, str]:
@@ -26,7 +32,7 @@ def parse(data: bytes) -> dict[str, str]:
             modules.append({})
         elif modules:
             key, _, value = line.partition("=")
-            modules[-1][key.strip().lower()] = value.strip().strip('"')
+            modules[-1][key.strip().lower()] = _value(value)
     return {item["path"]: item["url"] for item in modules if {"path", "url"} <= item.keys()}
 
 

@@ -341,6 +341,24 @@ def test_locate(url, expected):
     assert submodules.locate(url, "git.example.org", "group/site", "/gitlab") == expected
 
 
+def test_gitmodules_comments_and_quotes():
+    data = b"""# path = ignored
+[submodule "theme"] ; Kommentar
+\tpath = themes/simple # theme
+\turl = https://github.com/example/simple.git ; Quelle
+\t# url = https://evil.example.org/x/y
+[submodule "other"]
+\tpath = "themes/a#b" # Raute im Namen
+\turl = "../b.git"
+[submodule "incomplete"]
+\tpath = themes/none
+"""
+    assert submodules.parse(data) == {
+        "themes/simple": "https://github.com/example/simple.git",
+        "themes/a#b": "../b.git",
+    }
+
+
 def test_enterprise_archive(repo, server, settings):
     """Eigene GitHub-Instanz: Archiv nur vom eigenen Server oder dessen codeload-Subdomain."""
     api = "https://ghe.example.org/api/v3"
