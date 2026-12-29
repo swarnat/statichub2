@@ -2,7 +2,7 @@
 
 Dieser Branch enthält nur die Projekt-Website und hat keine gemeinsame Historie mit `main`. Bitte nicht zusammenführen.
 
-- `public/` ist der fertige Webroot aus HTML und CSS, ohne Build-Schritt.
+- `public/` ist der fertige Webroot aus HTML, CSS und einem kleinen Skript für die Lightbox, ohne Build-Schritt.
 - `public/img/` enthält Aufnahmen einer Testinstanz mit Beispieldaten (1920 × 1080).
 - `.github/workflows/statichub.yml` lädt `public/` bei jedem Push auf `website` zu `https://api.statichub.de` hoch.
 
