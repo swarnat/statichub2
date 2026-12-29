@@ -425,7 +425,11 @@ def test_invalid_discovery_does_not_replace_memory(site, project, monkeypatch, r
     site.memory = NOTES
     site.save()
     monkeypatch.setattr(text_api, "request", Mock(return_value=reply))
-    assert "Ungültige" in queue(analyze=True).error
+    probe = queue(analyze=True)
+    assert probe.error
+    assert probe.commit
+    assert probe.pages == {URL: ROOM}
+    assert "Memory unverändert" in str(probe)
     site.refresh_from_db()
     assert site.memory == NOTES
 
@@ -462,3 +466,48 @@ def test_analysis_budget(site, project, monkeypatch):
     project["build.py"] = b"binary\x00"
     with pytest.raises(git.GitError, match="UTF-8"):
         explorer.read("build.py", 0)
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        response(notes="<tool_call>\n<function=read_file>"),
+        response(notes="x" * 6001),
+        response(reason="length"),
+        response(notes=""),
+    ],
+)
+def test_summary_recovers_with_evidence_and_no_tool_history(site, project, monkeypatch, broken):
+    request = Mock(side_effect=[response(call("list_files")), broken, response()])
+    monkeypatch.setattr(text_api, "request", request)
+    probe = queue(analyze=True)
+    assert not probe.error
+    site.refresh_from_db()
+    assert site.memory == NOTES
+    assert request.call_count == 3
+    final = json.loads(request.call_args.args[1])
+    assert "tools" not in final
+    assert [m["role"] for m in final["messages"]] == ["system", "user"]
+    assert "Exploration is complete" in final["messages"][0]["content"]
+    assert "layouts/" in final["messages"][1]["content"]
+
+
+def test_static_inventory_survives_analysis_limit(site, project, monkeypatch, client):
+    project.clear()
+    project.update({f"room-{i}/index.html": b"<h1>Room</h1>" for i in range(68)})
+    site.auto_analyze = True
+    site.memory = NOTES
+    site.save()
+    site.text_profile.max_calls = 2
+    site.text_profile.save()
+    request = Mock(side_effect=[response(call("list_files")), response(reason="length")])
+    monkeypatch.setattr(text_api, "request", request)
+    probe = queue()
+    assert "abgeschnitten" in probe.error
+    assert "68 Seiten" in str(probe)
+    site.refresh_from_db()
+    assert site.memory == NOTES
+    assert not site.memory_key
+    page = client.get(reverse("portal:editor", args=[site.domain.uuid]))
+    assert "/room-67/" in page.content.decode()
+    assert request.call_count == 2

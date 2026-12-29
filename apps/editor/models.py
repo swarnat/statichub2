@@ -255,7 +255,10 @@ class RepositoryCheck(models.Model):
 
     def __str__(self) -> str:
         if self.finished:
-            return self.error or f"{len(self.pages)} Seiten · {self.commit[:12]}"
+            status = f"{len(self.pages)} Seiten · {self.commit[:12]}"
+            if self.error and self.commit:
+                return f"{status} · Memory unverändert · {self.error}"
+            return self.error or status
         return "Prüfung läuft" if self.started else "Eingereiht"
 
 

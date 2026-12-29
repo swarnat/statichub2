@@ -86,8 +86,17 @@ def inspect_project(job: RepositoryCheck) -> None:
         _, workspace, assets = reader.load(inventory, writable=frozenset())
         inventory.pages.update(inspect_site(workspace, assets))
     notes = ""
+    error = ""
     if analyze and _renew(job):
-        notes = memory.describe(repo, inventory, reader, active=lambda: _renew(job))
+        try:
+            notes = memory.describe(repo, inventory, reader, active=lambda: _renew(job))
+        except (HarnessError, GitError) as exc:
+            error = str(exc)
+    if not inventory.pages:
+        error = (
+            "Keine prüfbare HTML-Ausgabe. Build-Profil und Projektverzeichnis prüfen. " + error
+        ).strip()
+
     with transaction.atomic():
         SourceRepository.objects.select_for_update().filter(pk=repo.pk).first()
         updated = _current(job).update(
@@ -95,9 +104,7 @@ def inspect_project(job: RepositoryCheck) -> None:
             project_type=inventory.kind,
             commit=inventory.commit if inventory.pages else "",
             pages=inventory.pages,
-            error=""
-            if inventory.pages
-            else "Keine prüfbare HTML-Ausgabe. Build-Profil und Projektverzeichnis prüfen.",
+            error=error[:250],
             media_paths=inventory.media_paths,
         )
         if updated and notes:
