@@ -183,11 +183,28 @@ Bild anforderst. Der Worker wiederholt einen reservierten Aufruf nicht automatis
 
 ## Bearbeitung und Prüfung
 
-1. Richte eine HTTPS-Basisadresse für den Textdienst ein. Der Worker verwendet `POST /chat/completions` mit `max_tokens`, `tool_choice=required` und `parallel_tool_calls=true`. Der Endpunkt muss strukturierte Werkzeugaufrufe unterstützen. Ein einzelner Aufruf je Antwort genügt. Wähle das Kontextlimit passend zum Modell. Der Hub kalkuliert vorsichtig mit einem Token je Eingabebyte zuzüglich Ausgabelimit.
+1. Richte eine HTTPS-Basisadresse für den Textdienst ein. Der Worker verwendet `POST /chat/completions` mit `max_tokens`, `tool_choice=required` und `parallel_tool_calls=true`. Der Endpunkt muss strukturierte Werkzeugaufrufe unterstützen. Ein einzelner Aufruf je Antwort genügt. Wähle das Kontextlimit passend zum Modell. Der Hub [schätzt die Eingabe](#kontextverwaltung) und reserviert das Ausgabelimit.
 2. Wähle im [Portal](portal.md#ki-editor) eine Seite aus und starte **Änderung mit KI vorbereiten**. Der Textdienst erhält die englischen Vorlagen, den Auftrag, die Dialoghistorie, Medienangaben und angeforderte Quelltexte. Stelle sicher, dass der Betreiber des Dienstes diese Daten verarbeiten darf. Halte vertrauliche Inhalte aus dem Website-Verzeichnis heraus.
 3. Beantworte Rückfragen. Bei der Freigabe einer weiteren Datei gilt die Erlaubnis für genau den angezeigten Pfad im laufenden Dialog. Die Promptversionen bleiben für diesen Auftrag fest. Das Aufruflimit gilt über alle Antworten hinweg, höchstens 100 Modellaufrufe. Wenn du die Bildgenerierung aktivierst, kann die KI sie im Rahmen der Kontingente eigenständig nutzen.
 4. Kontrolliere die Quelländerungen und den Playwright-Vergleich. Öffne **Vorher**, **Nachher** und **Unterschiede** pro Gerät. Bei neuen Seiten gibt es nur **Nachher**. Bei relativen Links berücksichtigt die Prüfung das erste `<base href>` der jeweiligen Seite. Neue Fehler wie fehlende lokale Links und JavaScript-Ausnahmen sperren die Übernahme. Fordere im Dialog eine Korrektur an. Du kannst weitere Bilder und PDF-Dateien mitsenden. Der Textdienst erhält bei der nächsten Antwort bis zu 20 Befunde zu neuen Fehlern und unerwarteten Änderungen. Scheitert der Browserdienst, kannst du die Prüfung nach der Fehlerbehebung erneut starten.
 5. Die Git-Arbeitskopie ist auf 100 MiB begrenzt. Für den Vergleich gelten die Seiten- und Pixelgrenzen des [visuellen Reviews](review.md). Pro Vorschlag werden höchstens 100 MiB Aufnahmen gespeichert. PostgreSQL enthält auch private Entwürfe, Medien, Dialoge und Diffs. Berücksichtige das bei Speicherplanung und Sicherungen.
+
+## Kontextverwaltung
+
+Bei der Bearbeitung zerlegt ein lokaler Tokenizer den Text in kurze Wortteile, Zahlen und Satzzeichen. Die Schätzung umfasst auch Werkzeuge, System-Prompt, Dialog, Projekt-Memory und Referenzbilder. Ein Puffer von 15 % auf den Text und die vom Dienst gemeldeten Eingabetoken helfen, Unterschätzungen während einer Runde zu korrigieren. Je nach Modell und Chatformat kann der tatsächliche Bedarf abweichen.
+
+Im **Textprofil** sind folgende Werte voreingestellt.
+
+| Einstellung | Standard | Wirkung |
+|---|---|---|
+| Kontext automatisch komprimieren | Aktiv | Entfernt überholte Leseergebnisse und fasst ältere Werkzeugaufrufe lokal zusammen. |
+| Komprimierung ab | 75 % | Der Hub versucht, die jüngste Werkzeuggruppe vollständig zu behalten. Die reservierte Ausgabe kann die Verdichtung früher auslösen. |
+| Geschätzte Token je Werkzeugergebnis | 4.000 | Begrenzt Leseergebnisse. Parallele Abrufe teilen sich den verfügbaren Platz. |
+| Zeilen je Lesevorgang | 200 | Längere Dateien und sehr lange Einzelzeilen kann das Modell abschnittsweise lesen. |
+
+Die Zusammenfassung kostet keinen Modellaufruf. Sie enthält eine begrenzte Liste von Arbeitsschritten mit Pfaden und Status. Auftrag, Dialog, Projekt-Memory, erlaubte Dateien, Referenzbilder und die Arbeitskopie bleiben erhalten. Bei der Suche erhält das Modell Treffer mit Zeilennummern und Ausschnitten. Die vollständige Ersetzung einer Datei setzt voraus, dass das Modell sie zuvor vollständig und zusammenhängend gelesen hat.
+
+Prüfe bei einer Fehlermeldung im **KI-Protokoll** zuerst den Grundbedarf. Belegen bereits Auftrag, Anweisungen, Dialog, Werkzeugdefinitionen und Bilder den verfügbaren Kontext, hilft die Zusammenfassung der Werkzeugaufrufe nicht weiter. Dann kleinere Aufträge, weniger Referenzbilder oder ein Modell mit größerem Kontext wählen. Die Einstellungen gelten für die Bearbeitung, die Projektanalyse hat eigene Grenzen.
 
 ## KI-Protokoll
 

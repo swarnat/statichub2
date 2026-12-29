@@ -309,3 +309,4 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Private Referenzbilder für Vision-Textprofile am Entwurf und im Dialog. Prüfung, Größenbegrenzung, Metadatenentfernung, getrennte Modellübergabe und Ausschluss vom Git-Export getestet.
 - [x] Fehlgeschlagene KI-Runde mit bisherigem Dialog und letztem Vorschlag wiederholen. Angepasste Modellgrenzen, Doppelklick, Git-Stand, Rechte und Verbrauch prüfen.
 - [x] KI-Protokoll je Editor-Dialog mit Metadaten, verschlüsselter Admin-Diagnose, Aufbewahrung, Zugriffstests und JSON-Export.
+- [x] Kontext pro Bearbeitung schätzen, Leseergebnisse und Suche paginieren, ältere Werkzeuggruppen lokal verdichten. Große HTML-Datei und fortlaufende Teilzugriffe getestet.

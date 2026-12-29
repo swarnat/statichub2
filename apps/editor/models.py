@@ -106,6 +106,22 @@ class InferenceProfile(Connection):
         "Aufbewahrung in Tagen", default=7, validators=[MinValueValidator(1), MaxValueValidator(90)]
     )
 
+    auto_compact = models.BooleanField("Kontext automatisch komprimieren", default=True)
+    compact_percent = models.PositiveSmallIntegerField(
+        "Komprimierung ab (%)",
+        default=75,
+        validators=[MinValueValidator(25), MaxValueValidator(95)],
+    )
+    tool_tokens = models.PositiveIntegerField(
+        "Geschätzte Token je Werkzeugergebnis",
+        default=4000,
+        validators=[MinValueValidator(256), MaxValueValidator(32000)],
+    )
+    read_lines = models.PositiveSmallIntegerField(
+        "Zeilen je Lesevorgang",
+        default=200,
+        validators=[MinValueValidator(1), MaxValueValidator(2000)],
+    )
     supports_vision = models.BooleanField(
         "Unterstützt Bildeingaben (Vision)",
         default=False,

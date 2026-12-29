@@ -34,6 +34,7 @@ def test_debug_filters(client, site, data, settings, admin_client):
     output = trace.export(entry, debug=True)
     assert "private" not in str(output)
     assert "abcde" not in str(output)
+    assert log.factor == 1.15
     assert output["input"] == 12
     assert output["output"] == 9
     assert (

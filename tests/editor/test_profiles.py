@@ -36,6 +36,10 @@ def test_profile_secrets(admin_client, settings):
         "max_output": 500,
         "trace_mode": "metadata",
         "trace_days": 7,
+        "auto_compact": "on",
+        "compact_percent": 75,
+        "tool_tokens": 4000,
+        "read_lines": 200,
         "credential": "test-value",
     }
     assert admin_client.post(url, data).status_code == 302

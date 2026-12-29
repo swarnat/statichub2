@@ -83,6 +83,10 @@ class Workspace:
     def list_files(self) -> list[str]:
         return sorted(self._files)
 
+    def peek(self, path: str) -> Source:
+        """Suche ohne Lesebestätigung für Schreibwerkzeuge."""
+        return self._files[path]
+
     def read_file(self, path: str) -> Source:
         file = self._files[path]
         self._read[path] = file.sha256

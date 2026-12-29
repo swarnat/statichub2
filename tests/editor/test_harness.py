@@ -40,7 +40,7 @@ from apps.reviews.browser_slot import BROWSER_LOCK
 from apps.reviews.compare import parse_structure
 
 
-def call(name: str, **args: str) -> Json:
+def call(name: str, **args: str | int) -> Json:
     return {
         "id": "step",
         "type": "function",
@@ -768,6 +768,7 @@ def test_retry_context_with_saved_proposal(site, url, setup_run, client, data, m
     run.refresh_from_db()
     assert run.state == "failed"
     assert "Kontextlimit" in run.error
+    assert run.traces.latest("pk").info["sent"] is False
     assert "Erneut versuchen" in client.get(url).content.decode()
     retry = {"action": "retry", "turn": run.turn}
     site.text_profile.max_context *= 2
@@ -903,3 +904,43 @@ def test_protocol_guard(site, url, client, setup_run, data):
     client.force_login(other)
     link = reverse("portal:editor_trace", args=[site.domain.uuid, run.pk])
     assert client.get(link).status_code == 404
+
+
+def test_compact_large_html(site, url, setup_run, client, data, monkeypatch):
+    calls, responses, _ = setup_run
+    site.text_profile.max_context = 12000
+    site.text_profile.max_output = 1500
+    site.text_profile.compact_percent = 35
+    site.text_profile.read_lines = 10
+    site.text_profile.save()
+    path = "contact/index.html"
+    body = "<section>Restaurant und Hotel</section>\n" * 5000 + "<footer>Alt</footer>"
+    reader = Mock()
+    monkeypatch.setattr("apps.editor.agent.GitReader", Mock(return_value=reader))
+    reader.checkout.return_value = (
+        setup_run[2],
+        Workspace({path: body}, writable=None),
+        {},
+    )
+    run = start(client, url, data)
+    responses.extend(
+        [
+            call("list_files", directory="contact"),
+            call("search_text", text="footer", path=path),
+            call("read_file", path=path, start_line=5001, end_line=5001),
+            call("replace_text", path=path, old="Alt", new="Neu"),
+            *[call("read_file", path=path, start_line=i) for i in range(1, 151, 10)],
+            call("finish", summary="Fertig."),
+        ]
+    )
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "ready", run.error
+    assert run.suggestions.get().changes[path] == body.replace("Alt", "Neu")
+    assert "5001" in calls[2]["messages"][-1]["content"]
+    assert "Restaurant" not in calls[3]["messages"][-1]["content"]
+    assert "<footer>Alt</footer>" in calls[3]["messages"][-1]["content"]
+    assert "Kontext komprimiert" in client.get(url).content.decode()
+    assert run.traces.filter(info__has_key="removed_groups").exists()
+    assert all(t.info["estimate"] <= 10500 for t in run.traces.all())
+    assert data["instruction"] in calls[-1]["messages"][1]["content"]

@@ -1,7 +1,12 @@
 {% if traces %}
   {% url 'portal:editor_trace' domain.uuid run.pk as trace_url %}
   <details class="editor-trace"{% if run.busy %} open{% endif %}>
-    <summary>KI-Protokoll · {{ traces|length }} Einträge</summary>
+    <summary>
+      KI-Protokoll · {{ traces|length }} Einträge
+      {% with latest=traces.last.info %}
+        {% if latest.estimate %}· Letzte Eingabe ca. {{ latest.estimate }} / {{ latest.limit }} Token ({{ latest.percent }} %){% endif %}
+      {% endwith %}
+    </summary>
     <p><a href="{{ trace_url }}" download>Protokoll als JSON herunterladen</a></p>
     {% for item in traces %}
       <details>
@@ -10,10 +15,17 @@
           {% if item.info.error %}· Fehler{% endif %}
           {% if item.info.tools %}· {{ item.info.tools|join:", " }}{% endif %}
         </summary>
+        {% if item.info.removed_groups %}<p>Kontext komprimiert · {{ item.info.removed_groups }} Werkzeuggruppen zusammengefasst · ca. {{ item.info.before }} → {{ item.info.estimate }} Token</p>{% endif %}
+        {% if item.info.obsolete_saved %}<p>Veraltete Dateiinhalte entfernt · ca. {{ item.info.obsolete_saved }} Token</p>{% endif %}
         {% if item.info.result_bytes %}<p>Letzte Werkzeugergebnisse in Bytes · {{ item.info.result_bytes|join:", " }}</p>{% endif %}
         {% if item.info.estimate %}
+          <meter value="{{ item.info.estimate }}"
+                 min="0"
+                 max="{{ item.info.limit }}"
+                 aria-label="Geschätzte Kontextauslastung">{{ item.info.percent }} %</meter>
           <p>Geschätzte Eingabe {{ item.info.estimate }} / {{ item.info.limit }} Token ({{ item.info.percent }} %) · {{ item.info.reserved }} für die Ausgabe reserviert · {{ item.info.size|filesizeformat }}</p>
         {% endif %}
+        {% if item.info.fixed %}<p>Davon Grundbedarf für Auftrag, Dialog, Werkzeuge und {{ item.info.reference_count }} Referenzbilder · ca. {{ item.info.fixed }} Token</p>{% endif %}
         {% if item.info.sent %}
           <p>Gemeldete Token · Eingabe {{ item.info.input|default_if_none:"–" }} · Ausgabe {{ item.info.output|default_if_none:"–" }} · Gesamt {{ item.info.total|default_if_none:"–" }}</p>
         {% else %}

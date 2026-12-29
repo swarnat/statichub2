@@ -12,6 +12,7 @@ from django.utils import timezone
 from apps.functions.crypto import decrypt, encrypt
 from apps.functions.errors import FunctionError
 
+from .budget import DEFAULT_FACTOR
 from .harness import HarnessError, Json
 from .models import EditRun, EditTrace, InferenceProfile
 
@@ -62,6 +63,8 @@ class Trace:
     def __init__(self, run: EditRun, profile: InferenceProfile) -> None:
         self.run = run
         self.profile = profile
+        self.factor = DEFAULT_FACTOR
+        self.available = 0
         self.started = monotonic()
         self.details: Json = {}
         self.info: Json = {
@@ -74,11 +77,13 @@ class Trace:
     def results(self, messages: list[Json]) -> None:
         sizes = []
         for message in reversed(messages):
-            if message.get("role") != "tool":
+            if message.get("role") != "tool" or not isinstance(message.get("content"), str):
                 break
             sizes.append(len(message["content"].encode()))
         if sizes:
             self.info["result_bytes"] = sizes[::-1]
+            if self.profile.trace_mode == InferenceProfile.Logging.DEBUG:
+                self.details["last_results"] = [m["content"] for m in messages[-len(sizes) :]]
 
     def prepare(self, payload: Json, estimate: int, size: int) -> None:
         self.info.update(
@@ -95,6 +100,11 @@ class Trace:
             output=_count(usage, "completion_tokens"),
             total=_count(usage, "total_tokens"),
         )
+        actual = self.info["input"]
+        if actual and self.info.get("estimate"):
+            self.factor = max(
+                self.factor, min(4.0, self.factor * actual / self.info["estimate"] * 1.05)
+            )
         self.details["response"] = {
             key: message[key] for key in ("content", "tool_calls", "refusal") if key in message
         }
