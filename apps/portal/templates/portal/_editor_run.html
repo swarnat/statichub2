@@ -10,7 +10,19 @@
     <p><strong>{% if entry.role == "user" %}Du{% else %}KI{% endif %}</strong><br>{{ entry.content|linebreaksbr }}</p>
   {% endfor %}
   {% if not publication %}
-    {% if run.state == "scope" or run.state == "question" or run.state == "ready" %}
+    {% if run.state == "failed" %}
+      <form method="post"
+            action="{{ editor_url }}"
+            hx-post="{{ editor_url }}"
+            hx-target="#domain-content"
+            hx-swap="outerHTML">
+        {% csrf_token %}
+        <input type="hidden" name="turn" value="{{ run.turn }}">
+        <input type="hidden" name="action" value="retry">
+        <p>Der Editor wiederholt die letzte Eingabe mit dem bisherigen Dialog und dem letzten gespeicherten Stand. Dabei können weitere Kosten entstehen.</p>
+        <button type="submit">Erneut versuchen</button>
+      </form>
+    {% elif run.state == "scope" or run.state == "question" or run.state == "ready" %}
       <form method="post"
             class="stack"
             enctype="multipart/form-data"
