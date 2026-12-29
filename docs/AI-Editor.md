@@ -110,7 +110,12 @@ Archive und Programme ablehnen. Standardlimits sind 20 MB je Datei, 100 MB und
 Dateinamen normalisieren, um einen Hash ergänzen und Kollisionen prüfen.
 Für den Webroot `public/` liegt ein Bild etwa in `public/media/team-a83f21.jpg`.
 Der Harness erhält `/media/team-a83f21.jpg`, Originalname, Typ, Herkunft,
-optionale Beschreibung und Bildmaße. Keine Binärdaten an das Textmodell senden.
+optionale Beschreibung und Bildmaße. Für Website-Medien keine Binärdaten an das Textmodell senden.
+
+Bei Vision-fähigem Textprofil bis zu vier private Referenzbilder gesondert
+am Entwurf verwalten. Der Gateway ergänzt geprüfte JPEG-Daten ohne Metadaten
+erst beim Aufruf des Textmodells. Keine Übergabe an Runner oder Git.
+Vorlagen bei Übernahme oder Verwerfen des Entwurfs löschen.
 
 Eine separat konfigurierbare Bild-API nutzt zunächst `/v1/images/generations`.
 Englischen Bildprompt, Zweck, Formatwunsch und Namen entgegennehmen. Der Worker

@@ -306,3 +306,4 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [ ] Abnahme am tatsächlichen Hotel-Repository inklusive CI-Ausgabe und Vergleich der Hugo-Version.
 - [x] PR #33 · Auch entfallene generierte Hugo-Seiten sperren, Git-Dateiauswahl und Textprüfung auslagern und HTML-Endungen zentral halten.
 - [x] Geprüfte Seiten bei KI-Analysefehlern behalten, Abschluss von Lesewerkzeugen trennen und mit den 68 statischen Hotelseiten an Qwen prüfen.
+- [x] Private Referenzbilder für Vision-Textprofile am Entwurf und im Dialog. Prüfung, Größenbegrenzung, Metadatenentfernung, getrennte Modellübergabe und Ausschluss vom Git-Export getestet.

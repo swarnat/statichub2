@@ -37,8 +37,9 @@
       <p>{{ form.location.label_tag }} {{ form.location }} {{ form.location.errors }}</p>
       <p>{{ form.title.label_tag }} {{ form.title }} {{ form.title.errors }}</p>
       <p>{{ form.instruction.label_tag }} {{ form.instruction }} {{ form.instruction.errors }}</p>
+      {% include "portal/_editor_references.html" %}
       <fieldset class="editor-media">
-        <legend>Bilder und Dokumente</legend>
+        <legend>Bilder und Dokumente für die Website</legend>
         <label for="editor-files">Dateien hinzufügen</label>
         <input id="editor-files"
                type="file"

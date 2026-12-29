@@ -113,7 +113,9 @@ def execute(job: Publication) -> None:
     writer = Publisher(repo, job, guard)
     if job.number:
         merged = writer.merge()
-        current.update(state=Publication.State.MERGED, merged=merged)
+        with transaction.atomic():
+            if current.update(state=Publication.State.MERGED, merged=merged):
+                run.draft.references.all().delete()
     else:
         head, number = writer.prepare(files)
         current.update(state=Publication.State.OPEN, head=head, number=number)

@@ -17,7 +17,7 @@ from .generation import generate_image, remaining
 from .git import GitError, GitReader
 from .harness import MAX_CALLS_PER_REPLY, MAX_TURNS, HarnessError, Json, parse_call, restore
 from .image_api import ImageError, UncertainImageError
-from .media import list_media
+from .media import list_media, reference_urls
 from .models import (
     EditDraft,
     EditReview,
@@ -26,6 +26,7 @@ from .models import (
     EditSuggestion,
     PromptVersion,
     Purpose,
+    ReferenceImage,
     RepositoryCheck,
     SourceRepository,
 )
@@ -93,6 +94,7 @@ def authorize(run: EditRun, state: str = EditRun.State.RUNNING) -> SourceReposit
 
 class Gateway:
     def __init__(self, run: EditRun, *, images: bool) -> None:
+        self.references = reference_urls(run.draft)
         self.run = run
         self.images = images
         self.image_args: dict[str, str] | None = None
@@ -108,7 +110,9 @@ class Gateway:
         self.run.calls += 1
         if not _active(self.run).update(calls=self.run.calls, heartbeat=timezone.now()):
             raise HarnessError("Auftrag nicht mehr aktuell.")
-        calls, tokens = text_api.complete(repo.text_profile, event["messages"], images=self.images)
+        calls, tokens = text_api.complete(
+            repo.text_profile, event["messages"], images=self.images, references=self.references
+        )
         self.run.tokens += tokens
         _active(self.run).update(tokens=self.run.tokens)
         self.image_args = None
@@ -264,6 +268,7 @@ def _claim_run() -> EditRun | None:
         EditRun.objects.select_related("draft", "draft__author", "draft__domain")
         .select_for_update(skip_locked=True, of=("self",))
         .filter(state=EditRun.State.QUEUED)
+        .exclude(draft_id__in=ReferenceImage.objects.filter(finished=None).values("draft_id"))
         .order_by("requested")
         .first()
     )
