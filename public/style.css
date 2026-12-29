@@ -130,3 +130,4 @@ body:has(.lightbox[open]) { overflow: hidden; }
 .legal { row-gap: 18px; font-size: 17px; }
 address { font-style: normal; }
 address a { color: inherit; }
+#open-source .pair a { color: inherit; font-weight: 700; }
