@@ -31,6 +31,7 @@ def configuration(repo: SourceRepository) -> Json:
         ],
         "project_type": repo.project_type
         or (repo.probe.project_type if hasattr(repo, "probe") else ""),
+        **({"vision": True} if text.supports_vision else {}),
         "memory": repo.memory,
         "instructions": repo.instructions,
         "text": [
@@ -58,7 +59,7 @@ def start_run(repo: SourceRepository, draft: EditDraft, probe: RepositoryCheck) 
     """Nur nach validierter Formularübernahme unter Repository-Sperre."""
     if ImageRequest.objects.filter(draft=draft, finished=None).exists():
         raise ValidationError("Bitte die laufende Bildanfrage abwarten.")
-    if draft.media.exclude(error="").exists():
+    if draft.media.exclude(error="").exists() or draft.references.exclude(error="").exists():
         raise ValidationError("Abgelehnte Dateien zuerst entfernen.")
     if draft.scope == EditDraft.Scope.NEW:
         target = new_page_path(draft.path)

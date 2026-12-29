@@ -199,3 +199,56 @@ def test_pdf_links():
         inspect_media.check_annotation(link)
     with pytest.raises(inspect_media.InvalidMediaError):
         inspect_media.check_annotation(DictionaryObject())
+
+
+def test_reference_validation(client, site, data, settings):
+    url = reverse("portal:editor", args=[site.domain.uuid])
+
+    def submit(*names: str) -> str:
+        files = [SimpleUploadedFile(name, picture()) for name in names]
+        return str(client.post(url, {**data, "references": files}).content.decode())
+
+    assert 'name="references"' not in client.get(url).content.decode()
+    assert "keine Referenzbilder" in submit("test.png")
+    site.text_profile.supports_vision = True
+    site.text_profile.save()
+    assert "JPEG, PNG und WebP" in submit("doc.pdf")
+    assert "Höchstens 4" in submit(*["test.png"] * 5)
+    settings.EDITOR_MEDIA_TOTAL_BYTES = len(picture()) - 1
+    assert "Gesamtlimit" in submit("test.png")
+    assert not EditDraft.objects.exists()
+    settings.EDITOR_MEDIA_TOTAL_BYTES = 10000
+    submit("wrong.jpg", "ok.png")
+    draft = EditDraft.objects.get()
+    with pytest.raises(ValidationError):
+        media.reference_urls(draft)
+    assert worker.run_next_job()
+    assert worker.run_next_job()
+    invalid, valid = draft.references.order_by("pk")
+    assert invalid.error
+    assert not invalid.payload
+    assert str(valid) == "ok.png"
+    assert "Prüfung fehlgeschlagen" in client.get(url).content.decode()
+    data["version"] = draft.updated.isoformat()
+    assert "Abgelehnte Dateien" in client.post(url, {**data, "action": "start"}).content.decode()
+    assert client.post(url, {**data, "remove_reference": invalid.pk}).status_code == 302
+    assert len(media.reference_urls(draft)) == 1
+    draft.refresh_from_db()
+    assert (
+        client.post(url, {"action": "discard", "version": draft.updated.isoformat()}).status_code
+        == 302
+    )
+    assert not type(valid).objects.exists()
+
+
+def test_reference_formats():
+    with pytest.raises(inspect_media.InvalidMediaError):
+        inspect_media.reference_jpeg(b"pdf", "application/pdf")
+    buf = BytesIO()
+    Image.new("RGB", (4, 4)).save(
+        buf, "PNG", save_all=True, append_images=[Image.new("RGB", (4, 4), "blue")]
+    )
+    animated = buf.getvalue()
+    with pytest.raises(inspect_media.InvalidMediaError):
+        inspect_media.reference_jpeg(animated, "image/png")
+    assert inspect_media.reference_jpeg(picture("WEBP"), "image/webp").startswith(b"\xff\xd8")

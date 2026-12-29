@@ -5,7 +5,7 @@ import resource
 import sys
 from io import BytesIO
 
-from PIL import Image
+from PIL import Image, ImageOps
 from pypdf import PdfReader
 from pypdf.generic import DictionaryObject
 
@@ -80,11 +80,32 @@ def inspect_media(data: bytes, mime: str) -> tuple[int | None, int | None]:
     raise InvalidMediaError
 
 
+def reference_jpeg(data: bytes, mime: str) -> bytes:
+    if mime not in {"image/jpeg", "image/png", "image/webp"}:
+        raise InvalidMediaError
+    inspect_media(data, mime)
+    with Image.open(BytesIO(data)) as image:
+        if getattr(image, "is_animated", False):
+            raise InvalidMediaError
+        image.thumbnail((1536, 1536), Image.Resampling.LANCZOS)
+        ImageOps.exif_transpose(image, in_place=True)
+        pixels = image.convert("RGBA")
+        clean = Image.new("RGB", image.size, "white")
+        clean.paste(pixels, mask=pixels.getchannel("A"))
+        output = BytesIO()
+        clean.save(output, "JPEG", quality=90)
+        return output.getvalue()
+
+
 def main() -> None:
     memory = 512 * 1024 * 1024
     resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
     resource.setrlimit(resource.RLIMIT_CPU, (8, 8))
-    result = inspect_media(sys.stdin.buffer.read(), sys.argv[1])
+    data = sys.stdin.buffer.read()
+    if sys.argv[2:] == ["reference"]:
+        sys.stdout.buffer.write(reference_jpeg(data, sys.argv[1]))
+        return
+    result = inspect_media(data, sys.argv[1])
     sys.stdout.write(json.dumps(result))
 
 

@@ -28,6 +28,8 @@ Bei [Template-Projekten](editor.md#template-projekte) wählst du eine vorhandene
 
 Du kannst [Bilder und PDF-Dateien](editor.md#medien-in-auftragsentwurfen) mitspeichern. Nach der Prüfung durch den Editor-Worker siehst du die privaten Medien und die vorgesehenen Website-Pfade.
 
+Bei aktiviertem Vision-Modell kannst du unter **Referenzbilder · nur als Vorlage** Screenshots oder Entwürfe mitgeben. Schreibe zum Beispiel „Übernimm den Aufbau aus Bild 1 und die Farben aus Bild 2“. Die KI erhält die Bilder bei jeder Bearbeitung. Sie werden [privat gespeichert](editor.md#private-referenzbilder) und gelangen nicht in die Website. Du kannst Vorlagen auch bei Rückfragen ergänzen oder entfernen. Die Nummerierung folgt der Reihenfolge der verbleibenden Bilder.
+
 Ist ein Bildprofil mit freiem Kontingent eingerichtet, kannst du [ein Bild generieren lassen](editor.md#bilder-generieren). Bei aktiviertem Bildschalter kann die KI auch während der Bearbeitung selbstständig kostenpflichtige Bilder innerhalb des Kontingents anfordern.
 
 Mit **Änderung mit KI vorbereiten** startest du die Bearbeitung. Beantworte Rückfragen und erlaube weitere Dateien nur bei Bedarf. Prüfe anschließend den Quellvergleich und die Playwright-Aufnahmen. Über **Weitere Änderung** kannst du Korrekturen anfordern. **Dialog und Vorschläge verwerfen** behält den Auftragsentwurf und seine Medien. Externe Git-Änderungen bleiben bestehen.

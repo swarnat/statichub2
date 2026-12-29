@@ -96,9 +96,9 @@ Die folgenden Grenzen für [Editor-Medien](editor.md#medien-in-auftragsentwurfen
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `STATICHUB_EDITOR_MEDIA_COUNT` | `20` | Dateien pro Entwurf |
+| `STATICHUB_EDITOR_MEDIA_COUNT` | `20` | Website-Medien pro Entwurf, zusätzlich bis zu vier [Referenzbilder](editor.md#private-referenzbilder) |
 | `STATICHUB_EDITOR_MEDIA_FILE_BYTES` | `20971520` | 20 MiB je Datei |
-| `STATICHUB_EDITOR_MEDIA_TOTAL_BYTES` | `104857600` | 100 MiB insgesamt je Entwurf |
+| `STATICHUB_EDITOR_MEDIA_TOTAL_BYTES` | `104857600` | 100 MiB insgesamt je Entwurf einschließlich Referenzbilder |
 
 #### Eigene Hostnamen
 

@@ -123,6 +123,16 @@ Bei dauerhaftem Status **Eingereiht** prüfe den Worker mit
 prüfe das Zugriffstoken und seine Rechte. Bei HTTP 404 prüfe auch Projekt,
 Zielbranch und Website-Verzeichnis. Der Worker folgt keinen Weiterleitungen.
 
+## Private Referenzbilder
+
+Aktiviere im **Textprofil** die Option **Unterstützt Bildeingaben (Vision)**, wenn Modell und Endpunkt bei Chat Completions Bilder als `image_url` mit eingebetteten JPEG-Daten und gleichzeitig Werkzeugaufrufe unterstützen. Standardmäßig ist die Option aus. Ein Bildgenerierungsprofil ist dafür nicht erforderlich.
+
+Im Portal können Bearbeitende bis zu vier Standbilder (JPEG, PNG, WebP) pro Entwurf hochladen, auch bei Rückfragen und Korrekturen. Der Worker prüft die Bilder, korrigiert die Ausrichtung, begrenzt die lange Seite auf 1.536 Pixel und ersetzt das Original durch ein JPEG ohne Metadaten. Die Größenlimits für einzelne Dateien und den gesamten Entwurf gelten gemeinsam mit Website-Medien.
+
+Beim Speichern geht noch keine Anfrage an die KI. Bei der Bearbeitung erhält der Textdienst mit **jedem Modellaufruf** die geprüften Vorlagen in Upload-Reihenfolge. Das kann Kosten verursachen. Der Hub veranschlagt je Bild 2.048 Kontexttoken. Der tatsächliche Verbrauch hängt vom Modell ab. Prüfe vorab, welche Daten der Anbieter verarbeiten und speichern darf.
+
+Die Vorlagen bleiben außerhalb von Git, Website, Arbeitsverzeichnis des Runners und Bildgenerierungsdienst. Sie gehören zum privaten Entwurf in PostgreSQL und bleiben beim Zurücksetzen des Dialogs erhalten. Entferne sie einzeln oder verwirf den Entwurf. Nach erfolgreicher Übernahme über den Hub löscht er die Vorlagen automatisch. Bereits erstellte Backups bleiben davon unberührt.
+
 ## Medien in Auftragsentwürfen
 
 Unter **Bilder und Dokumente** kannst du mehrere JPEG-, PNG-, GIF-, WebP- und

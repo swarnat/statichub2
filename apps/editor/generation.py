@@ -98,6 +98,7 @@ def _attach(draft: EditDraft, usage: ImageUsage, item: EditMedia) -> None:
     if not probe or item.path in probe.media_paths or current.media.filter(path=item.path).exists():
         raise ImageError("Git-Stand oder Medienpfad hat sich geändert.")
     total = current.media.aggregate(total=Sum("size"))["total"] or 0
+    total += current.references.aggregate(total=Sum("size"))["total"] or 0
     if (
         current.media.count() >= settings.EDITOR_MEDIA_COUNT
         or total + item.size > settings.EDITOR_MEDIA_TOTAL_BYTES

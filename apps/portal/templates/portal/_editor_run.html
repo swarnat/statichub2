@@ -31,7 +31,8 @@
             <label for="editor-answer">{% if run.state == "ready" %}Weitere Änderung{% else %}Deine Antwort{% endif %}</label>
             <textarea id="editor-answer" name="answer" required rows="3" maxlength="8000"></textarea>
           </p>
-          <label for="editor-more-media">Weitere Bilder oder PDF-Dateien</label>
+          {% include "portal/_editor_references.html" %}
+          <label for="editor-more-media">Weitere Bilder oder PDF-Dateien für die Website</label>
           <input type="file"
                  id="editor-more-media"
                  name="media"

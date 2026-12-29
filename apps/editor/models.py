@@ -90,6 +90,11 @@ class Connection(models.Model):
 
 
 class InferenceProfile(Connection):
+    supports_vision = models.BooleanField(
+        "Unterstützt Bildeingaben (Vision)",
+        default=False,
+        help_text="Erlaubt private Referenzbilder in Chat Completions mit Werkzeugaufrufen.",
+    )
     name = models.CharField("Name", unique=True, max_length=100)
     model = models.CharField("Modell", max_length=160)
     timeout = models.PositiveIntegerField(
@@ -292,6 +297,22 @@ class EditDraft(models.Model):
 
     def __str__(self) -> str:
         return f"{self.domain} · {self.get_scope_display()}"
+
+
+class ReferenceImage(models.Model):
+    """Private visuelle Vorlage ohne Website-Pfad oder Download-URL."""
+
+    draft = models.ForeignKey(EditDraft, on_delete=models.CASCADE, related_name="references")
+    original_name = models.CharField(max_length=255)
+    mime = models.CharField(max_length=64)
+    size = models.PositiveIntegerField()
+    payload = models.BinaryField()
+    started = models.DateTimeField(null=True)
+    finished = models.DateTimeField(null=True)
+    error = models.CharField(max_length=200, blank=True)
+
+    def __str__(self) -> str:
+        return self.original_name
 
 
 class EditMedia(models.Model):

@@ -23,7 +23,7 @@ from apps.domains.models import DeployToken, Domain, DomainMembership
 from apps.domains.permissions import DomainPermission, has_domain_permission, visible_domains
 from apps.editor.forms import DraftForm
 from apps.editor.generation import enqueue_image, remaining
-from apps.editor.media import update_media
+from apps.editor.media import MAX_REFERENCES, update_media
 from apps.editor.models import (
     EditDraft,
     EditMedia,
@@ -740,7 +740,7 @@ def _dialog_action(request: HttpRequest, draft: EditDraft | None) -> None:
 def _reply_with_media(request: HttpRequest, run: EditRun) -> None:
     action = request.POST.get("action", "")
     reply(run, request.POST.get("turn", ""), action, request.POST.get("answer", ""))
-    if action == "answer" and request.FILES:
+    if action == "answer" and (request.FILES or "remove_reference" in request.POST):
         probe = RepositoryCheck.objects.filter(
             repository__domain=run.draft.domain, commit=run.draft.commit
         ).first()
@@ -785,6 +785,11 @@ def _draft_context(request: HttpRequest, domain: Domain, *, submit: bool = False
     probe = RepositoryCheck.objects.filter(repository=repo).first()
     draft = EditDraft.objects.filter(domain=domain, author_id=request.user.pk).first()
     context: dict[str, Any] = {"probe": probe, "draft": draft, "no_store": True}
+    context.update(
+        vision=repo.text_profile.supports_vision,
+        reference_limit=MAX_REFERENCES,
+        references=draft.references.defer("payload").order_by("pk") if draft else [],
+    )
     run = EditRun.objects.filter(draft=draft).first() if draft else None
     if submit and request.POST.get("action") in {
         "answer",

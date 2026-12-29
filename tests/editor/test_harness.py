@@ -1,5 +1,6 @@
 """Echte Unix-Socket-Kommunikation mit simulierten Git- und Modellantworten."""
 
+import base64
 import json
 import subprocess
 import sys
@@ -409,6 +410,10 @@ def reviewed(proposal, monkeypatch):
 
 def test_publish_portal(reviewed, client, url):
     proposal, shot, writer = reviewed
+    draft = proposal.suggestion.run.draft
+    draft.references.create(
+        original_name="mock.jpg", mime="image/jpeg", size=1, payload=b"x", finished=timezone.now()
+    )
     post = {"action": "publish", "turn": proposal.suggestion.turn}
     assert client.post(url, post).status_code == 403
     DomainMembership.objects.update(can_publish_source=True)
@@ -432,6 +437,7 @@ def test_publish_portal(reviewed, client, url):
     client.post(url, post)
     assert worker.run_next_job()
     assert Publication.objects.get().merged == "c" * 40
+    assert not draft.references.exists()
     assert "Ins Repository übernommen" in client.get(url).content.decode()
     client.post(url, post)
     assert not worker.run_next_job()
@@ -674,3 +680,67 @@ def test_new_template_page_stops_before_inference(url, setup_run, client, data, 
     assert run.state == "failed"
     assert "_pages" in run.error
     assert not calls
+
+
+def test_private_references_in_dialog(site, url, setup_run, client, data):
+    calls, responses, _ = setup_run
+    site.text_profile.supports_vision = True
+    site.text_profile.save()
+    assert 'name="references"' in client.get(url).content.decode()
+    picture = BytesIO()
+    exif = Image.Exif()
+    exif[270] = "private metadata"
+    Image.effect_noise((2000, 400), 90).save(picture, "PNG", exif=exif)
+    run = start(
+        client, url, {**data, "references": SimpleUploadedFile("secret.png", picture.getvalue())}
+    )
+    assert not agent.run_next_edit()
+    responses.append(call("ask_user", question="Auch mobil?"))
+    assert worker.run_next_job()
+    assert not calls
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "question"
+    assert "secret.png" in client.get(url).content.decode()
+    content = calls[0]["messages"][1]["content"]
+    assert json.loads(content[0]["text"])["media"] == []
+    assert content[1]["type"] == "image_url"
+    uri = content[1]["image_url"]["url"]
+    assert uri.startswith("data:image/jpeg;base64,")
+    with Image.open(BytesIO(base64.b64decode(uri.split(",")[1]))) as image:
+        assert image.size == (1536, 307)
+        assert not image.getexif()
+    assert "secret.png" not in json.dumps(calls)
+    assert not run.draft.media.exists()
+    post = {"turn": run.turn, "action": "answer", "answer": "Ja, wie Bild 2."}
+    assert (
+        client.post(
+            url, {**post, "references": SimpleUploadedFile("mobile.png", picture.getvalue())}
+        ).status_code
+        == 302
+    )
+    responses.extend(
+        [
+            call("read_file", path="contact/index.html"),
+            call("replace_text", path="contact/index.html", old="Hello", new="Hallo"),
+            call("finish", summary="Erledigt."),
+        ]
+    )
+    assert worker.run_next_job()
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "ready"
+    assert "base64" not in json.dumps(run.dialog)
+    for request in calls[1:]:
+        assert request["messages"][1]["content"][1:] == [content[1], content[1]]
+    assert review.changes(EditReview.objects.get()) == {"contact/index.html": b"Hallo"}
+
+
+def test_only_gateway_can_attach_references(site):
+    with pytest.raises(HarnessError, match="Nachrichtenformat"):
+        text_api.complete(site.text_profile, [{"role": "user", "content": []}], images=False)
+    with pytest.raises(HarnessError, match="Referenzbilder"):
+        text_api.complete(site.text_profile, [], images=False, references=["private"])
+    site.text_profile.supports_vision = True
+    with pytest.raises(HarnessError, match="Bearbeitungsauftrag"):
+        text_api.complete(site.text_profile, [], images=False, references=["private"])
