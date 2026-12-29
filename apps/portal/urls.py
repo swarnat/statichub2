@@ -104,6 +104,16 @@ urlpatterns = [
         views.editor_shot,
         name="editor_shot",
     ),
+    path(
+        "domains/<uuid:domain_uuid>/editor/trace/<int:run_id>/<int:entry_id>/",
+        views.editor_trace,
+        name="editor_trace_entry",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/editor/trace/<int:run_id>/",
+        views.editor_trace,
+        name="editor_trace",
+    ),
     path("domains/<uuid:domain_uuid>/editor/", views.editor, name="editor"),
     path("domains/<uuid:domain_uuid>/review/", views.review, name="review"),
     path("domains/<uuid:domain_uuid>/review/start/", views.review_start, name="review_start"),

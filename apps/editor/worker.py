@@ -13,7 +13,7 @@ from .git import GitError, GitReader
 from .harness import HarnessError
 from .hugo import inspect_site
 from .media import check_next_media
-from .models import RepositoryCheck, SourceRepository
+from .models import EditTrace, RepositoryCheck, SourceRepository
 from .publish import run_next_publication
 from .review import run_next_review
 
@@ -58,6 +58,7 @@ def _renew(job: RepositoryCheck) -> bool:
 
 
 def run_next_job() -> bool:
+    EditTrace.objects.filter(expires__lte=timezone.now()).delete()
     job = _claim()
     if not job:
         return (

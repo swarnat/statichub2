@@ -34,6 +34,8 @@ Ist ein Bildprofil mit freiem Kontingent eingerichtet, kannst du [ein Bild gener
 
 Mit **Änderung mit KI vorbereiten** startest du die Bearbeitung. Beantworte Rückfragen und erlaube weitere Dateien nur bei Bedarf. Prüfe anschließend den Quellvergleich und die Playwright-Aufnahmen. Über **Weitere Änderung** kannst du Korrekturen anfordern. **Dialog und Vorschläge verwerfen** behält den Auftragsentwurf und seine Medien. Externe Git-Änderungen bleiben bestehen.
 
+Öffne **KI-Protokoll**, um den Kontextbedarf und die Werkzeuge einzelner Modellaufrufe zu prüfen. Das Portal aktualisiert die Einträge während der Bearbeitung. Unter **Details anzeigen** findest du die einzelnen Messwerte. Über den JSON-Download kannst du [das Protokoll](editor.md#ki-protokoll) sichern, bevor du den Dialog verwirfst.
+
 Bei einer fehlgeschlagenen Bearbeitung wiederholt **Erneut versuchen** die letzte Eingabe. Dialog, Anhänge, Dateifreigaben und gespeicherte Vorschläge bleiben erhalten. Bei einem Kontextfehler prüfe zuerst mit dem Admin die [Einstellungen des Textprofils](editor.md#bearbeitung-wiederholen). Weitere Aufrufe können Kosten verursachen.
 
 Mit beiden Editorrechten kannst du [einen PR oder MR erstellen und übernehmen](editor.md#git-ubernahme). Prüfe vorher alle Medien und Auswirkungen auf weitere Seiten. Im Direktmodus kann das anschließende Deployment sofort live gehen.

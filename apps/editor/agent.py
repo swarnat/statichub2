@@ -31,6 +31,7 @@ from .models import (
     SourceRepository,
 )
 from .runs import configuration
+from .trace import Trace
 from .workspace import MANIFEST, source_path
 
 MAX_DIFF = 2 * 1024 * 1024
@@ -110,9 +111,20 @@ class Gateway:
         self.run.calls += 1
         if not _active(self.run).update(calls=self.run.calls, heartbeat=timezone.now()):
             raise HarnessError("Auftrag nicht mehr aktuell.")
-        calls, tokens = text_api.complete(
-            repo.text_profile, event["messages"], images=self.images, references=self.references
-        )
+        trace = Trace(self.run, repo.text_profile)
+        try:
+            calls, tokens = text_api.complete(
+                repo.text_profile,
+                event["messages"],
+                images=self.images,
+                references=self.references,
+                trace=trace,
+            )
+        except HarnessError as exc:
+            trace.finish(exc)
+            raise
+        trace.info["tools"] = [call["function"]["name"] for call in calls]
+        trace.finish()
         self.run.tokens += tokens
         _active(self.run).update(tokens=self.run.tokens)
         self.image_args = None

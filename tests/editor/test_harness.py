@@ -10,6 +10,7 @@ from io import BytesIO
 from unittest.mock import Mock
 
 import pytest
+from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection as db_connection
 from django.test import Client
@@ -847,3 +848,58 @@ def test_retry_first_request_with_upload(site, url, setup_run, client, data):
     assert run.state == "question"
     assert run.draft.media.get().original_name == "test.png"
     assert len(run.dialog) == 1
+
+
+def test_debug_protocol(site, url, setup_run, client, admin_client, data, settings):
+    _, responses, _ = setup_run
+    site.text_profile.trace_mode = "debug"
+    site.text_profile.save()
+    data["instruction"] = "Bitte <script> ändern. Bearer sensitiveValue"
+    run = start(client, url, data)
+    responses.extend(
+        [call("read_file", path="contact/index.html"), call("ask_user", question="Wann?")]
+    )
+    assert worker.run_next_job()
+    first, last = run.traces.order_by("pk")
+    assert str(first) == "KI-Aufruf 1"
+    assert first.info["tools"] == ["read_file"]
+    assert last.info["result_bytes"][0] > 0
+    assert "sensitiveValue" not in first.encrypted
+    link = reverse("portal:editor_trace", args=[site.domain.uuid, run.pk])
+    entry = reverse("portal:editor_trace_entry", args=[site.domain.uuid, run.pk, last.pk])
+    assert "KI-Protokoll" in client.get(url).content.decode()
+    download = client.get(link)
+    assert "no-store" in download["Cache-Control"]
+    assert len(download.json()) == 2
+    assert "details" not in download.json()[0]
+    assert "Hello" not in client.get(entry).content.decode()
+    assert "Hello" in admin_client.get(entry, HTTP_HX_REQUEST="true").content.decode()
+    dump = admin_client.get(link)
+    assert "Hello" in dump.content.decode()
+    assert "sensitiveValue" not in dump.content.decode()
+    assert "text-key" not in dump.content.decode()
+    assert dump.json()[0]["details"]["request"]["tools"]
+    assert dump.json()[1]["details"]["response"]["tool_calls"]
+    settings.SECRETS_KEY = generate_key()
+    assert "Entschlüsselung" in admin_client.get(entry).json()["details"]
+    DomainMembership.objects.update(can_edit_source=False)
+    assert client.get(link).status_code == 403
+    run.traces.update(expires=timezone.now())
+    assert admin_client.get(entry).status_code == 404
+    assert not worker.run_next_job()
+    assert not run.traces.exists()
+
+
+def test_protocol_guard(site, url, client, setup_run, data):
+    _, responses, _ = setup_run
+    run = start(client, url, data)
+    responses.append(call("unknown"))
+    assert worker.run_next_job()
+    record = run.traces.get()
+    assert not record.encrypted
+    assert record.info["error"]
+    other = User.objects.create_user("other")
+    DomainMembership.objects.create(domain=site.domain, user=other, can_edit_source=True)
+    client.force_login(other)
+    link = reverse("portal:editor_trace", args=[site.domain.uuid, run.pk])
+    assert client.get(link).status_code == 404

@@ -189,6 +189,16 @@ Bild anforderst. Der Worker wiederholt einen reservierten Aufruf nicht automatis
 4. Kontrolliere die Quelländerungen und den Playwright-Vergleich. Öffne **Vorher**, **Nachher** und **Unterschiede** pro Gerät. Bei neuen Seiten gibt es nur **Nachher**. Bei relativen Links berücksichtigt die Prüfung das erste `<base href>` der jeweiligen Seite. Neue Fehler wie fehlende lokale Links und JavaScript-Ausnahmen sperren die Übernahme. Fordere im Dialog eine Korrektur an. Du kannst weitere Bilder und PDF-Dateien mitsenden. Der Textdienst erhält bei der nächsten Antwort bis zu 20 Befunde zu neuen Fehlern und unerwarteten Änderungen. Scheitert der Browserdienst, kannst du die Prüfung nach der Fehlerbehebung erneut starten.
 5. Die Git-Arbeitskopie ist auf 100 MiB begrenzt. Für den Vergleich gelten die Seiten- und Pixelgrenzen des [visuellen Reviews](review.md). Pro Vorschlag werden höchstens 100 MiB Aufnahmen gespeichert. PostgreSQL enthält auch private Entwürfe, Medien, Dialoge und Diffs. Berücksichtige das bei Speicherplanung und Sicherungen.
 
+## KI-Protokoll
+
+Im Textprofil speichert **KI-Protokoll** standardmäßig Metadaten. Im Editor sieht der Autor für jeden abgeschlossenen Modellversuch Zeitpunkt, Modell, Laufzeit, Kontextbedarf, Größe der letzten Werkzeugergebnisse, aufgerufene Werkzeuge und Fehler. Die angezeigte Schätzung gilt jeweils für eine Anfrage. Die gemeldeten Token oben im Dialog summieren mehrere Aufrufe. Ein Dienst kann die Nutzungsdaten weglassen. Auch lokal blockierte Versuche zählen zum Aufruflimit. Über **Aus** deaktivierst du neue Einträge.
+
+**Debug-Protokoll für Plattform-Admins** ergänzt für künftige Aufrufe Anfrage, Systemanweisungen, Werkzeugdefinitionen, Nachrichten einschließlich Werkzeugergebnissen und die Modellantwort mit Werkzeugargumenten. Nur Superuser erhalten diese Details über die Einzelansicht oder beim JSON-Export. Unter **KI-Editor → KI-Bearbeitungen** können sie auch Protokolle anderer Autoren exportieren. Der Export enthält alle noch vorhandenen Versuche des Dialogs einschließlich Wiederholungen.
+
+Der Worker verschlüsselt Debug-Daten mit dem vorhandenen Secret-Schlüssel. HTTP-Header und angehängte Bilddaten fehlen im Protokoll. Bekannte Schlüsselmuster werden gefiltert. Freitext und Quellcode können weiterhin vertrauliche Daten enthalten. Halte Projekte frei von Zugangsdaten, aktiviere Debug nur kurz und behandle heruntergeladene Dateien vertraulich. Bei fehlender Verschlüsselung oder über 512 KiB Detaildaten bleibt nur der Metadatensatz.
+
+Die Aufbewahrung pro neuem Eintrag beträgt standardmäßig sieben Tage (einstellbar von 1 bis 90). Abgelaufene Einträge sind sofort unsichtbar und werden vom laufenden Editor-Worker entfernt. Das Verwerfen des Dialogs löscht auch sein Protokoll. Die Frist gilt unabhängig von Sicherungen und heruntergeladenen Kopien.
+
 ## Bearbeitung wiederholen
 
 Bei einem Kontextfehler prüfe im zugeordneten Textprofil, ob Modell, Kontextlimit und Ausgabelimit zusammenpassen. Passe die Werte bei Bedarf an und klicke im Portal auf **Erneut versuchen**. Ohne Anpassung kann derselbe Fehler erneut auftreten. Das bestehende Textprofil und der API-Endpunkt müssen gleich bleiben. Der Hub prüft auch den Git-Stand und die übrige Projektkonfiguration erneut.

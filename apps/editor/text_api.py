@@ -14,6 +14,7 @@ from apps.functions.tls import strict_context
 
 from .harness import MAX_CALLS_PER_REPLY, HarnessError, Json, parse_call, tools
 from .models import InferenceProfile
+from .trace import Trace
 from .validators import validate_endpoint
 
 MAX_REPLY = 8 * 1024 * 1024
@@ -106,41 +107,55 @@ def complete(
     *,
     images: bool,
     references: list[str] | None = None,
+    trace: Trace | None = None,
 ) -> tuple[list[Json], int]:
     if any(
         not isinstance(message, dict) or not isinstance(message.get("content"), (str, type(None)))
         for message in messages
     ):
         raise HarnessError("Ungültiges Nachrichtenformat.")
+    if trace:
+        trace.results(messages)
     if references:
         if not profile.supports_vision:
             raise HarnessError("Das Textprofil unterstützt keine Referenzbilder.")
         messages = _with_references(messages, references)
-    body = json.dumps(
-        {
-            "model": profile.model,
-            "messages": messages,
-            "tools": tools(images=images),
-            "tool_choice": "required",
-            "parallel_tool_calls": True,
-            "max_tokens": profile.max_output,
-        },
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode()
+    payload = {
+        "model": profile.model,
+        "messages": messages,
+        "tools": tools(images=images),
+        "tool_choice": "required",
+        "parallel_tool_calls": True,
+        "max_tokens": profile.max_output,
+    }
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     # Konservative Obergrenze für unbekannte Tokenizer kompatibler Anbieter.
     budget = len(body) + sum(REFERENCE_TOKENS - len(url) for url in references or [])
+    if trace:
+        trace.prepare(payload, budget, len(body))
     if (
         not profile.max_output
         or len(body) > MAX_INPUT
         or budget > profile.max_context - profile.max_output
     ):
         raise HarnessError("Kontextlimit erreicht. Auftrag verkleinern oder Textprofil anpassen.")
+    if trace:
+        trace.info["sent"] = True
     raw = request(profile, body)
+    return _response(raw, profile, trace, images=images)
+
+
+def _response(
+    raw: bytes, profile: InferenceProfile, trace: Trace | None, *, images: bool
+) -> tuple[list[Json], int]:
     try:
         payload = json.loads(raw)
-        calls = _validated_calls(payload["choices"][0]["message"]["tool_calls"], images=images)
-        tokens = int((payload.get("usage") or {}).get("total_tokens", 0))
+        message = payload["choices"][0]["message"]
+        usage = payload.get("usage") or {}
+        if trace:
+            trace.response(message, usage)
+        calls = _validated_calls(message["tool_calls"], images=images)
+        tokens = int(usage.get("total_tokens", 0))
         if not 0 <= tokens <= profile.max_context:
             raise HarnessError("Tokenlimit überschritten.")
     except (

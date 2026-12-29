@@ -5,7 +5,7 @@ from typing import ClassVar
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from apps.domains.models import Domain
@@ -90,6 +90,22 @@ class Connection(models.Model):
 
 
 class InferenceProfile(Connection):
+    class Logging(models.TextChoices):
+        OFF = "off", "Aus"
+        META = "metadata", "Metadaten"
+        DEBUG = "debug", "Debug-Protokoll für Plattform-Admins"
+
+    trace_mode = models.CharField(
+        "KI-Protokoll",
+        choices=Logging.choices,
+        max_length=12,
+        default=Logging.META,
+        help_text="Debug speichert auch Prompts, Dialoge und Quelltexte verschlüsselt.",
+    )
+    trace_days = models.PositiveSmallIntegerField(
+        "Aufbewahrung in Tagen", default=7, validators=[MinValueValidator(1), MaxValueValidator(90)]
+    )
+
     supports_vision = models.BooleanField(
         "Unterstützt Bildeingaben (Vision)",
         default=False,
@@ -420,12 +436,29 @@ class EditRun(models.Model):
     tokens = models.PositiveIntegerField(default=0)
     error = models.CharField(max_length=300, blank=True)
 
+    class Meta:
+        verbose_name = "KI-Bearbeitung"
+        verbose_name_plural = "KI-Bearbeitungen"
+
     def __str__(self) -> str:
         return f"{self.draft} · {self.get_state_display()}"
 
     @property
     def busy(self) -> bool:
         return self.state in {self.State.QUEUED, self.State.RUNNING}
+
+
+class EditTrace(models.Model):
+    run = models.ForeignKey(EditRun, on_delete=models.CASCADE, related_name="traces")
+    turn = models.UUIDField()
+    number = models.PositiveIntegerField()
+    created = models.DateTimeField(auto_now_add=True)
+    expires = models.DateTimeField(db_index=True)
+    info = models.JSONField()
+    encrypted = models.TextField(blank=True, editable=False)
+
+    def __str__(self) -> str:
+        return f"KI-Aufruf {self.number}"
 
 
 class EditSuggestion(models.Model):

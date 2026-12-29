@@ -1,5 +1,6 @@
 """Portal-Ansichten. Jede Ansicht prüft Rechte serverseitig am Domain-Objekt."""
 
+import json
 import uuid
 from collections.abc import Callable
 from io import BytesIO
@@ -36,6 +37,7 @@ from apps.editor.models import (
 )
 from apps.editor.publish import enqueue as enqueue_publication
 from apps.editor.runs import reply, retry_run, start_run
+from apps.editor.trace import available, export
 from apps.previews import access
 from apps.previews.models import ShareLink
 from apps.previews.services import create_link, revoke_link
@@ -838,6 +840,8 @@ def _add_run_context(
         if review and review.finished and not review.error
         else [],
         run=run,
+        traces=available(run).defer("encrypted"),
+        call_limit=min(100, repo.text_profile.max_calls),
         suggestions=run.suggestions.defer("changes").order_by("-pk"),
         attachments=run.draft.media.defer("payload"),
     )
@@ -901,6 +905,42 @@ def editor(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
             return redirect("portal:editor", domain_uuid=domain.uuid)
         context = _draft_context(request, domain)
     return _tab(request, domain, "editor", "portal/tabs/editor.html", context)
+
+
+@portal_view
+@require_http_methods(["GET", "HEAD"])
+def editor_trace(
+    request: HttpRequest, domain_uuid: uuid.UUID, run_id: int, entry_id: int | None = None
+) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    if not has_domain_permission(request.user, domain, DomainPermission.EDIT_SOURCE):
+        raise PermissionDenied
+    runs = EditRun.objects.filter(
+        draft__domain=domain, draft__domain__sourcerepository__enabled=True
+    )
+    debug = request.user.is_superuser
+    if not debug:
+        runs = runs.filter(draft__author_id=request.user.pk)
+    run = get_object_or_404(runs, pk=run_id)
+    entries = available(run)
+    if entry_id is not None:
+        entry = get_object_or_404(entries, pk=entry_id)
+        data = json.dumps(export(entry, debug=debug), indent=2, ensure_ascii=False)
+        if is_htmx(request):
+            response = render(request, "portal/_editor_detail.html", {"data": data})
+        else:
+            response = HttpResponse(data, content_type="application/json")
+    else:
+        response = HttpResponse(content_type="application/json")
+        response["Content-Disposition"] = f'attachment; filename="editor-{run.pk}.json"'
+        response.write("[")
+        for index, item in enumerate(entries.iterator(chunk_size=4)):
+            if index:
+                response.write(",")
+            response.write(json.dumps(export(item, debug=debug), ensure_ascii=False))
+        response.write("]")
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @portal_view

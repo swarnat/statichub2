@@ -1,0 +1,32 @@
+{% if traces %}
+  {% url 'portal:editor_trace' domain.uuid run.pk as trace_url %}
+  <details class="editor-trace"{% if run.busy %} open{% endif %}>
+    <summary>KI-Protokoll · {{ traces|length }} Einträge</summary>
+    <p><a href="{{ trace_url }}" download>Protokoll als JSON herunterladen</a></p>
+    {% for item in traces %}
+      <details>
+        <summary>
+          #{{ item.number }} · {{ item.created|date:"H:i:s" }} · {{ item.info.model }} · {{ item.info.ms }} ms
+          {% if item.info.error %}· Fehler{% endif %}
+          {% if item.info.tools %}· {{ item.info.tools|join:", " }}{% endif %}
+        </summary>
+        {% if item.info.result_bytes %}<p>Letzte Werkzeugergebnisse in Bytes · {{ item.info.result_bytes|join:", " }}</p>{% endif %}
+        {% if item.info.estimate %}
+          <p>Geschätzte Eingabe {{ item.info.estimate }} / {{ item.info.limit }} Token ({{ item.info.percent }} %) · {{ item.info.reserved }} für die Ausgabe reserviert · {{ item.info.size|filesizeformat }}</p>
+        {% endif %}
+        {% if item.info.sent %}
+          <p>Gemeldete Token · Eingabe {{ item.info.input|default_if_none:"–" }} · Ausgabe {{ item.info.output|default_if_none:"–" }} · Gesamt {{ item.info.total|default_if_none:"–" }}</p>
+        {% else %}
+          <p>Vor der Übertragung abgebrochen.</p>
+        {% endif %}
+        {% if item.info.error %}<p class="msg msg-error">{{ item.info.error }}</p>{% endif %}
+        {% if item.info.notice %}<p>{{ item.info.notice }}</p>{% endif %}
+        <div>
+          <a href="{{ trace_url }}{{ item.pk }}/"
+             hx-get="{{ trace_url }}{{ item.pk }}/"
+             hx-target="closest div">Details anzeigen</a>
+        </div>
+      </details>
+    {% endfor %}
+  </details>
+{% endif %}
