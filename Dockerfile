@@ -10,7 +10,7 @@ RUN sh /install-hugo.sh /
 COPY renderer/ ./
 RUN GOTOOLCHAIN=local go build -trimpath -buildvcs=false -o /statichub-render .
 
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
