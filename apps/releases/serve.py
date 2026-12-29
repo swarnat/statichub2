@@ -1,7 +1,7 @@
 """Sichere Auflösung und Auslieferung von Dateien aus einer Revision."""
 
 import mimetypes
-from pathlib import Path
+from pathlib import Path, PurePath
 from urllib.parse import quote
 
 from django.http import FileResponse, Http404, HttpResponsePermanentRedirect
@@ -9,6 +9,20 @@ from django.utils.http import url_has_allowed_host_and_scheme
 
 _FIRST_PRINTABLE = 0x20
 _DEL = 0x7F
+# Python 3.12 kennt diese Typen ohne `/etc/mime.types` (schlankes Docker-Image) nicht.
+_WEB_TYPES = {
+    ".otf": "font/otf",
+    ".ttf": "font/ttf",
+    ".webp": "image/webp",
+    ".woff": "font/woff",
+    ".woff2": "font/woff2",
+}
+
+
+def content_type(name: str) -> str:
+    """MIME-Typ anhand der Dateiendung, unabhängig von den Typdateien des Betriebssystems."""
+    known = _WEB_TYPES.get(PurePath(name).suffix.lower())
+    return known or mimetypes.guess_type(name)[0] or "application/octet-stream"
 
 
 def resolve_revision_path(root: Path, url_path: str) -> Path | str | None:
@@ -44,9 +58,6 @@ def serve_revision_file(root: Path, url_path: str) -> FileResponse | HttpRespons
         if not url_has_allowed_host_and_scheme(resolved, allowed_hosts=None):
             raise Http404  # nur relative Ziele auf demselben Host sind erlaubt
         return HttpResponsePermanentRedirect(resolved)
-    content_type, _enc = mimetypes.guess_type(resolved.name)
-    response = FileResponse(
-        resolved.open("rb"), content_type=content_type or "application/octet-stream"
-    )
+    response = FileResponse(resolved.open("rb"), content_type=content_type(resolved.name))
     response["X-Content-Type-Options"] = "nosniff"
     return response

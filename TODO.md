@@ -124,6 +124,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Vorheriger Draft bleibt in der Historie
 - [x] Nach Freigabe zeigt die Draft-Domain den Hinweis auf fehlenden Draft
 - [x] Doku: Freigabemodus und Preview
+- [x] WebP-Bilder und Webschriften in Vorschau und Review auch ohne `/etc/mime.types` im Docker-Image mit dem richtigen MIME-Typ ausliefern.
 
 ## Etappe 3 – Visueller Review
 
