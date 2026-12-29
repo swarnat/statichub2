@@ -35,7 +35,7 @@ from apps.editor.models import (
     SourceRepository,
 )
 from apps.editor.publish import enqueue as enqueue_publication
-from apps.editor.runs import reply, start_run
+from apps.editor.runs import reply, retry_run, start_run
 from apps.previews import access
 from apps.previews.models import ShareLink
 from apps.previews.services import create_link, revoke_link
@@ -689,7 +689,7 @@ def stats(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     return _render_tab(request, domain, "stats")
 
 
-def _dialog_action(request: HttpRequest, draft: EditDraft | None) -> None:
+def _dialog_action(request: HttpRequest, draft: EditDraft | None, repo: SourceRepository) -> None:
     run = get_object_or_404(EditRun.objects.select_for_update(), draft=draft)
     action = request.POST.get("action")
     publication = Publication.objects.filter(turn=run.turn).first()
@@ -731,15 +731,20 @@ def _dialog_action(request: HttpRequest, draft: EditDraft | None) -> None:
         messages.success(request, "Dialog und Vorschläge verworfen. Der Entwurf bleibt erhalten.")
         return
     try:
-        _reply_with_media(request, run)
+        _continue_editor(request, run, repo)
     except ValidationError as exc:
         messages.error(request, exc.messages[0])
 
 
 @transaction.atomic
-def _reply_with_media(request: HttpRequest, run: EditRun) -> None:
+def _continue_editor(request: HttpRequest, run: EditRun, repo: SourceRepository) -> None:
     action = request.POST.get("action", "")
-    reply(run, request.POST.get("turn", ""), action, request.POST.get("answer", ""))
+    turn = request.POST.get("turn", "")
+    if action == "retry":
+        retry_run(repo, run, turn)
+        messages.success(request, "Bearbeitung erneut eingereiht.")
+        return
+    reply(run, turn, action, request.POST.get("answer", ""))
     if action == "answer" and (request.FILES or "remove_reference" in request.POST):
         probe = RepositoryCheck.objects.filter(
             repository__domain=run.draft.domain, commit=run.draft.commit
@@ -796,11 +801,12 @@ def _draft_context(request: HttpRequest, domain: Domain, *, submit: bool = False
         "approve",
         "decline",
         "reset",
+        "retry",
         "retry_review",
         "publish",
         "merge",
     }:
-        _dialog_action(request, draft)
+        _dialog_action(request, draft, repo)
         return {"saved": True}
     if run:
         if submit:

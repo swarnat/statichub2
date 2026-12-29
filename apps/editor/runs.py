@@ -5,7 +5,7 @@ import uuid
 from django.core.exceptions import ValidationError
 
 from .forms import new_page_path
-from .harness import MAX_MESSAGE, Json
+from .harness import MAX_MESSAGE, MAX_TURNS, Json
 from .models import (
     EditDraft,
     EditRun,
@@ -84,9 +84,38 @@ def start_run(repo: SourceRepository, draft: EditDraft, probe: RepositoryCheck) 
     )
 
 
-def reply(run: EditRun, turn: str, action: str, answer: str) -> None:
+def _check_turn(run: EditRun, turn: str) -> None:
     if str(run.turn) != turn or run.version != run.draft.updated:
         raise ValidationError("Dieser Dialog ist veraltet.")
+
+
+def retry_run(repo: SourceRepository, run: EditRun, turn: str) -> None:
+    """Unter Repository- und Laufsperre die letzte Eingabe erneut einreihen."""
+    _check_turn(run, turn)
+    if run.state != EditRun.State.FAILED:
+        raise ValidationError("Nur fehlgeschlagene Bearbeitungen können wiederholt werden.")
+    if not RepositoryCheck.objects.filter(repository=repo, commit=run.draft.commit).exists():
+        raise ValidationError("Der geprüfte Git-Stand fehlt oder hat sich geändert.")
+    current = configuration(repo)
+    # Nur Modell und Limits dürfen wechseln, niemals das Ziel für private Daten.
+    previous = run.profile
+    if current["text"][:2] != previous["text"][:2] or current != {
+        **previous,
+        "text": current["text"],
+    }:
+        raise ValidationError("Die Projektkonfiguration hat sich geändert. Bitte neu starten.")
+    if run.calls >= min(MAX_TURNS, repo.text_profile.max_calls):
+        raise ValidationError("Aufruflimit erreicht. Bitte das Limit im Textprofil prüfen.")
+    run.profile = current
+    run.state = EditRun.State.QUEUED
+    run.turn = uuid.uuid4()
+    run.error = ""
+    run.heartbeat = None
+    run.save(update_fields=["profile", "state", "turn", "error", "heartbeat"])
+
+
+def reply(run: EditRun, turn: str, action: str, answer: str) -> None:
+    _check_turn(run, turn)
     if run.state == EditRun.State.SCOPE and action in {"approve", "decline"}:
         path = run.pending_path
         if action == "approve":

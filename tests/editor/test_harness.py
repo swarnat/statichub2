@@ -744,3 +744,106 @@ def test_only_gateway_can_attach_references(site):
     site.text_profile.supports_vision = True
     with pytest.raises(HarnessError, match="Bearbeitungsauftrag"):
         text_api.complete(site.text_profile, [], images=False, references=["private"])
+
+
+def test_retry_context_with_saved_proposal(site, url, setup_run, client, data, monkeypatch):
+    calls, responses, _ = setup_run
+    run = start(client, url, data)
+    responses.extend(
+        [
+            call("read_file", path="contact/index.html"),
+            call("replace_text", path="contact/index.html", old="Hello", new="Hallo"),
+            call("ask_user", question="Welche Uhrzeit?"),
+        ]
+    )
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    previous = run.suggestions.get()
+    answer = {"action": "answer", "turn": run.turn, "answer": "10 Uhr"}
+    assert client.post(url, answer).status_code == 302
+    with monkeypatch.context() as limit:
+        limit.setattr(text_api, "MAX_INPUT", 1)
+        assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "failed"
+    assert "Kontextlimit" in run.error
+    assert "Erneut versuchen" in client.get(url).content.decode()
+    retry = {"action": "retry", "turn": run.turn}
+    site.text_profile.max_context *= 2
+    site.text_profile.model = "larger"
+    site.text_profile.save()
+    result = client.post(url, retry, HTTP_HX_REQUEST="true").content.decode()
+    assert "Erneut versuchen" not in result
+    assert "erneut eingereiht" in result
+    assert "veraltet" in client.post(url, retry, follow=True).content.decode()
+    queued = EditRun.objects.get()
+    assert queued.state == "queued"
+    assert not queued.error
+    assert queued.heartbeat is None
+    assert queued.dialog == run.dialog
+    assert queued.calls == run.calls
+    assert queued.tokens == run.tokens
+    assert queued.prompts == run.prompts
+    assert queued.turn != run.turn
+    assert queued.suggestions.get() == previous
+    responses.extend(
+        [
+            call("read_file", path="contact/index.html"),
+            call("replace_text", path="contact/index.html", old="Hallo", new="Hallo 10 Uhr"),
+            call("finish", summary="Erledigt."),
+        ]
+    )
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "ready"
+    assert calls[-1]["model"] == "larger"
+    assert "10 Uhr" in calls[-1]["messages"][1]["content"]
+    assert run.suggestions.latest("pk").changes == {"contact/index.html": "Hallo 10 Uhr"}
+
+
+@pytest.mark.parametrize(
+    ("reason", "message"),
+    [
+        ("queued", "Nur fehlgeschlagene"),
+        ("endpoint", "Projektkonfiguration"),
+        ("git", "Git-Stand"),
+        ("limit", "Aufruflimit"),
+    ],
+)
+def test_retry_guards(reason, message, site, url, client, data):
+    run = start(client, url, data)
+    if reason != "queued":
+        EditRun.objects.update(state=EditRun.State.FAILED)
+    if reason == "endpoint":
+        site.text_profile.endpoint = "https://different.example.org"
+        site.text_profile.save()
+    if reason == "git":
+        site.probe.delete()
+    if reason == "limit":
+        EditRun.objects.update(calls=site.text_profile.max_calls)
+    retry = {"action": "retry", "turn": run.turn}
+    assert message in client.post(url, retry, follow=True).content.decode()
+    assert EditRun.objects.get().turn == run.turn
+
+
+def test_retry_first_request_with_upload(site, url, setup_run, client, data):
+    _, responses, _ = setup_run
+    picture = BytesIO()
+    Image.new("RGB", (10, 10)).save(picture, "PNG")
+    run = start(client, url, {**data, "media": SimpleUploadedFile("test.png", picture.getvalue())})
+    responses.append(call("unknown"))
+    assert worker.run_next_job()
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "failed"
+    post = {"action": "retry", "turn": run.turn}
+    DomainMembership.objects.update(can_edit_source=False)
+    assert client.post(url, post).status_code == 403
+    DomainMembership.objects.update(can_edit_source=True)
+    assert client.post(url, post).status_code == 302
+    responses.append(call("ask_user", question="Welche Farbe?"))
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "question"
+    assert run.draft.media.get().original_name == "test.png"
+    assert len(run.dialog) == 1

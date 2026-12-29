@@ -189,6 +189,12 @@ Bild anforderst. Der Worker wiederholt einen reservierten Aufruf nicht automatis
 4. Kontrolliere die Quelländerungen und den Playwright-Vergleich. Öffne **Vorher**, **Nachher** und **Unterschiede** pro Gerät. Bei neuen Seiten gibt es nur **Nachher**. Bei relativen Links berücksichtigt die Prüfung das erste `<base href>` der jeweiligen Seite. Neue Fehler wie fehlende lokale Links und JavaScript-Ausnahmen sperren die Übernahme. Fordere im Dialog eine Korrektur an. Du kannst weitere Bilder und PDF-Dateien mitsenden. Der Textdienst erhält bei der nächsten Antwort bis zu 20 Befunde zu neuen Fehlern und unerwarteten Änderungen. Scheitert der Browserdienst, kannst du die Prüfung nach der Fehlerbehebung erneut starten.
 5. Die Git-Arbeitskopie ist auf 100 MiB begrenzt. Für den Vergleich gelten die Seiten- und Pixelgrenzen des [visuellen Reviews](review.md). Pro Vorschlag werden höchstens 100 MiB Aufnahmen gespeichert. PostgreSQL enthält auch private Entwürfe, Medien, Dialoge und Diffs. Berücksichtige das bei Speicherplanung und Sicherungen.
 
+## Bearbeitung wiederholen
+
+Bei einem Kontextfehler prüfe im zugeordneten Textprofil, ob Modell, Kontextlimit und Ausgabelimit zusammenpassen. Passe die Werte bei Bedarf an und klicke im Portal auf **Erneut versuchen**. Ohne Anpassung kann derselbe Fehler erneut auftreten. Das bestehende Textprofil und der API-Endpunkt müssen gleich bleiben. Der Hub prüft auch den Git-Stand und die übrige Projektkonfiguration erneut.
+
+Der Worker startet die fehlgeschlagene Runde mit der letzten Eingabe, dem bisherigen Dialog und dem letzten gespeicherten Vorschlag. Zwischenschritte aus der abgebrochenen Runde werden neu erarbeitet. Bisherige Modellaufrufe und Bildkontingente zählen weiter. Prüfe bei ausgeschöpftem Aufruflimit die Einstellung **Aufrufe je Auftrag**. Die Obergrenze bleibt bei 100.
+
 ## Mehrere Werkzeugaufrufe
 
 Eine Modellantwort kann bis zu acht Aufrufe enthalten. Der Worker zählt sie als eine Modellanfrage. Das spart bei mehreren Seiten zusätzliche Anfragen. Der Harness verarbeitet die Aufrufe innerhalb eines Auftrags der Reihe nach.
