@@ -24,3 +24,7 @@ Diese Dokumentation richtet sich an Plattform-Admins.
 | Formular-Mail und HTTP-Lesen | [Dynamische Funktionen](funktionen.md) |
 | Zugriffsstatistik | [Statistik](statistik.md) |
 | Backup, Restore, Fehlersuche | [Betrieb](betrieb.md) |
+
+## Lizenz
+
+StaticHub ist Open Source und steht unter der [GNU General Public License Version 3](https://github.com/swarnat/statichub2/blob/main/LICENSE). Du darfst es nutzen, verändern und weitergeben. Mitgelieferte Software Dritter behält ihre eigene Lizenz.
