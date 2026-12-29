@@ -127,3 +127,6 @@ body:has(.lightbox[open]) { overflow: hidden; }
 .lightbox .next { right: 14px; top: calc(50% - 24px); }
 @media (max-width: 820px) { .lightbox :is(.prev, .next) { top: auto; bottom: 72px; } }
 #dank + #fragen { border-top: 1px solid var(--line); }
+.legal { row-gap: 18px; font-size: 17px; }
+address { font-style: normal; }
+address a { color: inherit; }
