@@ -162,6 +162,12 @@ def _inventory(
     return _project(commit, blobs, pages, modes, kind)
 
 
+def _has_project_files(blobs: dict[str, str]) -> bool:
+    return bool({"AGENTS.md", "README.md"}.intersection(blobs)) or any(
+        project_source(p, "custom") for p in blobs
+    )
+
+
 def _project(
     commit: str, blobs: dict[str, str], pages: dict[str, str], modes: dict[str, str], kind: str
 ) -> Inventory:
@@ -178,9 +184,7 @@ def _project(
     ):
         kind = "hugo"
         pages.clear()
-    elif kind == "custom" or (
-        not kind and not pages and any(project_source(p, "custom") for p in blobs)
-    ):
+    elif kind == "custom" or (not kind and not pages and _has_project_files(blobs)):
         kind = "custom"
         pages = {url: path for url, path in pages.items() if project_source(path, kind)}
     elif not pages:
@@ -355,6 +359,12 @@ class GitReader:
         if digest.hexdigest() != oid:
             raise GitError("Git-Datei stimmt nicht mit der Objekt-ID überein.")
         return data
+
+    def analysis_text(self, oid: str) -> str:
+        data = self._blob(oid, MAX_FILE_BYTES)
+        if b"\x00" in data:
+            raise GitError("Analyse erfordert UTF-8-Textdateien.")
+        return _source_text(data)
 
     def checkout(
         self, *, writable: frozenset[str] | None, include_assets: bool = True
