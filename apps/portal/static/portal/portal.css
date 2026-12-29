@@ -62,3 +62,8 @@ progress { width:100%; max-width:24rem; }
 .editor-media input[type=file] { max-width:100%; }
 .editor-media section { margin-top:1rem; padding-top:.75rem; border-top:1px solid var(--line); }
 .editor-media img { display:block; max-width:100%; max-height:12rem; margin:.5rem 0; }
+
+.editor-trace { margin-block:1rem; overflow-wrap:anywhere; }
+.editor-trace summary { cursor:pointer; padding-block:.5rem; }
+.editor-trace details { border-top:1px solid var(--line); padding-left:.75rem; }
+.editor-trace pre { white-space:pre-wrap; max-height:28rem; overflow:auto; }

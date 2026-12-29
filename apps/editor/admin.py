@@ -8,12 +8,15 @@ from django.contrib import admin
 from django.db import models
 from django.db.models import QuerySet
 from django.http import HttpRequest
+from django.urls import reverse
+from django.utils.html import format_html
 
 from apps.functions.crypto import encrypt
 from apps.functions.errors import ConfigError
 
 from .models import (
     Connection,
+    EditRun,
     ImageGenerationProfile,
     ImageUsage,
     InferenceProfile,
@@ -267,6 +270,27 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
                 obj.memory_commit = previous.memory_commit
         obj.save()
         RepositoryCheck.objects.filter(repository=obj).delete()
+
+
+@admin.register(EditRun)
+class RunAdmin(SuperuserAdmin[EditRun]):
+    list_display = ("id", "draft", "requested", "state", "calls", "protocol")
+    list_display_links = None
+    list_select_related = ("draft__domain", "draft__author")
+
+    @admin.display(description="KI-Protokoll")
+    def protocol(self, obj: EditRun) -> str:
+        url = reverse("portal:editor_trace", args=[obj.draft.domain.uuid, obj.pk])
+        return format_html('<a href="{}">JSON herunterladen</a>', url)
+
+    def has_add_permission(self, _request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, _request: HttpRequest, _obj: EditRun | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, _request: HttpRequest, _obj: EditRun | None = None) -> bool:
+        return False
 
 
 @admin.register(ImageUsage)

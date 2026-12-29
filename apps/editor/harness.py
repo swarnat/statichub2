@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+from .reading import MIN_BUDGET, Reader, directory, matches, page
 from .workspace import Workspace, source_path
 
 Json = dict[str, Any]
@@ -15,10 +16,29 @@ READ_ONLY = {"read_file", "list_files", "search_text", "list_media"}
 MAX_TURNS = 100
 MAX_MESSAGE = 8000
 MAX_ARGUMENT = 5 * 1024 * 1024
+OPTIONAL = {
+    "list_files": ("directory", "offset"),
+    "read_file": ("start_line", "end_line", "offset"),
+    "search_text": ("path", "offset"),
+    "list_media": ("offset",),
+}
+NUMBERS = {"offset", "start_line", "end_line"}
 TOOLS = {
-    "list_files": ("List available source file paths.", ()),
-    "read_file": ("Read a UTF-8 source file and its current SHA-256.", ("path",)),
-    "search_text": ("Find paths containing an exact nonempty string.", ("text",)),
+    "list_files": ("List source paths below directory. Paginate with next_offset.", ()),
+    "read_file": (
+        (
+            "Read a bounded UTF-8 excerpt. Lines are 1-based inclusive. Resume with "
+            "next_offset (character offset). SHA-256 after complete sequential read."
+        ),
+        ("path",),
+    ),
+    "search_text": (
+        (
+            "Find exact text with paths, line numbers and snippets. Optional file path. "
+            "Paginate with next_offset."
+        ),
+        ("text",),
+    ),
     "replace_text": (
         "After reading, replace one unique occurrence in an authorized file.",
         ("path", "old", "new"),
@@ -28,7 +48,7 @@ TOOLS = {
         ("path", "expected_sha256", "content"),
     ),
     "create_file": ("Create a new source file in the authorized scope.", ("path", "content")),
-    "list_media": ("List URL paths and metadata of private draft media.", ()),
+    "list_media": ("List draft media metadata. Paginate with next_offset.", ()),
     "generate_image": (
         "Generate one image. Use an English prompt and a descriptive filename stem.",
         ("prompt", "filename"),
@@ -55,7 +75,14 @@ def tools(*, images: bool) -> list[Json]:
                 "description": description,
                 "parameters": {
                     "type": "object",
-                    "properties": {k: {"type": "string"} for k in keys},
+                    "properties": {
+                        k: (
+                            {"type": "integer", "minimum": 0 if k == "offset" else 1}
+                            if k in NUMBERS
+                            else {"type": "string"}
+                        )
+                        for k in (*keys, *OPTIONAL.get(name, ()))
+                    },
                     "required": list(keys),
                     "additionalProperties": False,
                 },
@@ -66,6 +93,15 @@ def tools(*, images: bool) -> list[Json]:
     ]
 
 
+def _argument(key: str, value: object) -> str:
+    if key in NUMBERS:
+        if type(value) is int and int(key != "offset") <= value <= MAX_ARGUMENT:
+            return str(value)
+    elif isinstance(value, str) and len(value) <= MAX_ARGUMENT and "\x00" not in value:
+        return value
+    raise HarnessError("Unzulässiger Werkzeugparameter.")
+
+
 def parse_call(call: Json, *, images: bool) -> tuple[str, dict[str, str]]:
     function = call["function"]
     name = function["name"]
@@ -74,14 +110,11 @@ def parse_call(call: Json, *, images: bool) -> tuple[str, dict[str, str]]:
         name not in TOOLS
         or (name == "generate_image" and not images)
         or not isinstance(args, dict)
-        or set(args) != set(TOOLS[name][1])
-        or any(
-            not isinstance(value, str) or len(value) > MAX_ARGUMENT or "\x00" in value
-            for value in args.values()
-        )
+        or not set(TOOLS[name][1]) <= args.keys()
+        or args.keys() - set(TOOLS[name][1]) - set(OPTIONAL.get(name, ()))
     ):
         raise HarnessError("Unzulässiger Werkzeugaufruf.")
-    return name, args
+    return name, {key: _argument(key, value) for key, value in args.items()}
 
 
 def restore(
@@ -104,6 +137,8 @@ class Harness:
         self.workspace = restore(
             job["sources"], job["allowed"], job["changes"], job.get("project_type", "")
         )
+        self.reader = Reader(self.workspace, job.get("read_lines", 200))
+        self.budget = job.get("tool_tokens", 4000)
         self.job = job
         self.gateway = gateway
         self.media = job["media"]
@@ -114,21 +149,30 @@ class Harness:
 
     def _invoke(self, name: str, args: dict[str, str]) -> object:
         if name == "list_media":
-            return self.media
+            return page(self.media, args.get("offset", "0"), self.budget)
         if name == "generate_image":
             generated = self.gateway({"kind": "image", "args": args})
             if "url" in generated:
                 self.media.append(generated)
             return generated
         if name == "read_file":
-            item = self.workspace.read_file(args["path"])
-            return {"content": item.content, "sha256": item.sha256}
+            return self.reader.read(budget=self.budget, **args)
+        if name == "list_files":
+            return page(
+                directory(self.workspace, args.get("directory", "")),
+                args.get("offset", "0"),
+                self.budget,
+            )
+        if name == "search_text":
+            return page(
+                matches(self.workspace, args["text"], args.get("path", "")),
+                args.get("offset", "0"),
+                self.budget,
+            )
         actions: dict[str, Callable[..., object]] = {
-            "list_files": self.workspace.list_files,
-            "search_text": self.workspace.search_text,
             "create_file": self.workspace.create_file,
             "replace_text": self.workspace.replace_text,
-            "replace_file": self.workspace.replace_file,
+            "replace_file": self.reader.whole_file,
         }
         result = actions[name](**args)
         return {"ok": True} if result is None else result
@@ -179,6 +223,12 @@ class Harness:
         for _ in range(MAX_TURNS):
             reply = self.gateway({"kind": "text", "messages": self.history})
             calls = reply["calls"]
+            if "history" in reply:
+                self.history = reply["history"]
+            self.budget = max(
+                MIN_BUDGET,
+                min(self.job.get("tool_tokens", 4000), reply.get("available", 32000) // len(calls)),
+            )
             actions = [parse_call(call, images=self.job["images"]) for call in calls]
             if len(actions) == 1 and actions[0][0] in {
                 "ask_user",

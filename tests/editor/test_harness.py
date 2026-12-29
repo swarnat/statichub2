@@ -10,6 +10,7 @@ from io import BytesIO
 from unittest.mock import Mock
 
 import pytest
+from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection as db_connection
 from django.test import Client
@@ -39,7 +40,7 @@ from apps.reviews.browser_slot import BROWSER_LOCK
 from apps.reviews.compare import parse_structure
 
 
-def call(name: str, **args: str) -> Json:
+def call(name: str, **args: str | int) -> Json:
     return {
         "id": "step",
         "type": "function",
@@ -767,6 +768,7 @@ def test_retry_context_with_saved_proposal(site, url, setup_run, client, data, m
     run.refresh_from_db()
     assert run.state == "failed"
     assert "Kontextlimit" in run.error
+    assert run.traces.latest("pk").info["sent"] is False
     assert "Erneut versuchen" in client.get(url).content.decode()
     retry = {"action": "retry", "turn": run.turn}
     site.text_profile.max_context *= 2
@@ -847,3 +849,98 @@ def test_retry_first_request_with_upload(site, url, setup_run, client, data):
     assert run.state == "question"
     assert run.draft.media.get().original_name == "test.png"
     assert len(run.dialog) == 1
+
+
+def test_debug_protocol(site, url, setup_run, client, admin_client, data, settings):
+    _, responses, _ = setup_run
+    site.text_profile.trace_mode = "debug"
+    site.text_profile.save()
+    data["instruction"] = "Bitte <script> ändern. Bearer sensitiveValue"
+    run = start(client, url, data)
+    responses.extend(
+        [call("read_file", path="contact/index.html"), call("ask_user", question="Wann?")]
+    )
+    assert worker.run_next_job()
+    first, last = run.traces.order_by("pk")
+    assert str(first) == "KI-Aufruf 1"
+    assert first.info["tools"] == ["read_file"]
+    assert last.info["result_bytes"][0] > 0
+    assert "sensitiveValue" not in first.encrypted
+    link = reverse("portal:editor_trace", args=[site.domain.uuid, run.pk])
+    entry = reverse("portal:editor_trace_entry", args=[site.domain.uuid, run.pk, last.pk])
+    assert "KI-Protokoll" in client.get(url).content.decode()
+    download = client.get(link)
+    assert "no-store" in download["Cache-Control"]
+    assert len(download.json()) == 2
+    assert "details" not in download.json()[0]
+    assert "Hello" not in client.get(entry).content.decode()
+    assert "Hello" in admin_client.get(entry, HTTP_HX_REQUEST="true").content.decode()
+    dump = admin_client.get(link)
+    assert "Hello" in dump.content.decode()
+    assert "sensitiveValue" not in dump.content.decode()
+    assert "text-key" not in dump.content.decode()
+    assert dump.json()[0]["details"]["request"]["tools"]
+    assert dump.json()[1]["details"]["response"]["tool_calls"]
+    settings.SECRETS_KEY = generate_key()
+    assert "Entschlüsselung" in admin_client.get(entry).json()["details"]
+    DomainMembership.objects.update(can_edit_source=False)
+    assert client.get(link).status_code == 403
+    run.traces.update(expires=timezone.now())
+    assert admin_client.get(entry).status_code == 404
+    assert not worker.run_next_job()
+    assert not run.traces.exists()
+
+
+def test_protocol_guard(site, url, client, setup_run, data):
+    _, responses, _ = setup_run
+    run = start(client, url, data)
+    responses.append(call("unknown"))
+    assert worker.run_next_job()
+    record = run.traces.get()
+    assert not record.encrypted
+    assert record.info["error"]
+    other = User.objects.create_user("other")
+    DomainMembership.objects.create(domain=site.domain, user=other, can_edit_source=True)
+    client.force_login(other)
+    link = reverse("portal:editor_trace", args=[site.domain.uuid, run.pk])
+    assert client.get(link).status_code == 404
+
+
+def test_compact_large_html(site, url, setup_run, client, data, monkeypatch):
+    calls, responses, _ = setup_run
+    site.text_profile.max_context = 12000
+    site.text_profile.max_output = 1500
+    site.text_profile.compact_percent = 35
+    site.text_profile.read_lines = 10
+    site.text_profile.save()
+    path = "contact/index.html"
+    body = "<section>Restaurant und Hotel</section>\n" * 5000 + "<footer>Alt</footer>"
+    reader = Mock()
+    monkeypatch.setattr("apps.editor.agent.GitReader", Mock(return_value=reader))
+    reader.checkout.return_value = (
+        setup_run[2],
+        Workspace({path: body}, writable=None),
+        {},
+    )
+    run = start(client, url, data)
+    responses.extend(
+        [
+            call("list_files", directory="contact"),
+            call("search_text", text="footer", path=path),
+            call("read_file", path=path, start_line=5001, end_line=5001),
+            call("replace_text", path=path, old="Alt", new="Neu"),
+            *[call("read_file", path=path, start_line=i) for i in range(1, 151, 10)],
+            call("finish", summary="Fertig."),
+        ]
+    )
+    assert worker.run_next_job()
+    run.refresh_from_db()
+    assert run.state == "ready", run.error
+    assert run.suggestions.get().changes[path] == body.replace("Alt", "Neu")
+    assert "5001" in calls[2]["messages"][-1]["content"]
+    assert "Restaurant" not in calls[3]["messages"][-1]["content"]
+    assert "<footer>Alt</footer>" in calls[3]["messages"][-1]["content"]
+    assert "Kontext komprimiert" in client.get(url).content.decode()
+    assert run.traces.filter(info__has_key="removed_groups").exists()
+    assert all(t.info["estimate"] <= 10500 for t in run.traces.all())
+    assert data["instruction"] in calls[-1]["messages"][1]["content"]

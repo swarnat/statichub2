@@ -12,8 +12,10 @@ from apps.functions.crypto import decrypt
 from apps.functions.errors import FunctionError
 from apps.functions.tls import strict_context
 
+from .budget import DEFAULT_FACTOR, compact, cost
 from .harness import MAX_CALLS_PER_REPLY, HarnessError, Json, parse_call, tools
 from .models import InferenceProfile
+from .trace import Trace
 from .validators import validate_endpoint
 
 MAX_REPLY = 8 * 1024 * 1024
@@ -71,7 +73,8 @@ def _validated_calls(calls: object, *, images: bool) -> list[Json]:
         if call["type"] != "function" or not isinstance(key, str) or not key or key in ids:
             raise HarnessError("Ungültige oder doppelte Werkzeugkennung.")
         ids.add(key)
-        name, args = parse_call(call, images=images)
+        name, _ = parse_call(call, images=images)
+        args = json.loads(call["function"]["arguments"])
         result.append(
             {
                 "id": key,
@@ -100,47 +103,87 @@ def _with_references(messages: list[Json], references: list[str]) -> list[Json]:
     ]
 
 
+def _estimate(profile: InferenceProfile, payload: Json, images: int, trace: Trace | None) -> int:
+    # Nutzungsdaten der laufenden Runde korrigieren die lokale Schätzung nach oben.
+    factor = trace.factor if trace else DEFAULT_FACTOR
+    overhead = cost({**payload, "messages": []}) + 32
+    fixed = images * REFERENCE_TOKENS + (128 if images else 0)
+    history = payload["messages"]
+    available = profile.max_context - profile.max_output
+    if profile.auto_compact:
+        soft = min(available, profile.max_context * profile.compact_percent // 100)
+        compact(
+            history,
+            int((soft - fixed) / factor) - overhead,
+            int((available - fixed) / factor) - overhead,
+            trace.info if trace else {},
+        )
+    estimate = round((overhead + cost(history)) * factor) + fixed
+    if trace:
+        trace.info["fixed"] = round((overhead + cost(history[:2])) * factor) + fixed
+        trace.info["reference_count"] = images
+        trace.info["before"] = estimate + round(
+            (trace.info.get("saved") or trace.info.get("obsolete_saved", 0)) * factor
+        )
+        space = available - fixed
+        trace.available = int(space / factor) - overhead - cost(history[:2]) - 256
+    return estimate
+
+
 def complete(
     profile: InferenceProfile,
     messages: list[Json],
     *,
     images: bool,
     references: list[str] | None = None,
+    trace: Trace | None = None,
 ) -> tuple[list[Json], int]:
     if any(
         not isinstance(message, dict) or not isinstance(message.get("content"), (str, type(None)))
         for message in messages
     ):
         raise HarnessError("Ungültiges Nachrichtenformat.")
+    if trace:
+        trace.results(messages)
+    if references and not profile.supports_vision:
+        raise HarnessError("Das Textprofil unterstützt keine Referenzbilder.")
+    payload: Json = {
+        "model": profile.model,
+        "messages": messages,
+        "tools": tools(images=images),
+        "tool_choice": "required",
+        "parallel_tool_calls": True,
+        "max_tokens": profile.max_output,
+    }
+    budget = _estimate(profile, payload, len(references or []), trace)
     if references:
-        if not profile.supports_vision:
-            raise HarnessError("Das Textprofil unterstützt keine Referenzbilder.")
-        messages = _with_references(messages, references)
-    body = json.dumps(
-        {
-            "model": profile.model,
-            "messages": messages,
-            "tools": tools(images=images),
-            "tool_choice": "required",
-            "parallel_tool_calls": True,
-            "max_tokens": profile.max_output,
-        },
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode()
-    # Konservative Obergrenze für unbekannte Tokenizer kompatibler Anbieter.
-    budget = len(body) + sum(REFERENCE_TOKENS - len(url) for url in references or [])
+        payload["messages"] = _with_references(messages, references)
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    if trace:
+        trace.prepare(payload, budget, len(body))
     if (
         not profile.max_output
         or len(body) > MAX_INPUT
         or budget > profile.max_context - profile.max_output
     ):
         raise HarnessError("Kontextlimit erreicht. Auftrag verkleinern oder Textprofil anpassen.")
+    if trace:
+        trace.info["sent"] = True
     raw = request(profile, body)
+    return _response(raw, profile, trace, images=images)
+
+
+def _response(
+    raw: bytes, profile: InferenceProfile, trace: Trace | None, *, images: bool
+) -> tuple[list[Json], int]:
     try:
         payload = json.loads(raw)
-        calls = _validated_calls(payload["choices"][0]["message"]["tool_calls"], images=images)
-        tokens = int((payload.get("usage") or {}).get("total_tokens", 0))
+        message = payload["choices"][0]["message"]
+        usage = payload.get("usage") or {}
+        if trace:
+            trace.response(message, usage)
+        calls = _validated_calls(message["tool_calls"], images=images)
+        tokens = int(usage.get("total_tokens", 0))
         if not 0 <= tokens <= profile.max_context:
             raise HarnessError("Tokenlimit überschritten.")
     except (

@@ -2,7 +2,8 @@
 <section aria-label="Bearbeitungsauftrag">
   <h3>{{ draft.get_scope_display }} {{ draft.path }}</h3>
   <p>{{ draft.instruction|linebreaksbr }}</p>
-  <p class="muted">Basis <code>{{ draft.commit|slice:":12" }}</code> · {{ run.calls }} Modellaufrufe · {{ run.tokens }} gemeldete Token</p>
+  <p class="muted">Basis <code>{{ draft.commit|slice:":12" }}</code> · {{ run.calls }}/{{ call_limit }} Modellaufrufe · {{ run.tokens }} gemeldete Token</p>
+  {% include "portal/_editor_trace.html" %}
   <output class="msg"
           aria-live="polite"{% if run.busy %} hx-get="{{ editor_url }}" hx-trigger="every 4s" hx-target="#domain-content" hx-swap="outerHTML"{% endif %}>{{ run.get_state_display }}{% if run.error %} · {{ run.error }}{% endif %}</output>
   {% if run.busy %}<a href="{{ editor_url }}">Status aktualisieren</a>{% endif %}

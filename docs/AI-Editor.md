@@ -77,7 +77,7 @@ und Laufzeit begrenzen. Zunächst einen Editor-Auftrag gleichzeitig ausführen.
 
 | Werkzeug | Vertrag |
 |---|---|
-| `list_files`, `read_file`, `search_text` | Zulässige Quellen durchsuchen und mit Inhalts-Hash lesen. |
+| `list_files`, `read_file`, `search_text` | Paginierte Pfade, Fundstellen und begrenzte Ausschnitte. Hash nach vollständiger Lektüre. |
 | `replace_text` | Genau einen eindeutigen Treffer ersetzen. |
 | `replace_file` | Zuvor gelesene Datei nur bei passendem SHA-256 vollständig ersetzen. |
 | `create_file` | Neue zulässige Datei kollisionsfrei anlegen. |
@@ -95,6 +95,11 @@ Timeout, Kontext-, Ausgabe- und Aufruflimits. Nur relevante Inhalte übermitteln
 Kein automatischer Anbieterwechsel. System-, Werkzeug- und Bildprompts sind
 englisch. Benutzereingaben bleiben unverändert, der Dialog deutsch und Website-Texte
 in der Ausgangssprache, sofern keine Übersetzung gewünscht ist.
+
+Der Hub protokolliert je Bearbeitung die Modellversuche mit Kontextbedarf und
+Werkzeugnamen. Optional sehen Plattform-Admins verschlüsselt gespeicherte
+Anfragen und Antworten. Der Worker fasst ältere Werkzeuggruppen lokal zusammen
+und bewahrt Arbeitskopie, Dialog, Freigaben und Projekt-Memory.
 
 Django-Admins pflegen globale oder domainspezifische englische Vorlagen für
 `system`, `analyze_request`, `clarification`, `edit_page`, `create_page`,
