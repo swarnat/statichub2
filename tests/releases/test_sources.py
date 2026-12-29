@@ -295,3 +295,18 @@ def test_enable_automatic_after_data_draft(live, domain, api, admin_client):
     assert not domain.dataschedule.pending
     tick()
     assert domain.revisions.count() == 3
+
+
+@pytest.mark.parametrize(
+    "target", ["http://api.example.org/events", "http://other.example.org/", "https://[bad"]
+)
+def test_redirect_requires_https(target, domain, monkeypatch):
+    first = Mock(return_value=("api.example.org", 302, b"", target))
+    monkeypatch.setattr(ssrf, "_request_once", first)
+    monkeypatch.setattr(sources, "read_secret", Mock(return_value="local-fixture"))
+    config = json.loads(FILES[CONFIG]) | {"token_secret": "CALENDAR"}
+    source = DataSource(domain=domain, config=config)
+    with pytest.raises(ReleaseError, match="target_blocked"):
+        sources.fetch(source)
+    first.assert_called_once()
+    assert first.call_args.args[1] == {"Authorization": "Bearer local-fixture"}

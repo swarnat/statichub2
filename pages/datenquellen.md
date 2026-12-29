@@ -24,7 +24,7 @@ Die Datei `_data/sources/gottesdienste.json` legt den Abruf fest.
 ```
 
 - Bis zu 16 Quellen. Namen beginnen mit einem Buchstaben oder Unterstrich, danach sind auch Ziffern erlaubt. Verwende ASCII und höchstens 64 Zeichen.
-- `http.v1` verwendet HTTPS-GET. `params` enthält feste Zeichenketten. `interval` akzeptiert ganze Minuten, Stunden oder Tage mit `m`, `h` oder `d` von fünf Minuten bis 30 Tage.
+- `http.v1` verwendet HTTPS-GET, auch bei Weiterleitungen. `params` enthält feste Zeichenketten. `interval` akzeptiert ganze Minuten, Stunden oder Tage mit `m`, `h` oder `d` von fünf Minuten bis 30 Tage.
 - `select` führt über durch Punkte getrennte Objektschlüssel zur Liste. Bei einer Liste als Wurzel entfällt es. Jeder Eintrag muss alle Namen aus `fields` enthalten. Verwende einfache Werte wie Text, Zahlen und Wahrheitswerte. Leere Listen sind zulässig.
 - Die Antwort pro Quelle und der gesamte aufbereitete Datenkontext dürfen jeweils höchstens 1 MiB groß sein. Wähle ausschließlich Felder, die öffentlich erscheinen dürfen.
 - Für den KI-Editor hinterlegst du unter `preview_file` eine lokale Beispielantwort im gleichen Format wie die API. So funktioniert der Vergleich ohne Produktionszugriff. Das Portal zeigt als Deployment-Draft das tatsächlich mit freigegebenen Daten gerenderte Artefakt.

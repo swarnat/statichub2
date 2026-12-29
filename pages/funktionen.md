@@ -82,7 +82,7 @@ Der Host muss von Plattform-Admins freigegeben sein (`STATICHUB_HTTP_ALLOWED_HOS
 - nur `http` und `https` auf Standardports, keine Zugangsdaten in der URL
 - nur freigegebene Hostnamen, DNS-Antworten müssen **alle** öffentlich sein (kein Loopback, privat, Link-Local, Multicast)
 - die Verbindung geht an die geprüfte Adresse, es gibt kein zweites Auflösen
-- jede Weiterleitung wird erneut geprüft (höchstens 2), `Authorization` wird nie an einen anderen Host weitergegeben
+- jede Weiterleitung wird erneut geprüft (höchstens 2). Nach HTTPS bleibt HTTPS verpflichtend. `Authorization` wird nie an einen anderen Host weitergegeben
 - Zeitlimit und Antwortgröße sind begrenzt
 
 `STATICHUB_HTTP_ALLOW_PRIVATE` hebt das Adressverbot auf. Es ist **nur für lokale Entwicklung und Tests** gedacht und darf in Produktion nicht gesetzt sein.
