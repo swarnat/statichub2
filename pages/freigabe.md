@@ -45,6 +45,8 @@ Beim Upload wertet StaticHub alle HTML-Dateien aus und zeigt im Draft-Bereich:
 
 Interne Links und Assets sollten host-unabhängig sein (`/style.css`, `kontakt/`). Sie bleiben dann automatisch innerhalb der Revision, weil jede Draft-Adresse genau den Webroot dieser Revision ausliefert.
 
+Die Vorschau erkennt die üblichen Webformate anhand der Dateiendung, auch WebP-Bilder und Webschriften. Ein direkt geöffnetes Bild erscheint im Browser. Dateien mit unbekannter Endung bietet der Browser zum Herunterladen an.
+
 ## Betrieb
 
 Draft-Hosts liefert Django aus (nicht Caddy direkt). DNS und Zertifikate siehe [Caddy, TLS und DNS](caddy.md). Für lokale Entwicklung funktioniert `STATICHUB_PREVIEW_DOMAIN=preview.localhost` mit `STATICHUB_PREVIEW_SCHEME=http` und `STATICHUB_PREVIEW_PORT=8000`, weil Browser `*.localhost` auf den eigenen Rechner auflösen.

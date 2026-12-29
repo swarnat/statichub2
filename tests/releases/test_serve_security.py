@@ -89,3 +89,44 @@ def test_review_server_never_redirects_to_foreign_hosts(
         conn.close()
     finally:
         server.stop()
+
+
+WEB_TYPES = [
+    ("bild.webp", "image/webp"),
+    ("BILD.WEBP", "image/webp"),
+    ("schrift.woff2", "font/woff2"),
+    ("schrift.woff", "font/woff"),
+    ("schrift.ttf", "font/ttf"),
+    ("schrift.otf", "font/otf"),
+    ("style.css", "text/css"),
+    ("daten.unbekannt", "application/octet-stream"),
+]
+
+
+@pytest.mark.parametrize(("name", "expected"), WEB_TYPES)
+def test_content_type_does_not_depend_on_system_files(
+    webroot: Path, monkeypatch: pytest.MonkeyPatch, name: str, expected: str
+) -> None:
+    """Im Docker-Image fehlt `/etc/mime.types`. Bilder würden sonst heruntergeladen."""
+    import http.client  # noqa: PLC0415
+    import mimetypes  # noqa: PLC0415
+
+    from apps.releases.serve import serve_revision_file  # noqa: PLC0415
+    from apps.reviews.render import ReviewServer  # noqa: PLC0415
+
+    monkeypatch.setattr(mimetypes, "guess_type", mimetypes.MimeTypes().guess_type)
+    (webroot / name).write_bytes(b"x")
+    response = serve_revision_file(webroot, name)
+    assert response["Content-Type"] == expected
+    assert response["X-Content-Type-Options"] == "nosniff"
+    response.close()
+
+    server = ReviewServer({"abc": webroot})
+    server.start()
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+        conn.request("GET", f"/{name}", headers={"Host": "abc.localhost"})
+        assert conn.getresponse().getheader("Content-Type") == expected
+        conn.close()
+    finally:
+        server.stop()

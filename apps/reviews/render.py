@@ -8,7 +8,6 @@ in `STATICHUB_REVIEW_ALLOWED_HOSTS`.
 """
 
 import contextlib
-import mimetypes
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -22,7 +21,7 @@ from urllib.parse import unquote, urlsplit
 from django.conf import settings
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from apps.releases.serve import resolve_revision_path
+from apps.releases.serve import content_type, resolve_revision_path
 
 DEVICES: dict[str, dict[str, Any]] = {
     "desktop": {"viewport": {"width": 1280, "height": 800}, "is_mobile": False, "has_touch": False},
@@ -92,9 +91,7 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             data = resolved.read_bytes()
             self.send_response(200)
-            self.send_header(
-                "Content-Type", mimetypes.guess_type(resolved.name)[0] or "application/octet-stream"
-            )
+            self.send_header("Content-Type", content_type(resolved.name))
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
