@@ -13,6 +13,8 @@ Für die lokalen Prüfungen und GitHub Actions gilt der folgende Umfang. Nach Ä
 
 ```bash
 make verify-renderer
+uv sync --all-groups --frozen
+sh deploy/install-hugo.sh .venv/bin
 uv run ruff check . && uv run mypy . && uv run pytest
 ```
 
@@ -33,7 +35,7 @@ neu bewertet werden. Mit `uv run pip-audit` siehst du alle Befunde ohne Ausnahme
 
 ## KI-Editor mit echtem Textmodell
 
-Im lokalen Testsystem mit PostgreSQL kannst du einen OpenAI-kompatiblen HTTPS-Endpunkt ohne API-Schlüssel prüfen. Das Modell erhält die englischen Testvorlagen, den Auftrag und die angeforderten Dateien einer fiktiven Café-Website. Die Anfrage kann beim Anbieter Kosten verursachen. Ohne beide Testvariablen überspringt die Suite den Test.
+Im lokalen Testsystem mit PostgreSQL kannst du einen OpenAI-kompatiblen HTTPS-Endpunkt ohne API-Schlüssel prüfen. Das Modell erhält die englischen Testvorlagen, den Auftrag und die angeforderten Dateien einer fiktiven Café-Website oder eines synthetischen Hugo-Hotels. Für den Hoteltest wähle `tests/editor/test_projects.py::test_hotel_live` im selben Aufruf. Die Anfrage kann beim Anbieter Kosten verursachen. Ohne beide Testvariablen überspringt die Suite den Test.
 
 ```bash
 STATICHUB_TEST_EDITOR_ENDPOINT=https://modell.example.org/v1 \

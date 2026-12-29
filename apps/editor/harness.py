@@ -85,10 +85,12 @@ def parse_call(call: Json, *, images: bool) -> tuple[str, dict[str, str]]:
 
 
 def restore(
-    sources: dict[str, str], allowed: list[str] | None, changes: dict[str, str]
+    sources: dict[str, str], allowed: list[str] | None, changes: dict[str, str], kind: str = ""
 ) -> Workspace:
     """Prüft auch gespeicherte oder vom Runner gelieferte Änderungen erneut."""
-    workspace = Workspace(sources, writable=None if allowed is None else frozenset(allowed))
+    workspace = Workspace(
+        sources, writable=None if allowed is None else frozenset(allowed), kind=kind
+    )
     for path, content in changes.items():
         if path in sources:
             workspace.replace_file(path, workspace.read_file(path).sha256, content)
@@ -99,7 +101,9 @@ def restore(
 
 class Harness:
     def __init__(self, job: Json, gateway: Gateway) -> None:
-        self.workspace = restore(job["sources"], job["allowed"], job["changes"])
+        self.workspace = restore(
+            job["sources"], job["allowed"], job["changes"], job.get("project_type", "")
+        )
         self.job = job
         self.gateway = gateway
         self.media = job["media"]
@@ -135,7 +139,7 @@ class Harness:
             raise HarnessError("Ungültige Rückfrage oder Zusammenfassung.")
         path = args.get("path", "")
         if name == "request_scope_extension":
-            source_path(path)
+            source_path(path, self.workspace.kind)
         changes = self.workspace.changes()
         if name == "finish" and not changes:
             raise HarnessError("Kein geänderter Quelltext im Vorschlag.")

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import uuid
 from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -28,9 +29,9 @@ from apps.reviews.isolated import editor_renderer
 from apps.reviews.models import ReviewJob
 from apps.reviews.render import DEVICES, Renderer, RenderResult, new_revision_key
 
-from . import agent
+from . import agent, hugo
 from .git import GitError, GitReader
-from .harness import HarnessError
+from .harness import MAX_TURNS, HarnessError
 from .models import EditDraft, EditReview, EditRun, EditShot
 from .workspace import source_path
 
@@ -71,7 +72,10 @@ def digest(files: Site) -> str:
 
 
 def changes(review: EditReview) -> Site:
-    files = {str(source_path(p)): text.encode() for p, text in review.suggestion.changes.items()}
+    kind = review.suggestion.run.profile.get("project_type", "")
+    files = {
+        str(source_path(p, kind)): text.encode() for p, text in review.suggestion.changes.items()
+    }
     for item in review.suggestion.run.draft.media.all():
         path = item.path.removeprefix("/")
         if not item.ready or not path.startswith("media/") or str(safe_relative_path(path)) != path:
@@ -97,6 +101,23 @@ def _render(files: Site) -> Site:
         return {name: (staging / "rendered" / name).read_bytes() for name in result.files}
 
 
+class ProposalBuildError(HarnessError):
+    """Nur Fehler im Vorschlag kommen für eine Korrektur infrage."""
+
+
+def hugo_sites(run: EditRun, base: Site, patch: Site) -> tuple[Site, Site]:
+    before, old = hugo.build(base)
+    try:
+        after, new = hugo.build(base | patch)
+    except hugo.InvalidBuildError as exc:
+        raise ProposalBuildError("Hugo kann den geänderten Stand nicht bauen.") from exc
+    if hugo.html_urls(before) - hugo.html_urls(after):
+        raise ProposalBuildError("Hugo-Ausgabe enthält nicht alle bisherigen HTML-Pfade.")
+    if old.items() - new.items() or (run.target and new.get(run.draft.path) != run.target):
+        raise ProposalBuildError("Hugo-Ausgabe enthält nicht alle erwarteten Seiten und Pfade.")
+    return before, after
+
+
 def sites(review: EditReview) -> tuple[Site, Site]:
     run = review.suggestion.run
     repo = agent.authorize(run, EditRun.State.READY)
@@ -109,6 +130,8 @@ def sites(review: EditReview) -> tuple[Site, Site]:
     if any(p.startswith("media/") and p in base for p in patch):
         raise HarnessError("Mediendatei existiert bereits.")
     review.digest = digest(files)
+    if inventory.kind == "hugo":
+        return hugo_sites(run, base, patch)
     if templates.MANIFEST in base:
         before = _render(base)
         after = _render(base | patch)
@@ -215,6 +238,28 @@ def check(review: EditReview) -> int:
     return len(pages)
 
 
+@transaction.atomic
+def correct_build(review: EditReview, error: str) -> None:
+    run = review.suggestion.run
+    if not EditReview.objects.filter(pk=review.pk, finished=None).update(
+        finished=timezone.now(), error=error, proposal_failed=True
+    ):
+        return
+    if (
+        run.calls >= min(MAX_TURNS, run.profile["text"][3])
+        or run.suggestions.filter(review__proposal_failed=True)
+        .exclude(pk=review.suggestion_id)
+        .exists()
+    ):
+        return
+    EditRun.objects.filter(
+        pk=run.pk,
+        turn=review.suggestion.turn,
+        state=EditRun.State.READY,
+        draft__updated=run.version,
+    ).update(turn=uuid.uuid4(), state=EditRun.State.QUEUED)
+
+
 @with_browser_slot
 def run_next_review() -> bool:
     review = claim()
@@ -223,6 +268,9 @@ def run_next_review() -> bool:
     current = EditReview.objects.filter(pk=review.pk, finished=None)
     try:
         pages = check(review)
+    except ProposalBuildError as exc:
+        correct_build(review, str(exc))
+        return True
     except (GitError, HarnessError) as exc:
         error = str(exc)
     except (

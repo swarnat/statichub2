@@ -9,6 +9,8 @@ from pathlib import PurePosixPath
 from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
 
+from .projects import project_source
+
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_MATCHES = 100
 MANIFEST = "statichub.templates.json"
@@ -16,15 +18,18 @@ CONFIG = {MANIFEST, "_data/site.json"}
 SOURCE_TYPES = {".html", ".htm", ".css", ".js"}
 
 
-def source_path(name: str) -> PurePosixPath:
+def source_path(name: str, kind: str = "") -> PurePosixPath:
     """Nur kanonische, relative Quellpfade außerhalb der Medienverwaltung."""
     try:
         path = safe_relative_path(name)
     except InvalidArchiveError as exc:
         raise ValueError("Ungültiger Quellpfad.") from exc
+    permitted = path.suffix.lower() in SOURCE_TYPES or name in CONFIG
+    if kind in {"hugo", "custom"}:
+        permitted = project_source(name, kind)
     if (
         str(path) != name
-        or (path.suffix.lower() not in SOURCE_TYPES and name not in CONFIG)
+        or not permitted
         or path.parts[0].lower() == "media"
         or any(part.startswith(".") for part in path.parts)
         or not name.isprintable()
@@ -54,8 +59,13 @@ class Workspace:
     der Worker zusätzlich am vollständigen Git-Baum prüfen.
     """
 
-    def __init__(self, sources: dict[str, str], *, writable: frozenset[str] | None) -> None:
-        self._original = {str(source_path(k)): Source.from_text(v) for k, v in sources.items()}
+    def __init__(
+        self, sources: dict[str, str], *, writable: frozenset[str] | None, kind: str = ""
+    ) -> None:
+        self.kind = kind
+        self._original = {
+            str(source_path(k, kind)): Source.from_text(v) for k, v in sources.items()
+        }
         self._files = self._original.copy()
         self._writable = writable
         self._read: dict[str, str] = {}
@@ -84,7 +94,7 @@ class Workspace:
         return [p for p in self.list_files() if text in self._files[p].content][:MAX_MATCHES]
 
     def _write(self, path: str, content: str) -> None:
-        source_path(path)
+        source_path(path, self.kind)
         if MANIFEST in self._original:
             if path.lower().startswith("public/media/") or not (
                 path in CONFIG or path.startswith(("_pages/", "_includes/", "public/"))

@@ -164,8 +164,8 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
         "checked",
     )
     list_select_related = ("domain", "probe")
-    actions = ("probe_access",)
-    readonly_fields = ("result", "checked", "page_list")
+    actions = ("probe_access", "analyze_project")
+    readonly_fields = ("result", "checked", "page_list", "memory_commit")
 
     def get_fieldsets(
         self, request: HttpRequest, obj: SourceRepository | None = None
@@ -186,17 +186,40 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
                 "Eigener Git-Server (optional)",
                 {"fields": ("endpoint",), "classes": () if custom else ("collapse",)},
             ),
-            ("Website-Quellen", {"fields": ("branch", "webroot")}),
+            ("Website-Quellen", {"fields": ("branch", "webroot", "project_type")}),
             ("KI-Profile", {"fields": ("text_profile", "image_profile")}),
+            (
+                "Projektwissen",
+                {
+                    "fields": (
+                        "auto_analyze",
+                        "instructions",
+                        "memory_commit",
+                        "memory",
+                        "analysis_prompt",
+                    )
+                },
+            ),
             ("Bildkontingente", {"fields": (("images_per_job", "images_per_month"),)}),
         )
         if obj:
             return (*sections, ("Git-Leseprüfung", {"fields": ("result", "checked", "page_list")}))
         return sections
 
+    @admin.action(
+        description="Projekt analysieren und Memory ersetzen (KI, ggf. kostenpflichtig)",
+        permissions=["change"],
+    )
+    def analyze_project(self, request: HttpRequest, queryset: QuerySet[SourceRepository]) -> None:
+        count = enqueue_checks(queryset, analyze=True)
+        self.message_user(request, f"{count} Projektanalyse(n) eingereiht.")
+
     @admin.display(description="Leseprüfung")
     def result(self, obj: SourceRepository) -> str:
-        return str(obj.probe) if hasattr(obj, "probe") else "Ungeprüft"
+        if not hasattr(obj, "probe"):
+            return "Ungeprüft"
+        kind = obj.probe.project_type
+        return f"{kind} · {obj.probe}" if kind else str(obj.probe)
 
     @admin.display(description="Geprüft am")
     def checked(self, obj: SourceRepository) -> datetime | None:
@@ -224,6 +247,24 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
         _form: object,
         _change: bool,  # noqa: FBT001 - Django übergibt das Flag positional.
     ) -> None:
+        if obj.pk:
+            previous = SourceRepository.objects.select_for_update().get(pk=obj.pk)
+            identity = (
+                "domain_id",
+                "provider",
+                "api_endpoint",
+                "project",
+                "branch",
+                "webroot",
+                "project_type",
+            )
+            if any(getattr(previous, key) != getattr(obj, key) for key in identity):
+                obj.memory = obj.memory_key = obj.memory_commit = ""
+                if previous.domain_id != obj.domain_id:
+                    obj.instructions = ""
+            else:
+                obj.memory_key = previous.memory_key
+                obj.memory_commit = previous.memory_commit
         obj.save()
         RepositoryCheck.objects.filter(repository=obj).delete()
 
