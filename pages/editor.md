@@ -85,13 +85,32 @@ Mit **KI-Analyse bei Strukturänderungen** prüft der Worker bei jeder Git-Lesep
 
 ### Hugo-Projekte
 
-Der Dienst `editor-hugo` nutzt Hugo Extended 0.152.2 ohne Netzwerk. Er braucht ein eigenständig baubares Projekt mit lokalen Layouts und optional einem eingecheckten Theme. Externe Module, Git-Submodule und npm-Builds werden nicht nachgeladen. Je Stand sind höchstens 90 MiB und 20.000 Dateien vorgesehen. Sowohl die Seitenliste als auch der Build haben jeweils 60 Sekunden Zeit.
+Der Dienst `editor-hugo` nutzt Hugo Extended 0.152.2 ohne Netzwerk. Er braucht ein eigenständig baubares Projekt mit lokalen Layouts und optional einem Theme. Das Theme kann eingecheckt oder als [Git-Submodul](#theme-als-git-submodul) unter `themes/` eingebunden sein. Hugo-Module und npm-Builds werden nicht nachgeladen. Je Stand sind höchstens 90 MiB und 20.000 Dateien vorgesehen. Sowohl die Seitenliste als auch der Build haben jeweils 60 Sekunden Zeit.
 
 Die Seitenauswahl entsteht aus dem Abgleich von `hugo list all` mit der HTML-Ausgabe. Wähle eine veröffentlichte Inhaltsseite mit Quelldatei in `content/`. Auch eine im Frontmatter festgelegte URL wird berücksichtigt. Automatisch erzeugte Übersichtsseiten ohne eigene Inhaltsdatei werden im Browservergleich berücksichtigt. Die Bearbeitung gemeinsamer Vorlagen gelingt über **Keine Einschränkung**. Neben Inhalten sind passende Quellen in `layouts/`, `assets/`, `static/`, `data/` und `i18n/` bearbeitbar. Die Build-Konfiguration bleibt schreibgeschützt.
 
 Für eine neue Seite wie `/team/` ist `content/team/index.md` vorgesehen. Medien landen im Git-Projekt unter `static/media/` und sind als `/media/…` verfügbar. Der Editor baut den Ausgangsstand und den Vorschlag getrennt und prüft beide im vorhandenen Browser. Bei einem fehlerhaften Vorschlag oder fehlenden erwarteten URLs gibt es maximal einen automatischen Korrekturversuch im Aufruflimit. Ein fehlerhafter Vergleich blockiert die Übernahme. Das gilt auch, wenn eine bisher erzeugte HTML-Seite wie eine Schlagwortübersicht verschwinden würde.
 
 Die Website-CI baut nach dem Merge weiterhin selbst die auszuliefernde Website. Gleiche Hugo-Version, Einstellungen und Ausgabe mit der Vorschau ab.
+
+#### Theme als Git-Submodul
+
+Der Worker lädt Submodule unter `themes/` automatisch, sobald er ein Hugo-Projekt baut. Maßgeblich ist der im Website-Repository festgehaltene Commit des Themes. Die Adresse liest er aus `.gitmodules` im Stammverzeichnis des Repositorys, auch wenn ein Projektverzeichnis eingestellt ist. Eine Einstellung im Admin ist nicht nötig. Das Theme bleibt schreibgeschützt und ist für die KI nicht sichtbar.
+
+| Ort des Themes | Zugriff |
+|---|---|
+| Derselbe Git-Server wie die Website | Mit dem hinterlegten Zugriffstoken. Private Themes brauchen damit Leserecht im Theme-Projekt. |
+| GitHub.com oder GitLab.com, Website liegt woanders | Ohne Zugangsdaten. Nur öffentliche Themes sind möglich. |
+| Anderer Server | Gesperrt |
+
+- HTTPS-, SSH- und relative Adressen wie `../mein-theme.git` funktionieren. Der Worker liest immer über die HTTPS-API und benötigt keinen SSH-Schlüssel.
+- Ein GitLab-Projekttoken gilt nur für ein Projekt. Verwende für ein privates Theme ein Gruppentoken mit Zugriff auf beide Projekte. Beschränke das Token auf die benötigten Projekte, denn Schreibberechtigte im Website-Repository bestimmen die Submodul-Adresse.
+- Der Worker braucht ausgehendes HTTPS zu `api.github.com` und `codeload.github.com` beziehungsweise zu `gitlab.com`, wenn Themes dort liegen. GitHub begrenzt anonyme Abfragen je IP-Adresse. Bei HTTP 403 oder 429 später erneut prüfen.
+- Die Ordner `exampleSite/` und `images/` des Themes sowie versteckte Dateien werden ausgelassen. Verknüpfungen und weitere Submodule in den Hugo-Ordnern eines Themes sind gesperrt.
+- Submodule für nicht gebaute Ordner wie `public/` werden ignoriert. In `content/`, `layouts/`, `assets/`, `static/`, `data/` und `i18n/` sind sie gesperrt.
+- Das Theme zählt zu den Größen- und Zeitlimits des Projekts und muss zur Hugo-Version des Dienstes passen.
+
+Beginnt ein Prüffehler mit **Theme-Submodul**, nennt er den betroffenen Pfad. Bei HTTP 301 wurde das Theme-Projekt umbenannt: Trage die neue Adresse in `.gitmodules` ein. Bei HTTP 404 fehlt das Projekt, der Commit oder das Leserecht. Die Website-CI muss Submodule ebenfalls laden, etwa mit `submodules: recursive` bei `actions/checkout` oder `GIT_SUBMODULE_STRATEGY: recursive` in GitLab CI.
 
 ## Git-Lesezugriff prüfen
 
@@ -111,7 +130,7 @@ Starte den optionalen [Editor-Worker](setup.md#ki-editor).
 Die Aktion liest den Branch, die Dateiliste und bei Template-Projekten das Manifest. Sie überprüft weder Schreibrechte
 noch die spätere CI. Nach neuen Git-Commits musst du die Liste erneut einlesen.
 Der Worker verwendet für die gesamte Prüfung denselben Commit. Der Website-Ordner
-darf keine Symlinks oder Submodule enthalten. Versteckte Dateien, sonstige Konfigurationsdateien
+darf keine Symlinks enthalten. Submodule sind nur bei Hugo als [Theme](#theme-als-git-submodul) möglich. Versteckte Dateien, sonstige Konfigurationsdateien
 und Quellen im Medienordner stehen dem Editor nicht zur Bearbeitung zur Verfügung.
 Für den Browser lädt der Worker auch schreibgeschützte Dateien wie CSV oder JSON
 aus dem Website-Ordner. Versteckte Dateien bleiben ausgeschlossen. Bei statischen und individuellen Websites muss der gesamte Website-Ordner öffentlich auslieferbar sein. Bei Hugo- und Template-Projekten erhält der Browser nur die gerenderte Ausgabe. Die KI erhält Zugriff auf die bearbeitbaren Quellen und die Metadaten der Entwurfsmedien. Halte auch die Template-Daten frei von Zugangsdaten.
