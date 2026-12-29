@@ -70,6 +70,11 @@ class Inventory:
 
     kind: str = "static"
 
+    def project_files(self) -> Iterator[tuple[str, str]]:
+        for path, oid in self.blobs.items():
+            if self.kind != "hugo" or build_input(path):
+                yield path, oid
+
     @property
     def media_prefix(self) -> str:
         if self.kind == "hugo":
@@ -364,9 +369,7 @@ class GitReader:
         sources: dict[str, str] = {}
         assets: dict[str, bytes] = {}
         remaining = MAX_TOTAL
-        for path, oid in inventory.blobs.items():
-            if inventory.kind == "hugo" and not build_input(path):
-                continue
+        for path, oid in inventory.project_files():
             source = is_source(path, inventory)
             if not source and not include_assets:
                 continue
