@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <title>Gottesdienste</title>
+    <meta charset="utf-8">
+  </head>
+  <body>
+    {{ include "_includes/header.html" }}
+    <h1>Die nächsten Gottesdienste</h1>
+    {{ range .Data.gottesdienste }}
+    <article>
+      <h2>{{ .title }}</h2>
+      <p>{{ .date }} · {{ .location }}</p>
+      {{ if containsIgnoreCase .title "familie" }}
+      <p>Für die ganze Familie</p>
+      {{ end }}
+    </article>
+  {{ else }}
+    <p>Keine Termine geplant.</p>
+    {{ end }}
+  </body>
+</html>

@@ -1,5 +1,7 @@
 # Deployment und Rollback
 
+Für [Datenquellen](datenquellen.md) lädt die CI die privaten Definitionen mit dem vollständigen Template-Projekt hoch. Nach einem Rollback im Portal unter **Datenquellen** die pausierten Abrufe bewusst wieder aufnehmen.
+
 Für vollständige Pipelines siehe [CI/CD-Integrationen](ci.md). Die folgenden Beispiele verwenden `api.example.com` als API-Host.
 
 ## Ablauf

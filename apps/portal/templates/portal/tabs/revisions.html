@@ -8,7 +8,7 @@
         <tr>
           <th scope="col">Nr.</th>
           <th scope="col">Stand</th>
-          <th scope="col">Hochgeladen</th>
+          <th scope="col">Erstellt</th>
           <th scope="col">Commit</th>
           <th scope="col">Dateien</th>
           <th scope="col">Aktion</th>
@@ -17,7 +17,10 @@
       <tbody>
         {% for rev, state in rows %}
           <tr>
-            <th scope="row">{{ rev.number }}</th>
+            <th scope="row">
+              {{ rev.number }}
+              {% if rev.refreshed_from_id %}· Datenaktualisierung{% endif %}
+            </th>
             <td><span class="badge badge-{% if state == 'live' %}live{% elif state == 'draft' %}draft{% else %}old{% endif %}">{{ state }}</span></td>
             <td>{{ rev.created_at|date:"d.m.Y H:i" }}</td>
             <td><code>{{ rev.git_commit|default:"–"|slice:":10" }}</code></td>

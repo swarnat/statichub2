@@ -57,6 +57,8 @@ printf 'Authorization: Bearer %s\n' "$STATICHUB_TOKEN" |
 
 Bei HTTP 202 [Jobstatus abfragen](deployment.md#antworten) und auf `completed` warten. Öffne im Freigabemodus die geschützte Vorschau. Auf `/` stehen zwei Öffnungszeiten, auf `/kontakt/` die Adresse und auf beiden Seiten „Rad & Tat“. Die Links verwenden die Ausgabe-URLs. `/_includes/header.html` und `/_data/site.json` müssen 404 liefern.
 
+Für externe Termine und automatische Aktualisierung verwende [Manifest v2 mit Datenquellen](datenquellen.md). Die nachfolgende Syntax und die KI-Kopiervorlage beschreiben Version 1.
+
 ## Vertrag für Version 1
 
 Das Manifest ist ein UTF-8-JSON-Objekt mit genau zwei Feldern. `version` hat den Zahlenwert `1`. `pages` enthält 1 bis 128 Einträge. Jeder Schlüssel ist ein relativer Ausgabepfad mit Endung `.html`. Der Wert ist ein JSON-Objekt für `.Page`, gegebenenfalls `{}`. Zu jedem Pfad gehört die Datei gleichen Namens unter `_pages/`. Die Pflichtdatei `_data/site.json` ist ein JSON-Objekt für `.Site`. Doppelte Schlüssel sind unzulässig. Verwende Zeichenketten für lange Kennungen, da JSON-Zahlen als Gleitkommazahlen eingelesen werden.
@@ -77,7 +79,7 @@ Es gilt eine Teilmenge von Go `html/template`. Einfache Werte sind Punktzugriffe
 
 Der Renderer für Manifest v1 behandelt Daten als Werte. Er berücksichtigt beim Einfügen den umgebenden HTML-, Attribut-, URL- oder JavaScript-Kontext, auch über Includes hinweg. Ein gefährliches URL-Schema kann als `#ZgotmplZ` erscheinen. Fest geschriebener HTML- und JavaScript-Code bleibt wirksam. Prüfe hochgeladene Vorlagen wie jede andere Website. Private Daten können durch Ausdrücke sichtbar werden. Lade niemals Secrets hoch.
 
-Der Worker startet das Programm ohne geerbte Umgebung oder offene Anwendungsdeskriptoren. Nur `GOMAXPROCS=2` ist gesetzt. Vor dem Lesen setzt es unter Linux einen seccomp-Filter auf allen Threads. Socket- und Netzwerkaufrufe sowie der Start weiterer Programme sind gesperrt. Schlägt die Einrichtung fehl, bricht das Deployment ab. Die Zugriffe auf Vorlagen und Ausgabedateien sind mit Go `os.Root` an die privaten Eingabe- und Ausgabeordner gebunden. Der Filter erzwingt keine Pfadrechte auf Betriebssystemebene. Der Prozess läuft mit der Worker-UID im selben Container und hat keine eigene vollständige Dateisystem-Sandbox.
+Der Worker startet das Programm ohne geerbte Umgebung oder offene Anwendungsdeskriptoren. `GOMAXPROCS=2` und `MALLOC_ARENA_MAX=1` begrenzen Parallelität und Speicherarenen. Vor dem Lesen setzt es unter Linux einen seccomp-Filter auf allen Threads. Socket- und Netzwerkaufrufe sowie der Start weiterer Programme sind gesperrt. Schlägt die Einrichtung fehl, bricht das Deployment ab. Die Zugriffe auf Vorlagen und Ausgabedateien sind mit Go `os.Root` an die privaten Eingabe- und Ausgabeordner gebunden. Der Filter erzwingt keine Pfadrechte auf Betriebssystemebene. Der Prozess läuft mit der Worker-UID im selben Container und hat keine eigene vollständige Dateisystem-Sandbox.
 
 | Grenze | Wert je Rendering |
 |---|---|

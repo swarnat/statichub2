@@ -3,7 +3,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import function_views, views
+from . import function_views, source_views, views
 
 app_name = "portal"
 
@@ -12,6 +12,7 @@ _login_view = auth_views.LoginView.as_view(
 )
 
 urlpatterns = [
+    path("domains/<uuid:domain_uuid>/sources/", source_views.sources, name="sources"),
     path(
         "login/",
         auth_views.LoginView.as_view(

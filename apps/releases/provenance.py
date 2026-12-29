@@ -9,7 +9,7 @@ from .archive import extract_archive
 from .errors import ReleaseError
 from .models import Revision
 from .services import save_upload
-from .templates import MANIFEST
+from .templates import context
 
 _SHA256 = re.compile("[0-9a-f]{64}")
 
@@ -34,8 +34,9 @@ def original_matches(revision: Revision) -> bool:
             content = staging / "content"
             content.mkdir()
             source = extract_archive(archive, content)
-            return source.content_hash == revision.input_hash and revision.context_hashes == {
-                name: source.files[name][1] for name in (MANIFEST, "_data/site.json")
-            }
+            return (
+                source.content_hash == revision.input_hash
+                and revision.context_hashes == context(source, revision.source_data)
+            )
     except (OSError, ReleaseError, KeyError):
         return False

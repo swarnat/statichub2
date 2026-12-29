@@ -139,7 +139,13 @@ def fetch(
         host, status, body, location = _request_once(url, headers, timeout, max_bytes)
         if location is None:
             return FetchResult(status, body)
-        url = urljoin(url, location)
+        try:
+            target = urljoin(url, location)
+            if urlsplit(url).scheme == "https" and urlsplit(target).scheme != "https":
+                raise BlockedTargetError("Weiterleitung von HTTPS auf ein unsicheres Ziel.")
+        except ValueError:
+            raise BlockedTargetError("Ungültiges Weiterleitungsziel.") from None
+        url = target
         headers = _strip_auth(headers, host, url)
     raise UpstreamError("Zu viele Weiterleitungen.")
 

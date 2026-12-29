@@ -21,6 +21,9 @@ class Revision(models.Model):
     number = models.PositiveIntegerField()
     artifact_hash = models.CharField(max_length=64, db_index=True)
     context_hashes = models.JSONField(default=dict, blank=True)
+    source_data = models.JSONField(default=dict, blank=True)
+    source_ids = models.JSONField(default=dict, blank=True)
+    refreshed_from = models.ForeignKey("self", null=True, on_delete=models.PROTECT)
     renderer_version = models.CharField(max_length=64, blank=True)
     input_hash = models.CharField(max_length=64, blank=True)
     archive_sha256 = models.CharField(max_length=64)
@@ -120,3 +123,40 @@ class DeploymentJob(models.Model):
 
     def __str__(self) -> str:
         return f"{self.uuid} ({self.state})"
+
+
+class DataSchedule(models.Model):
+    domain = models.OneToOneField(Domain, on_delete=models.CASCADE)
+    automatic = models.BooleanField(default=False)
+    pending = models.BooleanField(default=False)
+    paused = models.BooleanField(default=False)
+    generation = models.UUIDField(default=uuid.uuid4)
+    lease_until = models.DateTimeField(null=True)
+
+    def __str__(self) -> str:
+        return str(self.domain)
+
+
+class DataSource(models.Model):
+    domain = models.ForeignKey(Domain, on_delete=models.CASCADE, related_name="data_sources")
+    name = models.CharField(max_length=64)
+    digest = models.CharField(max_length=64)
+    config = models.JSONField()
+    approved = models.BooleanField(default=False)
+    paused = models.BooleanField(default=False)
+    active = models.BooleanField(default=False)
+    next_run = models.DateTimeField(null=True, db_index=True)
+    success = models.DateTimeField(null=True)
+    failures = models.PositiveIntegerField(default=0)
+    history = models.JSONField(default=list)
+    values = models.JSONField(null=True)
+
+    class Meta:
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(
+                fields=["domain", "name", "digest"], name="domain_source_definition"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.name

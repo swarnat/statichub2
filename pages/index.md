@@ -1,6 +1,6 @@
 # StaticHub – Admin-Dokumentation
 
-StaticHub betreibt mehrere statische Websites auf einem gemeinsamen Server. Jedes Projekt veröffentlicht unabhängig aus seiner CI. Im Freigabemodus prüft ein Mensch jede Revision visuell, bevor sie live geht.
+StaticHub betreibt mehrere statische Websites auf einem gemeinsamen Server. Jedes Projekt veröffentlicht unabhängig aus seiner CI. Im Freigabemodus prüft ein Mensch jeden Upload. Reine Datenaktualisierungen können je Domain automatisch live gehen.
 
 Diese Dokumentation richtet sich an Plattform-Admins.
 
@@ -18,6 +18,7 @@ Diese Dokumentation richtet sich an Plattform-Admins.
 | KI-Editor, Playwright-Vergleich und Git-Übernahme | [KI-Editor konfigurieren](editor.md) |
 | Deployments, Revisionen, Rollback | [Deployment und Rollback](deployment.md) |
 | Gemeinsame Kopfzeilen und Seitendaten | [Templates beim Deployment](templates.md) |
+| Externe Termine und automatische Aktualisierung | [Datenquellen](datenquellen.md) |
 | CI/CD mit curl, Deploy-Image oder BusyBox-Shell | [CI/CD-Integrationen](ci.md) |
 | Freigabemodus und Draft-Vorschau | [Freigabemodus und Vorschau](freigabe.md) |
 | Visueller Review | [Visueller Review](review.md) |

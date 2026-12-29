@@ -16,6 +16,7 @@ nav:
   - KI-Editor konfigurieren: editor.md
   - Deployment und Rollback: deployment.md
   - Templates beim Deployment: templates.md
+  - Zeitgesteuerte Datenquellen: datenquellen.md
   - CI/CD-Integrationen: ci.md
   - Freigabemodus und Vorschau: freigabe.md
   - Visueller Review: review.md
@@ -29,6 +30,6 @@ markdown_extensions:
   - pymdownx.superfences
   - tables
   - pymdownx.snippets:
-      base_path: [deploy/client, examples/template-site]
+      base_path: [deploy/client, examples/template-site, examples]
       check_paths: true
       restrict_base_path: true

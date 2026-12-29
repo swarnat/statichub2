@@ -1,4 +1,4 @@
-// StaticHub v1 compiles literal includes to native template calls before
+// StaticHub compiles literal includes to native template calls before
 // html/template analyzes the contexts of the complete page.
 package main
 
@@ -14,6 +14,7 @@ import (
 type object = map[string]any
 type compiler struct {
 	*budget
+	data   object
 	active map[string]bool
 	tpl    *template.Template
 }
@@ -37,7 +38,11 @@ func render(src, dst string) error {
 	b := &budget{root: root}
 	spec, err := b.json("statichub.templates.json")
 	pages, ok := spec["pages"].(object)
-	if err != nil || len(spec) != 2 || spec["version"] != float64(1) || !ok || len(pages) == 0 || len(pages) > 128 {
+	if err != nil || !ok || len(pages) == 0 || len(pages) > 128 {
+		return badData
+	}
+	data, err := loadData(b, spec)
+	if err != nil {
 		return badData
 	}
 	site, err := b.json("_data/site.json")
@@ -54,7 +59,10 @@ func render(src, dst string) error {
 		if !ok || !validPath(name) {
 			return badData
 		}
-		c := compiler{b, map[string]bool{}, template.New("page").Option("missingkey=error")}
+		c := compiler{b, data, map[string]bool{}, template.New("page").Option("missingkey=error")}
+		if data != nil {
+			c.tpl.Funcs(filters)
+		}
 		if err := c.renderPage(out, name, page, site); err != nil {
 			return err
 		}
@@ -74,7 +82,11 @@ func (c *compiler) renderPage(out *os.Root, name string, page, site object) erro
 		return err
 	}
 	writer := &limitedWriter{Writer: f, budget: c.budget}
-	err = c.tpl.ExecuteTemplate(writer, "_pages/"+name, object{"Site": site, "Page": page})
+	context := object{"Site": site, "Page": page}
+	if c.data != nil {
+		context["Data"] = c.data
+	}
+	err = c.tpl.ExecuteTemplate(writer, "_pages/"+name, context)
 	if closeErr := f.Close(); err != nil || closeErr != nil {
 		return execution
 	}
@@ -93,7 +105,13 @@ func (c *compiler) compile(name string) error {
 	}
 	// Even a definition named after the source must not replace the root.
 	trees := make(map[string]*parse.Tree)
-	tree, err := parse.New(name).Parse(string(data), "", "", trees, object{"include": true})
+	functions := object{"include": true}
+	if c.data != nil {
+		for name := range filters {
+			functions[name] = true
+		}
+	}
+	tree, err := parse.New(name).Parse(string(data), "", "", trees, functions)
 	if err != nil || len(trees) != 1 || trees[name] != tree {
 		return invalid
 	}
@@ -127,7 +145,7 @@ func (c *compiler) rewrite(list *parse.ListNode) error {
 		default:
 			return invalid
 		}
-		if !simple(branch.Pipe) {
+		if !c.allowed(branch.Pipe) {
 			return invalid
 		}
 		if err := c.rewrite(branch.List); err != nil {
@@ -142,7 +160,7 @@ func (c *compiler) rewrite(list *parse.ListNode) error {
 
 func (c *compiler) rewriteAction(v *parse.ActionNode) (parse.Node, error) {
 	args := v.Pipe.Cmds[0].Args
-	if simple(v.Pipe) {
+	if c.allowed(v.Pipe) {
 		return v, nil
 	}
 	if len(args) != 2 || len(v.Pipe.Cmds) != 1 || len(v.Pipe.Decl) != 0 || args[0].String() != "include" {
