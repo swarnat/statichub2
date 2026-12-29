@@ -6,7 +6,7 @@ from typing import Any
 
 # Kurze Wortstücke, Zifferngruppen, Einrückungen und einzelne Satzzeichen.
 DEFAULT_FACTOR = 1.15
-LEXEME = re.compile(r" ?[a-zA-Z_]{1,5}|[0-9]{1,3}|[ \t]{1,6}|.", re.DOTALL)
+LEXEME = re.compile(r" ?[a-zA-Z_]{1,5}|\d{1,3}|[ \t]{1,6}|.", re.DOTALL | re.ASCII)
 Json = dict[str, Any]
 
 

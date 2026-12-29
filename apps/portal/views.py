@@ -57,6 +57,7 @@ from .forms import (
 )
 
 _PAGE_SIZE = 25
+_PRIVATE_CACHE_CONTROL = "private, no-store"
 
 
 View = Callable[..., HttpResponseBase]
@@ -939,7 +940,7 @@ def editor_trace(
                 response.write(",")
             response.write(json.dumps(export(item, debug=debug), ensure_ascii=False))
         response.write("]")
-    response["Cache-Control"] = "private, no-store"
+    response["Cache-Control"] = _PRIVATE_CACHE_CONTROL
     return response
 
 
@@ -964,7 +965,7 @@ def editor_media(request: HttpRequest, domain_uuid: uuid.UUID, media_id: int) ->
         as_attachment=item.mime == "application/pdf",
         filename=item.path.rsplit("/", 1)[1],
     )
-    response["Cache-Control"] = "private, no-store"
+    response["Cache-Control"] = _PRIVATE_CACHE_CONTROL
     response["X-Content-Type-Options"] = "nosniff"
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response
@@ -993,5 +994,5 @@ def editor_shot(
     if not image:
         raise Http404
     response = HttpResponse(bytes(image), content_type="image/png")
-    response["Cache-Control"] = "private, no-store"
+    response["Cache-Control"] = _PRIVATE_CACHE_CONTROL
     return response
