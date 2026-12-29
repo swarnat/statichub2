@@ -262,11 +262,14 @@ def notes(message: Json) -> str:
     return content.strip()
 
 
-def explore(repo: SourceRepository, explorer: Explorer, active: Callable[[], bool]) -> str:
-    profile = repo.text_profile
-    rounds = min(profile.max_calls, MAX_TURNS)
-    if not rounds or not profile.max_output:
+def call_limit(profile: InferenceProfile) -> int:
+    if not profile.max_calls or not profile.max_output:
         raise HarnessError("Textprofil gesperrt.")
+    return min(profile.max_calls, MAX_TURNS)
+
+
+def explore(repo: SourceRepository, explorer: Explorer, active: Callable[[], bool]) -> str:
+    rounds = call_limit(repo.text_profile)
     history: list[Json] = [
         {"role": "system", "content": repo.analysis_prompt + "\n" + PROMPT},
         {"role": "user", "content": json.dumps(explorer.initial(), ensure_ascii=False)},
@@ -275,16 +278,17 @@ def explore(repo: SourceRepository, explorer: Explorer, active: Callable[[], boo
     for index in range(rounds):
         if not active():
             raise HarnessError("Projektprüfung wurde ersetzt.")
-        last = index == rounds - 1
+        final = retry or index == rounds - 1
         try:
-            result = step(repo, explorer, history, final=last or retry)
+            result = step(repo, explorer, history, final=final)
         except MissingSummaryError:
-            if last or retry or (not explorer.cache and history[-1]["role"] == "user"):
+            no_evidence = not explorer.cache and history[-1]["role"] == "user"
+            if final or no_evidence:
                 raise
             retry = True
-        else:
-            if result:
-                return result
+            continue
+        if result:
+            return result
     raise HarnessError(INVALID)
 
 
