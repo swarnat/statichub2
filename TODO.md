@@ -7,6 +7,13 @@ Qualitätsvorgaben für jede Etappe:
 - Jede Etappe ergänzt die Admin-Doku in `pages/`.
 - Alle automatisierten Prüfungen aus Etappe 0 sind grün, bevor eine Etappe als erledigt gilt.
 
+## Slim und optionale Dienste
+
+- [x] Tag `slim` im selben Repository und eigenständige Compose-Vorlage für PostgreSQL, Caddy und Django mit Hintergrundarbeit.
+- [x] Standarddienste per Profil kombinieren, Portal und serverseitige Prüfungen an die Auswahl binden.
+- [x] Isolierten Docker-Upload, Rechte und manuelle Freigabe testen. Installation und Wechsel dokumentieren.
+- [ ] Optional die drei KI-Livetests mit konfiguriertem Testmodell und Endpunkt wiederholen. Lokal fehlte die Testkonfiguration.
+
 ## Etappe 0 – Fundament und Qualitätsautomatisierung
 
 ### Repository und Projekt

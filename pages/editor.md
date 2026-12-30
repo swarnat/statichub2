@@ -1,5 +1,7 @@
 # KI-Editor konfigurieren
 
+Der Editor benötigt die Standardvariante mit dem [Profil](setup.md#dienste-auswahlen) `editor`. Der isolierte Browser startet auch ohne visuellen Release-Review.
+
 Plattform-Admins können das Seitenverzeichnis aus Git einlesen. Mitglieder
 mit Bearbeitungsrecht können einen privaten Auftragsentwurf speichern und
 verwerfen. Bei freigeschaltetem Bildprofil können sie Bilder anfordern. Der Python-Harness erstellt nach dem Start einen Vorschlag. Für die Übernahme des eigenen Vorschlags sind beide Editorrechte erforderlich.
@@ -138,7 +140,7 @@ Die Leseprüfung ist auf 20.000 Einträge begrenzt. Gib bei größeren Repositor
 das Unterverzeichnis der Website an. Eine gekürzte GitHub-Antwort gilt als Fehler.
 
 Bei dauerhaftem Status **Eingereiht** prüfe den Worker mit
-`docker compose --profile editor logs --tail 50 editor-worker`. Bei HTTP 401 oder 403
+`docker compose logs --tail 50 editor-worker`. Bei HTTP 401 oder 403
 prüfe das Zugriffstoken und seine Rechte. Bei HTTP 404 prüfe auch Projekt,
 Zielbranch und Website-Verzeichnis. Der Worker folgt keinen Weiterleitungen.
 

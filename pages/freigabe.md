@@ -33,7 +33,7 @@ Eine Freigabe nennt **ausdrücklich** den geprüften Draft und die Vergleichsbas
 - der Draft inzwischen ersetzt wurde,
 - sich der Live-Stand seit dem Review geändert hat (auch durch Rollback),
 - sich die geprüfte Funktionskonfiguration geändert hat oder
-- der visuelle Review die Veröffentlichung sperrt.
+- der aktivierte visuelle Review die Veröffentlichung sperrt. Slim unterstützt die manuelle Freigabe ohne visuellen Vergleich.
 
 Bei einer geänderten Funktionskonfiguration kannst du unter [Funktionen → Konfiguration übernehmen](funktionen.md#konfiguration-ohne-upload-ubernehmen) die Dateien des Drafts weiterverwenden. Der neue Draft erhält eine eigene Prüfung und neue Vorschauzugänge. Eine Freigabe schreibt einen Audit-Eintrag mit Benutzer. Ein Rollback ist nur für früher veröffentlichte Revisionen möglich.
 

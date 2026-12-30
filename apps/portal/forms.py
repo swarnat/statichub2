@@ -1,9 +1,10 @@
 """Formulare des Portals."""
 
 from datetime import timedelta
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth.models import User
 
 from apps.domains.models import Domain, DomainMembership
@@ -23,6 +24,11 @@ class DomainCreateForm(forms.ModelForm[Domain]):
 
 
 class DomainSettingsForm(forms.ModelForm[Domain]):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if not settings.FEATURES.statistics:
+            self.fields.pop("loglynx_enabled")
+
     class Meta:
         model = Domain
         fields = ("mode", "loglynx_enabled")
@@ -36,7 +42,14 @@ class TokenForm(forms.Form):
     name = forms.CharField(label="Bezeichnung", max_length=100, help_text="Zum Beispiel GitLab CI")
 
 
-class MemberAddForm(forms.ModelForm[DomainMembership]):
+class MembershipForm(forms.ModelForm[DomainMembership]):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        for field in settings.FEATURES.hidden_permissions:
+            self.fields.pop(field)
+
+
+class MemberAddForm(MembershipForm):
     user = forms.ModelChoiceField(User.objects.none(), label="Benutzer")
 
     class Meta:
@@ -51,7 +64,7 @@ class MemberAddForm(forms.ModelForm[DomainMembership]):
         )
 
     def __init__(self, *args: object, domain: Domain, **kwargs: object) -> None:
-        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        super().__init__(*args, **kwargs)
         self.domain = domain
         self.fields["user"].queryset = (  # type: ignore[attr-defined]
             User.objects.filter(is_active=True)
@@ -64,7 +77,7 @@ class MemberAddForm(forms.ModelForm[DomainMembership]):
         return super().save(commit=commit)
 
 
-class MemberUpdateForm(forms.ModelForm[DomainMembership]):
+class MemberUpdateForm(MembershipForm):
     class Meta:
         model = DomainMembership
         fields = (

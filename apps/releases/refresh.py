@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Max, Q
 from django.utils import timezone
@@ -147,6 +148,8 @@ def execute(source: DataSource, base: Revision) -> None:
 
 
 def run_due() -> bool:
+    if not settings.FEATURES.functions:
+        return False
     source = claim()
     if not source:
         return False

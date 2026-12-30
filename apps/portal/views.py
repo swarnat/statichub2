@@ -36,7 +36,6 @@ from apps.editor.models import (
     RepositoryCheck,
     SourceRepository,
 )
-from apps.editor.publish import enqueue as enqueue_publication
 from apps.editor.runs import allowance, reply, require_budget, retry_run, start_run
 from apps.editor.trace import available, export
 from apps.functions.registry import get_type
@@ -101,6 +100,7 @@ def _tab(
         "tab": tab,
         "tab_template": template,
         "is_admin": user.is_superuser,
+        "visual_review": settings.FEATURES.review,
         "can_review": has_domain_permission(user, domain, DomainPermission.REVIEW),
         "can_functions": has_domain_permission(user, domain, DomainPermission.FUNCTIONS),
         "can_stats": has_domain_permission(user, domain, DomainPermission.STATS),
@@ -721,6 +721,8 @@ def _dialog_action(request: HttpRequest, draft: EditDraft | None, repo: SourceRe
         messages.error(request, "Dieser Stand ist bereits zur Übernahme eingereicht.")
         return
     if action in {"publish", "merge"}:
+        from apps.editor.publish import enqueue as enqueue_publication  # noqa: PLC0415 (Vollimage)
+
         try:
             enqueue_publication(
                 run,

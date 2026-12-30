@@ -23,9 +23,9 @@ Ein Draft bleibt bis zur Freigabe privat. Mit der ersten Live-Schaltung ersetzt 
 | Host | Verhalten |
 |---|---|
 | Admin-Host | Reverse Proxy zu Django, `/static/` direkt aus dem Dateisystem, `/internal/*` ist gesperrt |
-| API-Host | `POST /api/v1/deployments/` und `GET /api/v1/deployments/<uuid>/` über deploy-api, alles andere ergibt 404 |
+| API-Host | `POST /api/v1/deployments/` und `GET /api/v1/deployments/<uuid>/` über `deploy-api` (Slim über `django`), alles andere ergibt 404 |
 | `*.<preview-domain>` | Reverse Proxy zu Django, das die Draft-Vorschau ausliefert, `/internal/*` gesperrt |
-| je Produktionsdomain | statische Auslieferung aus `domains/<uuid>/live`, `/api/*` per Reverse Proxy zu Django mit der Domain-Kennung |
+| je Produktionsdomain | statische Auslieferung aus `domains/<uuid>/live`, `/api/*` bei aktivierten Funktionen per Reverse Proxy zu Django mit der Domain-Kennung, sonst 404 |
 
 Der Browser für Screenshots läuft intern ohne eigene DNS-Adresse. Auf öffentlichen Vorschauadressen prüft Django die Basic-Auth-Zugangsdaten für den aktiven Draft.
 

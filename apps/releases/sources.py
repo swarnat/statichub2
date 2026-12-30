@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from django.conf import settings
 from django.utils import timezone
 
 from apps.domains.models import Domain
@@ -192,7 +193,10 @@ def record(source: DataSource, rows: Rows | None, error: str = "") -> None:
 
 def prepare(domain: Domain, root: Path) -> tuple[Config, Config]:
     sources = {}
-    for name, config in definitions(root).items():
+    configs = definitions(root)
+    if configs and not settings.FEATURES.functions:
+        raise InvalidArchiveError("Datenquellen sind in dieser Installation deaktiviert.")
+    for name, config in configs.items():
         sources[name], _ = DataSource.objects.get_or_create(
             domain=domain, name=name, digest=digest(config), defaults={"config": config}
         )

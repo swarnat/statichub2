@@ -1,5 +1,7 @@
 # Architektur
 
+Im Standard laufen API und Worker in eigenen Containern. In [Slim](setup.md) betreibt der Django-Container Gunicorn und den Deployment-Worker als getrennte Prozesse. Optional kommt dort der Mail-Worker hinzu. Endet ein Prozess, beendet das Startskript die übrigen und Docker startet die Gruppe neu. Browser und KI-Editor bleiben dem isolierten Standardbetrieb vorbehalten.
+
 | Bestandteil | Aufgabe |
 |---|---|
 | Caddy | HTTPS, statische Auslieferung, Reverse Proxy, JSON-Access-Logs |

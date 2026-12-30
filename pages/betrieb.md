@@ -1,5 +1,7 @@
 # Betrieb
 
+Die Tabelle beschreibt den Standard mit allen Profilen. [Slim](setup.md) verwendet nur `postgres`, `django` und `caddy`, optional auch `loglynx`. Für Upload- und Worker-Logs in Slim nutze `docker compose logs --tail 100 django`. Ein Neustart von `django` betrifft dort auch laufende Uploads und Hintergrundarbeit. Die Backup- und Restore-Befehle gelten für beide Varianten.
+
 Alle Dienste laufen als Docker-Container auf einer VM (2 vCPU, 8 GB RAM), verwaltet mit Docker Compose. Die Einrichtung steht unter [Setup](setup.md). Führe die Compose-Befehle im Installationsverzeichnis neben `docker-compose.yml` und `.env` aus.
 
 | Container | Aufgabe |

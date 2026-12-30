@@ -1,9 +1,11 @@
 """Sicherheitsheader für das Portal."""
 
 from collections.abc import Callable
+from typing import Any
 
 from django.conf import settings
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
+from django.utils.deprecation import MiddlewareMixin
 
 _CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -49,3 +51,32 @@ class EditorUploadLimit:
             if length > settings.EDITOR_MEDIA_TOTAL_BYTES + 1024 * 1024:
                 return HttpResponse("Die Dateien überschreiten das Uploadlimit.", status=413)
         return self.get_response(request)
+
+
+class FeatureGate(MiddlewareMixin):
+    """Prüft die aufgelöste Route vor CSRF und vor allen optionalen Views."""
+
+    def process_view(
+        self,
+        request: HttpRequest,
+        _view: Callable[..., Any],
+        _args: tuple[Any, ...],
+        _kwargs: dict[str, Any],
+    ) -> None:
+        match = request.resolver_match
+        if not match:
+            return
+        name = match.url_name or ""
+        features = settings.FEATURES
+        if name in {"preview_api", "functions_production"} and not features.functions:
+            raise Http404
+        if match.namespace != "portal":
+            return
+        if name.startswith("review") and not features.review:
+            raise Http404
+        if name.startswith("editor") and not features.editor:
+            raise Http404
+        if name == "stats" and not features.statistics:
+            raise Http404
+        if (name.startswith("fn_") or name in {"functions", "sources"}) and not features.functions:
+            raise Http404

@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from django import forms
+from django.conf import settings
 from django.contrib import admin
 from django.db import models
 from django.db.models import QuerySet
@@ -24,7 +25,6 @@ from .models import (
     RepositoryCheck,
     SourceRepository,
 )
-from .worker import enqueue_checks
 
 if TYPE_CHECKING:
     from django.contrib.admin.options import _FieldsetSpec
@@ -35,19 +35,19 @@ T = TypeVar("T", bound=models.Model)
 
 class SuperuserAdmin(admin.ModelAdmin[T]):
     def has_module_permission(self, request: HttpRequest) -> bool:
-        return request.user.is_superuser
+        return bool(settings.FEATURES.editor and request.user.is_superuser)
 
     def has_view_permission(self, request: HttpRequest, _obj: T | None = None) -> bool:
-        return request.user.is_superuser
+        return bool(settings.FEATURES.editor and request.user.is_superuser)
 
     def has_change_permission(self, request: HttpRequest, _obj: T | None = None) -> bool:
-        return request.user.is_superuser
+        return bool(settings.FEATURES.editor and request.user.is_superuser)
 
     def has_add_permission(self, request: HttpRequest) -> bool:
-        return request.user.is_superuser
+        return bool(settings.FEATURES.editor and request.user.is_superuser)
 
     def has_delete_permission(self, request: HttpRequest, _obj: T | None = None) -> bool:
-        return request.user.is_superuser
+        return bool(settings.FEATURES.editor and request.user.is_superuser)
 
 
 @admin.register(PromptVersion)
@@ -214,6 +214,8 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
         permissions=["change"],
     )
     def analyze_project(self, request: HttpRequest, queryset: QuerySet[SourceRepository]) -> None:
+        from .worker import enqueue_checks  # noqa: PLC0415 (nur im Vollimage)
+
         count = enqueue_checks(queryset, analyze=True)
         self.message_user(request, f"{count} Projektanalyse(n) eingereiht.")
 
@@ -238,6 +240,8 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
         description="Git-Lesezugriff und Website-Verzeichnis prüfen", permissions=["change"]
     )
     def probe_access(self, request: HttpRequest, queryset: QuerySet[SourceRepository]) -> None:
+        from .worker import enqueue_checks  # noqa: PLC0415 (nur im Vollimage)
+
         count = enqueue_checks(queryset)
         self.message_user(
             request, f"{count} Leseprüfung(en) eingereiht. Liste zum Aktualisieren neu laden."
