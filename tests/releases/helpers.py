@@ -9,7 +9,11 @@ def make_zip(files: dict[str, bytes], extra: list[tuple[str, int, bytes]] | None
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         for name, data in files.items():
-            zf.writestr(name, data)
+            # Fester Zeitstempel: Gleiche Dateien ergeben immer dasselbe Archiv.
+            info = zipfile.ZipInfo(name)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = (0o40775 << 16 | 0x10) if name.endswith("/") else 0o600 << 16
+            zf.writestr(info, data)
         for name, external_attr, data in extra or []:
             info = zipfile.ZipInfo(name)
             info.external_attr = external_attr << 16

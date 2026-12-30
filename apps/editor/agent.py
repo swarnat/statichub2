@@ -95,7 +95,10 @@ def _instructions(run: EditRun) -> str:
                 "progress notes. Recheck current text before further edits. "
                 "Only finish after making the requested changes. "
                 "Never claim publication or browser verification. "
-                "Use German for user-facing questions and summaries. Use English image prompts."
+                "Use German for user-facing questions and summaries. Format them as Markdown "
+                "with short paragraphs and lists. Put paths, shortcodes, HTML and code in "
+                "backticks or fenced blocks. Raw HTML and images are not rendered, and only "
+                "absolute https links are clickable. Use English image prompts."
             ),
         ]
     )

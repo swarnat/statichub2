@@ -180,6 +180,20 @@ def test_dialog_scope_and_followup(url, setup_run, client, data):
     assert data["instruction"] in client.get(url).content.decode()
 
 
+def test_answers_are_markdown(url, setup_run, client, data):
+    calls, responses, _ = setup_run
+    run = start(client, url, data)
+    responses.append(call("ask_user", question="**Fett** <script>x</script>"))
+    assert worker.run_next_job()
+    assert "Format them as Markdown" in calls[0]["messages"][0]["content"]
+    run.refresh_from_db()
+    run.dialog = [*run.dialog, {"role": "user", "content": "**roh**"}]
+    run.save(update_fields=["dialog"])
+    html = client.get(url).content.decode()
+    assert "<strong>Fett</strong> &lt;script&gt;" in html
+    assert "**roh**" in html
+
+
 def test_new_page_and_image(url, setup_run, client, data, site, monkeypatch):
     calls, responses, _ = setup_run
     site.image_profile = ImageGenerationProfile.objects.create(
