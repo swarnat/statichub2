@@ -1,6 +1,7 @@
 """Tests mit echtem Chromium: reproduzierbare Screenshots und echter Pixelvergleich."""
 
 import io
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -12,7 +13,7 @@ from PIL import Image
 from apps.domains.models import DeployToken, Domain, DomainMembership
 from apps.releases.models import Revision
 from apps.releases.services import UploadMeta, accept_upload, approve_draft
-from apps.reviews import services
+from apps.reviews import render, services
 from apps.reviews.models import ReviewJob, ReviewShot
 from apps.reviews.render import PlaywrightRenderer
 from apps.reviews.worker import playwright_renderer, run_next_job
@@ -177,3 +178,76 @@ def test_render_without_start_raises() -> None:
     renderer = PlaywrightRenderer({})
     with pytest.raises(RuntimeError, match="nicht gestartet"):
         renderer.render("x", "/", "desktop")
+
+
+def red_png() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (200, 200), (255, 0, 0)).save(out, "PNG")
+    return out.getvalue()
+
+
+def slow_images(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
+    original = render._Handler.do_GET
+
+    def do_get(self: Any) -> None:
+        if self.path.endswith(".png"):
+            time.sleep(seconds)
+        original(self)
+
+    monkeypatch.setattr(render._Handler, "do_GET", do_get)
+
+
+LAZY = '<img loading="lazy" width="200" height="200" src="{}.png">'
+BACKGROUND = '<div style="width:200px;height:200px;background:url({}.png)"></div>'
+# Seitenskript lädt das Bild erst, wenn sein Platz sichtbar wird.
+OBSERVED = '<img width="200" height="200" data-src="{}.png">'
+OBSERVER = """<script>
+const seen = new IntersectionObserver(entries => entries.forEach(entry => {
+  if (entry.isIntersecting) entry.target.src = entry.target.dataset.src;
+}));
+document.querySelectorAll("[data-src]").forEach(image => seen.observe(image));
+</script>"""
+
+
+@pytest.mark.parametrize("markup", [LAZY, BACKGROUND, OBSERVED])
+def test_slow_images_are_part_of_the_shot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, markup: str
+) -> None:
+    count = 8
+    for i in range(count):
+        (tmp_path / f"{i}.png").write_bytes(red_png())
+    body = "".join(f'<div style="height:900px">{markup.format(i)}</div>' for i in range(count))
+    (tmp_path / "index.html").write_text(
+        f'<!doctype html><body style="margin:0">{body}{OBSERVER}', encoding="utf-8"
+    )
+    slow_images(monkeypatch, 0.4)
+    with PlaywrightRenderer({"abc": tmp_path}) as renderer:
+        result = renderer.render("abc", "/", "desktop")
+    assert result.png, result.error
+    image = Image.open(io.BytesIO(result.png)).convert("RGB")
+    assert [image.getpixel((100, i * 900 + 100)) for i in range(count)] == [(255, 0, 0)] * count
+
+
+def test_image_timeout_fails_instead_of_an_incomplete_shot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, settings: Any
+) -> None:
+    settings.REVIEW_PAGE_TIMEOUT_MS = 1500
+    (tmp_path / "team.png").write_bytes(red_png())
+    (tmp_path / "index.html").write_text(
+        '<!doctype html><div style="height:9000px"></div><img loading="lazy" src="team.png">'
+    )
+    slow_images(monkeypatch, 4)
+    with PlaywrightRenderer({"abc": tmp_path}) as renderer:
+        result = renderer.render("abc", "/", "desktop")
+    assert result.png is None
+    assert "/team.png" in result.error
+
+
+def test_missing_lazy_image_is_reported(tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text(
+        '<!doctype html><div style="height:9000px"></div><img loading="lazy" src="weg.png">'
+    )
+    with PlaywrightRenderer({"abc": tmp_path}) as renderer:
+        result = renderer.render("abc", "/", "desktop")
+    assert result.png
+    assert result.issues == ["HTTP 404 /weg.png"]

@@ -75,6 +75,7 @@ Nach einem Prozessabbruch übernimmt der nächste Versuch nur abgeschlossene Sei
 - Der Browser lädt beide Revisionen von einem internen Server auf `127.0.0.1`, jede unter `<revisions-uuid>.localhost`. Er erreicht weder Caddy noch Django, hat keine Admin-Sitzung und erzeugt keine Besucherstatistik.
 - Im Produktionscontainer sind externe Hosts immer gesperrt. Die Allowlist gilt nur im lokalen Betrieb. Die Sperre gilt doppelt: per DNS-Regel des Browsers und per Request-Abfangung.
 - Feste Umgebung: Locale `de-DE`, Zeitzone `Europe/Berlin`, reduzierte Bewegung, abgeschaltete Animationen, feste Viewports. Jede Aufnahme startet in einem frischen Browserkontext.
+- Vor der Aufnahme lädt der Browser auch Bilder mit `loading="lazy"` und wartet, bis alle Bilder der Seite geladen sind. Dauert das länger als `STATICHUB_REVIEW_PAGE_TIMEOUT_MS`, gilt die Aufnahme als fehlgeschlagen. Der Fehlertext nennt ein betroffenes Bild.
 - Screenshots sind nur für Mitglieder mit dem Recht „Freigeben“ der jeweiligen Domain abrufbar.
 
 ## Grenzen
