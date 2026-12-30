@@ -1,12 +1,14 @@
 """Lesezugriff auf einen unveränderlichen Website-Stand über GitHub oder GitLab."""
 
-import hashlib
+import copy
 import http.client
 import json
 import re
+import tarfile
 import time
+import zlib
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from pathlib import PurePosixPath
 from typing import Any
@@ -21,9 +23,16 @@ from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
 from apps.releases.inventory import url_for_html_file
 
+from . import submodules
 from .models import SourceRepository
-from .projects import HUGO_CONFIGS, build_input, project_source
-from .validators import validate_branch, validate_directory, validate_git_endpoint, validate_project
+from .projects import FOLDERS, HUGO_CONFIGS, build_input, project_source
+from .validators import (
+    GIT_ENDPOINTS,
+    validate_branch,
+    validate_directory,
+    validate_git_endpoint,
+    validate_project,
+)
 from .workspace import CONFIG, MANIFEST, MAX_FILE_BYTES, SOURCE_TYPES, Workspace
 
 PUBLIC_PREFIX = "public/"
@@ -36,6 +45,13 @@ MAX_TOTAL = 100 * 1024 * 1024
 MAX_ASSET = 20 * 1024 * 1024
 PAGE_SIZE = 100
 INVALID = "Ungültige Antwort des Git-Dienstes."
+LINKS = "Verknüpfungen und Submodule sind im Website-Ordner gesperrt."
+SUBMODULE = "160000"
+# Öffentliche Themes auf diesen Servern liest der Worker ohne Zugangsdaten.
+PUBLIC_HOSTS = {"github.com": "github", "gitlab.com": "gitlab"}
+ARCHIVE_HOST = "codeload.github.com"
+# Beispielseite und Galeriebilder eines Themes braucht der Build nicht.
+THEME_EXTRAS = {"exampleSite", "images"}
 
 
 class GitError(Exception):
@@ -69,6 +85,7 @@ class Inventory:
     modes: dict[str, str] = field(default_factory=dict)
 
     kind: str = "static"
+    submodules: dict[str, str] = field(default_factory=dict)
 
     def project_files(self) -> Iterator[tuple[str, str]]:
         for path, oid in self.blobs.items():
@@ -112,7 +129,7 @@ def _is_website_file(name: str, entry: dict[str, Any]) -> bool:
     if entry["type"] == "tree" and entry["mode"] == "040000":
         return False
     if entry["type"] != "blob" or entry["mode"] not in ("100644", "100755"):
-        raise GitError("Verknüpfungen und Submodule sind im Website-Ordner gesperrt.")
+        raise GitError(LINKS)
     return not any(part.startswith(".") for part in PurePosixPath(name).parts)
 
 
@@ -146,6 +163,7 @@ def _inventory(
     blobs: dict[str, str] = {}
     pages: dict[str, str] = {}
     modes = {}
+    links = {}
     seen: set[str] = set()
     for entry in entries:
         name = _relative(entry["path"], prefix)
@@ -153,13 +171,54 @@ def _inventory(
             raise GitError("Zu viele oder doppelte Einträge im Git-Baum.")
         seen.add(name)
         modes[name] = entry["mode"]
+        if entry["type"] == "commit" and entry["mode"] == SUBMODULE:
+            links[name] = _oid(entry.get("sha", entry.get("id")))
+            continue
         if not _is_website_file(name, entry):
             continue
         path = PurePosixPath(name)
         blobs[name] = _oid(entry.get("sha", entry.get("id")))
         if _editable(path) and path.suffix.lower() in {".html", ".htm"}:
             pages[url_for_html_file(name)] = name
-    return _project(commit, blobs, pages, modes, kind)
+    inventory = _project(commit, blobs, pages, modes, kind)
+    return replace(inventory, submodules=_theme_links(links, inventory.kind))
+
+
+def _theme_links(links: dict[str, str], kind: str) -> dict[str, str]:
+    """Submodule nur als schreibgeschützte Hugo-Themes. Nicht gebaute Ordner entfallen."""
+    if links and kind != "hugo":
+        raise GitError(LINKS)
+    themes = {}
+    for path, commit in links.items():
+        parts = PurePosixPath(path).parts
+        if not build_input(path) or any(part.startswith(".") for part in parts):
+            continue
+        if parts[0] != "themes" or len(parts) == 1:
+            raise GitError("Submodule sind bei Hugo nur unterhalb von themes/ erlaubt.")
+        themes[path] = commit
+    return themes
+
+
+def _theme_files(entries: Iterator[dict[str, Any]], theme: str) -> dict[str, str]:
+    files: dict[str, str] = {}
+    for count, entry in enumerate(entries):
+        if count >= MAX_ENTRIES:
+            raise GitError("Zu viele Dateien im Theme.")
+        parts = PurePosixPath(entry["path"]).parts
+        if (
+            entry["type"] == "tree"
+            or parts[0] in THEME_EXTRAS
+            or any(part.startswith(".") for part in parts)
+        ):
+            continue
+        name = _relative(entry["path"], "")
+        if entry["type"] != "blob" or entry["mode"] not in ("100644", "100755"):
+            if parts[0] in FOLDERS:
+                raise GitError("Verknüpfungen und weitere Submodule im Theme sind gesperrt.")
+            continue
+        if build_input(f"{theme}/{name}"):
+            files[name] = _oid(entry.get("sha", entry.get("id")))
+    return files
 
 
 def _has_project_files(blobs: dict[str, str]) -> bool:
@@ -204,29 +263,37 @@ class GitReader:
                 validate_directory(repo.webroot)
         except ValidationError:
             raise GitError("Git-Konfiguration und freigegebene HTTPS-Adresse prüfen.") from None
-        self.endpoint = urlsplit(repo.api_endpoint)
-        if self.endpoint.scheme != "https" or repo.provider not in {"github", "gitlab"}:
+        if urlsplit(repo.api_endpoint).scheme != "https" or repo.provider not in GIT_ENDPOINTS:
             raise GitError("Git benötigt einen unterstützten Anbieter mit HTTPS.")
-        self.github = repo.provider == "github"
         self.branch = quote(repo.branch, safe="")
         self.root = repo.webroot
         self.kind = repo.project_type
         self.deadline = time.monotonic() + 180
-        project = (
-            f"repos/{repo.project}"
-            if self.github
-            else f"projects/{quote(repo.project, safe='')}/repository"
-        )
-        self.base = f"{self.endpoint.path.rstrip('/')}/{project}"
         try:
             token = decrypt(repo.ciphertext)
         except FunctionError:
             raise GitError("Git-Zugriffstoken fehlt oder ist nicht lesbar.") from None
         if not re.fullmatch(r"[!-~]+", token):
             raise GitError("Ungültiges Git-Zugriffstoken.")
-        self._auth = (
-            {"Authorization": f"Bearer {token}"} if self.github else {"PRIVATE-TOKEN": token}
+        self.connect(
+            repo.provider,
+            repo.api_endpoint,
+            repo.project,
+            {"Authorization": f"Bearer {token}"}
+            if repo.provider == "github"
+            else {"PRIVATE-TOKEN": token},
         )
+
+    def connect(self, provider: str, endpoint: str, project: str, auth: dict[str, str]) -> None:
+        """Zugangsdaten und Zieladresse immer gemeinsam setzen."""
+        self.endpoint = urlsplit(endpoint)
+        self.github = provider == "github"
+        self.project = project
+        path = (
+            f"repos/{project}" if self.github else f"projects/{quote(project, safe='')}/repository"
+        )
+        self.base = f"{self.endpoint.path.rstrip('/')}/{path}"
+        self._auth = auth
 
     def _get(self, path: str, limit: int, accept: str = JSON_MIME) -> bytes:
         return self._request("GET", self.base + path, limit, accept)
@@ -239,29 +306,41 @@ class GitReader:
         accept: str = JSON_MIME,
         body: bytes | None = None,
     ) -> bytes:
+        status, _, data = self._exchange(
+            method,
+            f"https://{self.endpoint.netloc}{path}",
+            limit,
+            {**self._auth, "Accept": accept, "Content-Type": JSON_MIME},
+            body,
+        )
+        if status != HTTPStatus.OK and not (method == "POST" and status == HTTPStatus.CREATED):
+            raise GitError(f"Git-Abfrage fehlgeschlagen (HTTP {status}).")
+        return data
+
+    def _exchange(
+        self,
+        method: str,
+        url: str,
+        limit: int,
+        headers: dict[str, str],
+        body: bytes | None = None,
+    ) -> tuple[int, str, bytes]:
+        """Eine Anfrage ohne Weiterleitung. Der Aufrufer bewertet den Status."""
+        target = urlsplit(url)
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
             raise GitError("Zeitlimit für Git-Abfrage überschritten.")
         connection = http.client.HTTPSConnection(
-            self.endpoint.netloc, timeout=min(15, remaining), context=strict_context()
+            target.netloc, timeout=min(15, remaining), context=strict_context()
         )
         try:
             connection.request(
                 method,
-                path,
+                f"{target.path}?{target.query}" if target.query else target.path,
                 body=body,
-                headers={
-                    **self._auth,
-                    "Accept": accept,
-                    "Content-Type": JSON_MIME,
-                    "User-Agent": "StaticHub",
-                },
+                headers={**headers, "User-Agent": "StaticHub"},
             )
             response = connection.getresponse()
-            if response.status != HTTPStatus.OK and not (
-                method == "POST" and response.status == HTTPStatus.CREATED
-            ):
-                raise GitError(f"Git-Abfrage fehlgeschlagen (HTTP {response.status}).")
             data = response.read(limit + 1)
             if len(data) > limit:
                 raise GitError("Git-Antwort überschreitet das Größenlimit.")
@@ -269,7 +348,7 @@ class GitReader:
             raise GitError("Git-Dienst nicht erreichbar oder TLS-Fehler.") from None
         finally:
             connection.close()
-        return data
+        return response.status, response.getheader("Location") or "", data
 
     def _json(self, path: str) -> Any:
         return json.loads(self._get(path, MAX_METADATA))
@@ -354,9 +433,7 @@ class GitReader:
             data = self._get(f"/git/blobs/{oid}", limit, "application/vnd.github.raw+json")
         else:
             data = self._get(f"/blobs/{oid}/raw", limit, "application/octet-stream")
-        # SHA-1 ist das Git-Objektformat, kein Sicherheits- oder Passwort-Hash.
-        digest = hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False)
-        if digest.hexdigest() != oid:
+        if submodules.blob_oid(data) != oid:
             raise GitError("Git-Datei stimmt nicht mit der Objekt-ID überein.")
         return data
 
@@ -392,4 +469,102 @@ class GitReader:
                 sources[path] = _source_text(data)
             else:
                 assets[path] = data
+        if include_assets:
+            for path, commit in inventory.submodules.items():
+                files = self._theme(inventory.commit, path, commit, remaining)
+                remaining -= sum(map(len, files.values()))
+                assets |= files
         return inventory, Workspace(sources, writable=writable, kind=inventory.kind), assets
+
+    def _theme(self, parent: str, path: str, commit: str, limit: int) -> dict[str, bytes]:
+        """Schreibgeschütztes Theme am Commit, den das Website-Repository festhält."""
+        try:
+            urls = submodules.parse(self._gitmodules(parent))
+            url = urls[f"{self.root}/{path}" if self.root else path]
+            files = self._submodule_reader(url).snapshot(path, commit, limit)
+        except GitError as exc:
+            raise GitError(f"Theme-Submodul {path[:80]}: {exc}") from None
+        except (
+            ValidationError,
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            RecursionError,
+        ):
+            raise GitError(
+                f"Theme-Submodul {path[:80]}: Eintrag in .gitmodules fehlt oder ist ungültig."
+            ) from None
+        return {f"{path}/{name}": data for name, data in files.items()}
+
+    def _gitmodules(self, commit: str) -> bytes:
+        if self.github:
+            return self._get(
+                f"/contents/.gitmodules?ref={commit}",
+                MAX_FILE_BYTES,
+                "application/vnd.github.raw+json",
+            )
+        return self._get(f"/files/%2Egitmodules/raw?ref={commit}", MAX_FILE_BYTES)
+
+    def _submodule_reader(self, url: str) -> "GitReader":
+        """Das Token geht nur an die konfigurierte API. Andere Server bleiben anonym."""
+        own = self.endpoint.hostname or ""
+        own = "github.com" if own == "api.github.com" else own
+        prefix = self.endpoint.path.rstrip("/").removesuffix("/api/v4")
+        host, project = submodules.locate(url, own, self.project, prefix)
+        reader = copy.copy(self)
+        reader.root = ""
+        if host == own:
+            provider, endpoint = "github" if self.github else "gitlab", self.endpoint.geturl()
+            auth = self._auth
+        elif host in PUBLIC_HOSTS:
+            provider = PUBLIC_HOSTS[host]
+            endpoint, auth = GIT_ENDPOINTS[provider], {}
+        else:
+            raise GitError("Git-Server nicht freigegeben.")
+        validate_project(project)
+        if provider == "github" and project.count("/") != 1:
+            raise GitError("Ungültiger Projektpfad.")
+        reader.connect(provider, endpoint, project, auth)
+        return reader
+
+    def snapshot(self, theme: str, commit: str, limit: int) -> dict[str, bytes]:
+        entries = (
+            iter(self._tree(commit, "?recursive=1"))
+            if self.github
+            else self._gitlab_entries(commit)
+        )
+        wanted = _theme_files(entries, theme)
+        try:
+            files = submodules.unpack(self._archive(commit), wanted, limit)
+        except (tarfile.TarError, EOFError, OSError, zlib.error):
+            raise GitError(INVALID) from None
+        remaining = limit - sum(map(len, files.values()))
+        for name, oid in wanted.items():
+            if name not in files:
+                files[name] = self._blob(oid, min(remaining, MAX_ASSET))
+                remaining -= len(files[name])
+        return files
+
+    def _archive(self, commit: str) -> bytes:
+        """Ein Abruf statt einer Anfrage je Datei, wichtig für anonyme Anfragelimits."""
+        if not self.github:
+            return self._get(f"/archive.tar.gz?sha={commit}", MAX_TOTAL, "application/octet-stream")
+        status, location, _ = self._exchange(
+            "GET",
+            f"https://{self.endpoint.netloc}{self.base}/tarball/{commit}",
+            MAX_METADATA,
+            {**self._auth, "Accept": "application/vnd.github+json"},
+        )
+        target = urlsplit(location)
+        allowed = {ARCHIVE_HOST}
+        if self.endpoint.hostname != "api.github.com":
+            # GitHub Enterprise liefert Archive auf dem eigenen Server oder dessen Subdomain.
+            allowed = {self.endpoint.netloc, f"codeload.{self.endpoint.netloc}"}
+        if status != HTTPStatus.FOUND or target.scheme != "https" or target.netloc not in allowed:
+            raise GitError(f"Archiv nicht abrufbar (HTTP {status}).")
+        status, _, data = self._exchange("GET", location, MAX_TOTAL, {})
+        if status != HTTPStatus.OK:
+            raise GitError(f"Archiv nicht abrufbar (HTTP {status}).")
+        return data
