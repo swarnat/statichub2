@@ -1,5 +1,6 @@
 """Refresh a single due input outside the short domain publication lock."""
 
+import logging
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -11,12 +12,15 @@ from django.db.models import Max, Q
 from django.utils import timezone
 
 from apps.domains.models import Domain
+from config.errorlog import log_failure
 
 from . import services, sources, storage, templates
 from .archive import extract_archive
 from .errors import ReleaseError
 from .inventory import analyze_site
 from .models import DataSource, ReleaseEvent, Revision, RevisionReport
+
+logger = logging.getLogger(__name__)
 
 
 def claim() -> DataSource | None:
@@ -159,6 +163,7 @@ def run_due() -> bool:
     try:
         execute(source, base)
     except (OSError, ReleaseError, ValueError) as exc:
+        log_failure(logger, exc, "Datenquelle %s (%s)", source.name, source.domain)
         with transaction.atomic():
             locked = Domain.objects.select_for_update().get(pk=source.domain_id)
             if locked.dataschedule.generation == source.domain.dataschedule.generation:

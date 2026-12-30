@@ -191,3 +191,19 @@ EDITOR_MEDIA_FILE_BYTES = env.int("STATICHUB_EDITOR_MEDIA_FILE_BYTES", default=2
 EDITOR_MEDIA_TOTAL_BYTES = env.int("STATICHUB_EDITOR_MEDIA_TOTAL_BYTES", default=100 * 1024 * 1024)
 EDITOR_SOCKET = env.str("STATICHUB_EDITOR_SOCKET", default="/ipc/editor.sock")
 HUGO_SOCKET = "/hugo/hugo.sock"
+
+# Alles geht nach stderr und damit ins Docker-Log. Ohne diese Angaben meldet Django
+# Serverfehler bei DEBUG=False nur per E-Mail an ADMINS.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {
+        "apps": {"level": "INFO"},
+        "django": {"handlers": [], "level": "INFO", "propagate": True},
+        # 404 und 401 gehören zum normalen Betrieb, Serverfehler erscheinen mit Traceback.
+        "django.request": {"level": "ERROR"},
+    },
+}

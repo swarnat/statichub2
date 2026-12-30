@@ -2,14 +2,19 @@
 
 import hashlib
 import json
+import logging
 from importlib.metadata import version
 from pathlib import Path
 
 from django.conf import settings
 from django.db.models import Q
 
+from config.errorlog import log_failure
+
 from .models import Device, ReviewJob, ReviewPage, ReviewShot
 from .render import Renderer, RenderResult
+
+logger = logging.getLogger(__name__)
 
 
 def profile() -> str:
@@ -43,7 +48,8 @@ def read_image(shot: ReviewShot, side: str) -> bytes | None:
         if not path.is_relative_to(folder.resolve()):
             return None
         image = path.read_bytes()
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError) as exc:
+        log_failure(logger, exc, "Review-Cache nicht nutzbar", level=logging.WARNING)
         return None
     return image if hashlib.sha256(image).hexdigest() == shot.checksums[side] else None
 

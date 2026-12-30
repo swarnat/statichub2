@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -28,6 +29,7 @@ from apps.reviews.compare import (
 from apps.reviews.isolated import editor_renderer
 from apps.reviews.models import ReviewJob
 from apps.reviews.render import DEVICES, Renderer, RenderResult, new_revision_key
+from config.errorlog import log_failure
 
 from . import agent, hugo
 from .git import GitError, GitReader
@@ -36,15 +38,18 @@ from .models import EditDraft, EditReview, EditRun, EditShot
 from .runs import allowance
 from .workspace import source_path
 
+logger = logging.getLogger(__name__)
+
 MAX_SHOTS_BYTES = 100 * 1024 * 1024
 Site = dict[str, bytes]
 
 
 @transaction.atomic
 def claim() -> EditReview | None:
-    EditReview.objects.filter(
+    if stale := EditReview.objects.filter(
         finished=None, started__lt=timezone.now() - timedelta(minutes=60)
-    ).update(finished=timezone.now(), error="Browserprüfung unterbrochen.")
+    ).update(finished=timezone.now(), error="Browserprüfung unterbrochen."):
+        logger.error("%s Browserprüfung(en) nach 60 Minuten abgebrochen", stale)
     if ReviewJob.objects.filter(
         status__in=[ReviewJob.Status.QUEUED, ReviewJob.Status.RUNNING]
     ).exists():
@@ -163,6 +168,7 @@ def missing(url: str, page: PageStructure | None, files: Site) -> set[str]:
 def capture(renderer: Renderer, key: str, url: str, device: str) -> RenderResult:
     shot = renderer.render(key, quote(url), device)
     if not shot.png or shot.error:
+        logger.error("Browseraufnahme %s (%s): %s", url[:160], device, shot.error)
         raise HarnessError(f"Browseraufnahme fehlgeschlagen für {url[:160]} ({device}).")
     return shot
 
@@ -269,13 +275,15 @@ def run_next_review() -> bool:
     if not review:
         return False
     current = EditReview.objects.filter(pk=review.pk, finished=None)
+    failure: Exception
     try:
         pages = check(review)
     except ProposalBuildError as exc:
+        log_failure(logger, exc, "Browserprüfung %s", review.pk)
         correct_build(review, str(exc))
         return True
     except (GitError, HarnessError) as exc:
-        error = str(exc)
+        failure, error = exc, str(exc)
     except (
         InvalidArchiveError,
         ValueError,
@@ -283,10 +291,11 @@ def run_next_review() -> bool:
         OSError,
         Image.DecompressionBombError,
         RecursionError,
-    ):
-        error = "Browser nicht erreichbar oder Vergleich fehlgeschlagen."
+    ) as exc:
+        failure, error = exc, "Browser nicht erreichbar oder Vergleich fehlgeschlagen."
     else:
         current.update(finished=timezone.now(), pages=pages, digest=review.digest)
         return True
+    log_failure(logger, failure, "Browserprüfung %s", review.pk)
     current.update(finished=timezone.now(), error=error)
     return True

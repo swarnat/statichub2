@@ -18,6 +18,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.utils import timezone
 
 from apps.domains.models import Domain
+from config.errorlog import log_failure
 
 from .context import ExecutionContext
 from .errors import FunctionError, InputValidationError
@@ -211,7 +212,9 @@ def _execute(
     try:
         outcome = function_type.handler(ctx, config, data)
     except FunctionError as exc:
-        logger.warning("Funktion %s %s: %s", function, path, exc.code)
+        log_failure(
+            logger, exc, "Funktion %s %s: %s", function, path, exc.code, level=logging.WARNING
+        )
         call.record(function, exc.status, "error", str(exc))
         return _error(exc.status, exc.code, str(exc))
     except Exception:

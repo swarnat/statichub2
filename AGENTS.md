@@ -19,6 +19,7 @@ Projekt: StaticHub, ein self-hosted Deployment-Server für statische Websites. F
 - Konfiguration und Secrets nur aus der Laufzeitumgebung (`environs`). Nie in Code, YAML, Revisionen oder Logs.
 - Apps liegen unter `apps/`, Einstellungen unter `config/settings/`, Tests unter `tests/`.
 - Berechtigungen werden serverseitig am konkreten Objekt geprüft, nie nur in der Oberfläche.
+- **Fehler stehen immer im Docker-Log.** Wer eine Ausnahme abfängt und nur einen Status, eine Oberflächenmeldung oder einen Ersatzwert liefert, ruft vorher `log_failure()` aus `config/errorlog.py` auf. Ausgenommen sind reine Eingabeprüfungen. Unterprozesse verwerfen ihre Fehlerausgabe nicht. Meldungen nennen die konkrete Ursache, nie Secrets oder Nutzdaten.
 - Datenbanktransaktionen kurz halten. Rechenintensive und externe Aktionen laufen in Hintergrundjobs.
 
 ## Frontend

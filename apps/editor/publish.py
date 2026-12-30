@@ -1,5 +1,6 @@
 """Portal-Freigaben werden einmal beansprucht und vor jedem Git-Schreibzugriff geprüft."""
 
+import logging
 from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -8,6 +9,7 @@ from django.utils import timezone
 
 from apps.domains.permissions import DomainPermission, has_domain_permission
 from apps.releases.errors import InvalidArchiveError
+from config.errorlog import log_failure
 
 from .agent import authorize
 from .git import GitError
@@ -15,6 +17,8 @@ from .git_write import Publisher
 from .harness import HarnessError
 from .models import EditReview, EditRun, Publication, SourceRepository
 from .review import changes, digest
+
+logger = logging.getLogger(__name__)
 
 
 def validate(review: EditReview) -> SourceRepository:
@@ -67,11 +71,12 @@ def enqueue(run: EditRun, *, turn: str, merge: bool, confirmed: bool) -> None:
 
 @transaction.atomic
 def claim() -> Publication | None:
-    Publication.objects.filter(
+    if stale := Publication.objects.filter(
         state=Publication.State.RUNNING, started__lt=timezone.now() - timedelta(minutes=10)
     ).update(
         state=Publication.State.FAILED, error="Ausgang unklar. Git-Stand beim Anbieter prüfen."
-    )
+    ):
+        logger.error("%s Git-Übernahme(n) nach 10 Minuten abgebrochen, Ausgang unklar", stale)
     job = (
         Publication.objects.select_for_update(skip_locked=True)
         .filter(state=Publication.State.QUEUED)
@@ -125,16 +130,25 @@ def run_next_publication() -> bool:
     job = claim()
     if not job:
         return False
+    failure: Exception
     try:
         execute(job)
     except (GitError, HarnessError) as exc:
-        error = str(exc)
-    except PermissionDenied:
-        error = "Übernahmerecht fehlt."
-    except (InvalidArchiveError, KeyError, ValueError, TypeError, AttributeError, RecursionError):
-        error = "Git-Antwort unklar. Stand beim Anbieter prüfen."
+        failure, error = exc, str(exc)
+    except PermissionDenied as exc:
+        failure, error = exc, "Übernahmerecht fehlt."
+    except (
+        InvalidArchiveError,
+        KeyError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        RecursionError,
+    ) as exc:
+        failure, error = exc, "Git-Antwort unklar. Stand beim Anbieter prüfen."
     else:
         return True
+    log_failure(logger, failure, "Git-Übernahme %s", job.pk)
     Publication.objects.filter(pk=job.pk, state=Publication.State.RUNNING).update(
         state=Publication.State.OPEN if job.number else Publication.State.FAILED, error=error
     )

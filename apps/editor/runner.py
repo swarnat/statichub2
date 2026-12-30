@@ -1,13 +1,19 @@
 """Serieller Unix-Socket-Dienst. Ein kurzlebiger Kindprozess je Arbeitskopie."""
 
 import json
+import logging
 import os
 import socket
 import socketserver
+import sys
 from io import BufferedIOBase
 from pathlib import Path
 
+from config.errorlog import configure, log_failure
+
 from .harness import Gateway, Harness, HarnessError, Json
+
+logger = logging.getLogger(__name__)
 
 MAX_BYTES = 128 * 1024 * 1024
 TIMEOUT = 600
@@ -57,7 +63,8 @@ class Handler(socketserver.StreamRequestHandler):
         try:
             result = Harness(receive(self.rfile), ask).run()
             send(self.wfile, result)
-        except (HarnessError, KeyError, ValueError, TypeError, RecursionError):
+        except (HarnessError, KeyError, ValueError, TypeError, RecursionError) as exc:
+            log_failure(logger, exc, "Editor-Auftrag fehlgeschlagen")
             send(self.wfile, {"kind": "error"})
 
 
@@ -65,7 +72,10 @@ class Server(socketserver.ForkingMixIn, socketserver.UnixStreamServer):
     max_children = 1
 
     def handle_error(self, _request: object, _client_address: object) -> None:
-        """Keine Nutzdaten oder Tracebacks aus Modellantworten protokollieren."""
+        """Fehler ohne Nutzdaten und ohne Traceback aus Modellantworten protokollieren."""
+        exc = sys.exception()
+        if exc is not None:
+            log_failure(logger, exc, "Verbindung fehlgeschlagen")
 
 
 def serve(address: Path) -> None:
@@ -76,4 +86,5 @@ def serve(address: Path) -> None:
 
 
 if __name__ == "__main__":
+    configure()
     serve(Path("/ipc/editor.sock"))

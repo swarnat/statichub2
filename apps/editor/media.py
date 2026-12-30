@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 
 # Fester Prüfprozess ohne Shell.
 import subprocess  # nosec B404
@@ -22,7 +23,11 @@ from django.http import HttpRequest
 from django.utils import timezone
 from django.utils.text import slugify
 
+from config.errorlog import log_failure
+
 from .models import EditDraft, EditMedia, ReferenceImage, RepositoryCheck
+
+logger = logging.getLogger(__name__)
 
 JPEG_MIME = "image/jpeg"
 MIMES = {
@@ -180,7 +185,6 @@ def _inspect(payload: bytes, mime: str, *options: str) -> bytes:
         [sys.executable, "-I", str(Path(__file__).with_name("inspect_media.py")), mime, *options],
         input=bytes(payload),
         stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
         timeout=15,
         check=True,
         env={},
@@ -211,7 +215,8 @@ def check_next_media() -> bool:
             EditMedia.objects.filter(**claim).update(
                 finished=timezone.now(), width=width, height=height
             )
-    except (OSError, subprocess.SubprocessError, ValueError):
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        log_failure(logger, exc, "Medienprüfung %s", item.pk)
         current.update(
             finished=timezone.now(),
             payload=b"",

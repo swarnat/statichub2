@@ -10,6 +10,7 @@ from django.conf import settings
 from django.db import transaction
 
 from apps.domains.models import DeployToken, Domain
+from config.errorlog import log_failure
 
 from . import blobs, storage
 from .errors import (
@@ -92,6 +93,7 @@ def run_next() -> bool:
             _execute(job, archive)
         except Exception as exc:
             if isinstance(exc, ReleaseError):
+                log_failure(logger, exc, "Deployment %s abgelehnt", job.uuid)
                 error = {"error": exc.code, "message": str(exc)}
             else:
                 logger.exception("Deployment %s fehlgeschlagen", job.uuid)

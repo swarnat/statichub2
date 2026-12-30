@@ -88,6 +88,8 @@ Bei [Wildcard-TLS über DNS-01](caddy.md#wildcard-uber-dns-01-aktivieren) das Ov
 
 ## Fehlersuche
 
+Alle Dienste schreiben Fehler in das Docker-Log. Die Zeile nennt Auftrag, Meldung, technische Ursache und Codestelle. Verarbeitungsfehler lassen Eingaben, Secrets und Texte fremder Bibliotheken aus. Serverfehler des Portals erscheinen mit Traceback, der auch Eingaben enthalten kann. Behandle Logs deshalb vertraulich. Einen Überblick gibt `docker compose logs --since 1h | grep -E 'ERROR|WARNING'`.
+
 | Symptom | Prüfen |
 |---|---|
 | Portal nicht erreichbar | `docker compose ps`, `docker compose logs --tail 100 django` |

@@ -1,10 +1,13 @@
 """Persistente Git-Leseprüfungen. Keine Datenbanktransaktion während des Abrufs."""
 
+import logging
 from datetime import timedelta
 
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
+
+from config.errorlog import log_failure
 
 from . import memory
 from .agent import run_next_edit
@@ -16,6 +19,8 @@ from .media import check_next_media
 from .models import EditTrace, RepositoryCheck, SourceRepository
 from .publish import run_next_publication
 from .review import run_next_review
+
+logger = logging.getLogger(__name__)
 
 
 @transaction.atomic
@@ -71,10 +76,16 @@ def run_next_job() -> bool:
     try:
         inspect_project(job)
     except (GitError, HarnessError) as exc:
-        _current(job).update(finished=timezone.now(), error=str(exc))
-    except (ValueError, OSError, TypeError, RecursionError):
+        _log(job, exc)
+        _current(job).update(finished=timezone.now(), error=str(exc)[:250])
+    except (ValueError, OSError, TypeError, RecursionError) as exc:
+        _log(job, exc)
         _current(job).update(finished=timezone.now(), error="Projektprüfung fehlgeschlagen.")
     return True
+
+
+def _log(job: RepositoryCheck, exc: Exception) -> None:
+    log_failure(logger, exc, "Leseprüfung %s (%s)", job.pk, job.repository)
 
 
 def inspect_project(job: RepositoryCheck) -> None:
@@ -85,6 +96,8 @@ def inspect_project(job: RepositoryCheck) -> None:
     analyze = job.analyze or (repo.auto_analyze and key != repo.memory_key)
     if inventory.kind == "hugo":
         _, workspace, assets = reader.load(inventory, writable=frozenset())
+        # Seitenliste und Build dürfen zusammen vier Minuten dauern.
+        _renew(job)
         inventory.pages.update(inspect_site(workspace, assets))
     notes = ""
     error = ""
@@ -92,6 +105,7 @@ def inspect_project(job: RepositoryCheck) -> None:
         try:
             notes = memory.describe(repo, inventory, reader, active=lambda: _renew(job))
         except (HarnessError, GitError) as exc:
+            _log(job, exc)
             error = str(exc)
     if not inventory.pages:
         error = (

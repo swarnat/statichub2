@@ -1,8 +1,11 @@
 """Private Eingaben prüfen, ohne die historische Rendererfassung auszuführen."""
 
+import logging
 import os
 import re
 import stat
+
+from config.errorlog import log_failure
 
 from . import storage
 from .archive import extract_archive
@@ -10,6 +13,8 @@ from .errors import ReleaseError
 from .models import Revision
 from .services import save_upload
 from .templates import context
+
+logger = logging.getLogger(__name__)
 
 _SHA256 = re.compile("[0-9a-f]{64}")
 
@@ -38,5 +43,6 @@ def original_matches(revision: Revision) -> bool:
                 source.content_hash == revision.input_hash
                 and revision.context_hashes == context(source, revision.source_data)
             )
-    except (OSError, ReleaseError, KeyError):
+    except (OSError, ReleaseError, KeyError) as exc:
+        log_failure(logger, exc, "Herkunftsprüfung fehlgeschlagen")
         return False

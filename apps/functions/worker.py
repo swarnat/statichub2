@@ -19,11 +19,14 @@ def recover_stale_jobs() -> int:
     Sie werden bewusst nicht erneut gesendet, sondern als `unknown` markiert.
     """
     limit = timezone.now() - timedelta(seconds=settings.FUNCTIONS_JOB_STALE_SECONDS)
-    return MailJob.objects.filter(status=MailJob.Status.RUNNING, heartbeat_at__lt=limit).update(
+    count = MailJob.objects.filter(status=MailJob.Status.RUNNING, heartbeat_at__lt=limit).update(
         status=MailJob.Status.UNKNOWN,
         error="Der Worker brach während der Zustellung ab, der Ausgang ist unklar.",
         finished_at=timezone.now(),
     )
+    if count:
+        logger.error("%s Mailjob(s) während der Zustellung abgebrochen, Ausgang unklar", count)
+    return count
 
 
 def claim_next() -> MailJob | None:
@@ -64,5 +67,8 @@ def run_next_job() -> bool:
     if job.status != MailJob.Status.QUEUED:
         job.finished_at = timezone.now()
     job.save(update_fields=["status", "error", "finished_at"])
-    logger.info("Mailjob %s: %s", job.execution_id, job.status)
+    if job.error:
+        logger.error("Mailjob %s: %s, %s", job.execution_id, job.status, job.error)
+    else:
+        logger.info("Mailjob %s: %s", job.execution_id, job.status)
     return True
