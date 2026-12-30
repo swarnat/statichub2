@@ -92,10 +92,14 @@ def inspect_project(job: RepositoryCheck) -> None:
     repo = job.repository
     reader = GitReader(repo)
     inventory = reader.inventory()
+    upload_folders = reader.upload_folders(inventory)
     key = memory.fingerprint(repo, inventory)
     analyze = job.analyze or (repo.auto_analyze and key != repo.memory_key)
+    themes: dict[str, bytes] = {}
     if inventory.kind == "hugo":
         _, workspace, assets = reader.load(inventory, writable=frozenset())
+        roots = tuple(f"{path}/" for path in inventory.submodules)
+        themes = {name: data for name, data in assets.items() if name.startswith(roots)}
         # Seitenliste und Build dürfen zusammen vier Minuten dauern.
         _renew(job)
         inventory.pages.update(inspect_site(workspace, assets))
@@ -103,7 +107,9 @@ def inspect_project(job: RepositoryCheck) -> None:
     error = ""
     if analyze and _renew(job):
         try:
-            notes = memory.describe(repo, inventory, reader, active=lambda: _renew(job))
+            notes = memory.describe(
+                repo, inventory, reader, active=lambda: _renew(job), themes=themes
+            )
         except (HarnessError, GitError) as exc:
             _log(job, exc)
             error = str(exc)
@@ -121,6 +127,7 @@ def inspect_project(job: RepositoryCheck) -> None:
             pages=inventory.pages,
             error=error[:250],
             media_paths=inventory.media_paths,
+            upload_folders=upload_folders,
         )
         if updated and notes:
             SourceRepository.objects.filter(pk=repo.pk).update(

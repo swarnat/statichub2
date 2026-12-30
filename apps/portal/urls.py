@@ -3,7 +3,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import function_views, source_views, views
+from . import editor_views, function_views, source_views, views
 
 app_name = "portal"
 
@@ -110,6 +110,16 @@ urlpatterns = [
         name="fn_routes_import",
     ),
     path("domains/<uuid:domain_uuid>/stats/", views.stats, name="stats"),
+    path(
+        "domains/<uuid:domain_uuid>/editor/upload/<str:kind>/",
+        editor_views.upload,
+        name="editor_upload",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/editor/upload/<str:kind>/<int:item_id>/",
+        editor_views.upload_status,
+        name="editor_upload_status",
+    ),
     path(
         "domains/<uuid:domain_uuid>/editor/media/<int:media_id>/",
         views.editor_media,

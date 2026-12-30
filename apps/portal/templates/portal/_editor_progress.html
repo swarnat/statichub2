@@ -1,0 +1,5 @@
+<p class="msg{% if upload_error %} msg-error{% endif %}"
+   role="status"
+   data-upload-status{% if not upload_error %}
+   hidden{% endif %}>{{ upload_error }}</p>
+<progress aria-label="Upload-Fortschritt" value="0" max="1" hidden></progress>

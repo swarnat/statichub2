@@ -1,0 +1,30 @@
+<section id="reference-{{ item.pk }}"
+         aria-label="{{ item.original_name }}"{% if async_upload and not item.finished %} hx-get="{% url 'portal:editor_upload_status' domain.uuid 'references' item.pk %}" hx-trigger="load delay:3s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  <strong>Bild {{ number }} · {{ item.original_name }}</strong>
+  {% if item.error %}
+    <p class="msg msg-error">{{ item.error }}</p>
+  {% elif item.finished %}
+    · geprüft
+  {% else %}
+    · wird geprüft …
+  {% endif %}
+  {% if async_upload %}
+    <p>
+      <button type="submit"
+              class="link"
+              formnovalidate
+              name="remove_reference"
+              value="{{ item.pk }}"
+              aria-label="Vorlage {{ item.original_name }} entfernen"
+              hx-post="{% url 'portal:editor_upload' domain.uuid 'references' %}"
+              hx-target="#editor-reference-images"
+              hx-swap="outerHTML"
+              hx-disabled-elt="#editor-form button, #editor-form input[type=file]">Entfernen</button>
+    </p>
+  {% else %}
+    <label class="check">
+      <input type="checkbox" name="remove_reference" value="{{ item.pk }}">
+      Vorlage entfernen
+    </label>
+  {% endif %}
+</section>

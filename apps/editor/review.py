@@ -35,6 +35,7 @@ from . import agent, hugo
 from .git import GitError, GitReader
 from .harness import HarnessError
 from .models import EditDraft, EditReview, EditRun, EditShot
+from .projects import media_file
 from .runs import allowance
 from .workspace import source_path
 
@@ -84,7 +85,7 @@ def changes(review: EditReview) -> Site:
     }
     for item in review.suggestion.run.draft.media.all():
         path = item.path.removeprefix("/")
-        if not item.ready or not path.startswith("media/") or str(safe_relative_path(path)) != path:
+        if not item.ready or not media_file(path) or str(safe_relative_path(path)) != path:
             raise HarnessError("Medienprüfung oder Dateiname fehlerhaft.")
         files[path] = bytes(item.payload)
     return files
@@ -133,8 +134,6 @@ def sites(review: EditReview) -> tuple[Site, Site]:
     base = assets | {p: workspace.read_file(p).content.encode() for p in workspace.list_files()}
     files = changes(review)
     patch = inventory.git_files(files)
-    if any(p.startswith("media/") and p in base for p in patch):
-        raise HarnessError("Mediendatei existiert bereits.")
     review.digest = digest(files)
     if inventory.kind == "hugo":
         return hugo_sites(run, base, patch)

@@ -457,7 +457,16 @@ def test_analysis_pages(site, project):
     reader = git.GitReader(site)
     inventory = reader.inventory()
     explorer = memory.Explorer(reader, inventory)
-    assert explorer.listing("", 0)["data"] == ["AGENTS.md", "content/"]
+    assert explorer.listing("", 0)["data"] == ["AGENTS.md", "ci/", "content/", "data/", "media/"]
+    assert explorer.listing("ci", 0) == {
+        "data": [],
+        "next_offset": None,
+        "other_files": {".py": 1},
+    }
+    # Gesperrte Namen erscheinen nur als Anzahl.
+    assert explorer.listing("data", 0)["protected_entries"] == 1
+    assert "key" not in str(explorer.listing("data", 0)["data"])
+    assert explorer.listing("static", 0) == {"error": "Path not found."}
     assert explorer.listing("content/", 360)["data"][-1] == "content/399.json"
     assert explorer.initial()["AGENTS.md"]["next_offset"] == memory.CHUNK
     assert explorer.read("AGENTS.md", memory.CHUNK)["data"] == "end"

@@ -836,11 +836,7 @@ def _draft_context(request: HttpRequest, domain: Domain, *, submit: bool = False
     probe = RepositoryCheck.objects.filter(repository=repo).first()
     draft = EditDraft.objects.filter(domain=domain, author_id=request.user.pk).first()
     context: dict[str, Any] = {"probe": probe, "draft": draft, "no_store": True}
-    context.update(
-        vision=repo.text_profile.supports_vision,
-        reference_limit=MAX_REFERENCES,
-        references=draft.references.defer("payload").order_by("pk") if draft else [],
-    )
+    context.update(media_context(request, repo, probe, draft))
     run = EditRun.objects.filter(draft=draft).first() if draft else None
     if submit and request.POST.get("action") in {
         "answer",
@@ -864,6 +860,26 @@ def _draft_context(request: HttpRequest, domain: Domain, *, submit: bool = False
     if not probe or not probe.commit:
         return context
     return _draft_form(request, repo, probe, context, submit=submit)
+
+
+def media_context(
+    request: HttpRequest,
+    repo: SourceRepository,
+    probe: RepositoryCheck | None,
+    draft: EditDraft | None,
+) -> dict[str, Any]:
+    """Gemeinsame Angaben für Entwurf, Dialog und asynchronen Upload."""
+    return {
+        "vision": repo.text_profile.supports_vision,
+        "reference_limit": MAX_REFERENCES,
+        "references": draft.references.defer("payload").order_by("pk") if draft else [],
+        "attachments": draft.media.defer("payload").order_by("pk") if draft else [],
+        "folders": probe.folders if probe else [],
+        "folder": request.POST.get("folder", ""),
+        "media_count": settings.EDITOR_MEDIA_COUNT,
+        "media_file_size": settings.EDITOR_MEDIA_FILE_BYTES,
+        "media_total": settings.EDITOR_MEDIA_TOTAL_BYTES,
+    }
 
 
 def _add_run_context(
@@ -900,7 +916,6 @@ def _add_run_context(
         warn_limit=run.turn_calls * 5 >= profile.max_calls * 4
         or (profile.max_session_calls and run.calls * 5 >= profile.max_session_calls * 4),
         suggestions=run.suggestions.defer("changes").order_by("-pk"),
-        attachments=run.draft.media.defer("payload"),
     )
 
 
@@ -939,13 +954,11 @@ def _draft_form(
     context.update(
         form=form,
         pages=sorted(probe.pages),
-        attachments=draft.media.defer("payload").order_by("pk") if draft else [],
+        version=form.current,
+        async_upload=True,
         image_enabled=repo.image_profile_id and repo.images_per_month and repo.images_per_job,
         image_prompt=request.POST.get("image_prompt", "") if submit else "",
         image_remaining=remaining(repo, draft),
-        media_count=settings.EDITOR_MEDIA_COUNT,
-        media_file_size=settings.EDITOR_MEDIA_FILE_BYTES,
-        media_total=settings.EDITOR_MEDIA_TOTAL_BYTES,
     )
     return context
 

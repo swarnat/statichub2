@@ -1,0 +1,24 @@
+{% url 'portal:editor_upload' domain.uuid 'media' as upload_url %}
+<fieldset id="editor-media"
+          class="editor-media"
+          data-upload="{{ media_file_size }}">
+  <legend>Bilder und Dokumente für die Website</legend>
+  {% include "portal/_editor_folder.html" %}
+  <label for="editor-files">Dateien hinzufügen</label>
+  <input id="editor-files"
+         type="file"
+         name="media"
+         multiple
+         accept=".jpg,.jpeg,.png,.gif,.webp,.pdf"
+         aria-describedby="media-help"
+         hx-post="{{ upload_url }}"
+         hx-trigger="change"
+         hx-target="#editor-media"
+         hx-swap="outerHTML"
+         hx-disabled-elt="#editor-form button, #editor-form input[type=file]">
+  <p id="media-help" class="muted">JPEG, PNG, GIF, WebP und PDF · bis zu {{ media_count }} Dateien mit je {{ media_file_size|filesizeformat }}, insgesamt {{ media_total|filesizeformat }}. Der Upload startet direkt nach der Auswahl.</p>
+  {% include "portal/_editor_progress.html" %}
+  {% for item in attachments %}
+    {% include "portal/_editor_media_item.html" %}
+  {% endfor %}
+</fieldset>

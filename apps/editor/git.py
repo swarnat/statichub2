@@ -23,9 +23,9 @@ from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
 from apps.releases.inventory import url_for_html_file
 
-from . import submodules
+from . import folders, submodules
 from .models import SourceRepository
-from .projects import FOLDERS, HUGO_CONFIGS, build_input, project_source
+from .projects import FOLDERS, HUGO_CONFIGS, build_input, media_file, project_source
 from .validators import (
     GIT_ENDPOINTS,
     validate_branch,
@@ -86,6 +86,7 @@ class Inventory:
 
     kind: str = "static"
     submodules: dict[str, str] = field(default_factory=dict)
+    upload_config: str = ""
 
     def project_files(self) -> Iterator[tuple[str, str]]:
         for path, oid in self.blobs.items():
@@ -100,28 +101,36 @@ class Inventory:
 
     @property
     def media_paths(self) -> list[str]:
+        """Öffentliche Medien als URL, Hugo-Ressourcen als Pfad unter assets/."""
         prefix = self.media_prefix
-        return [
-            "/" + name.removeprefix(prefix)
-            for name in self.blobs
-            if name.startswith(prefix + MEDIA_PREFIX)
-        ]
+        paths = []
+        for name in self.blobs:
+            if name.startswith(prefix + MEDIA_PREFIX) or (
+                name.startswith(prefix) and media_file(name)
+            ):
+                paths.append("/" + name.removeprefix(prefix))
+            elif self._resource(name) and media_file(name):
+                paths.append(name)
+        return paths
+
+    def _resource(self, name: str) -> bool:
+        return self.kind == "hugo" and name.startswith(folders.RESOURCES)
+
+    def _media_target(self, name: str) -> str:
+        path = name if self._resource(name) else self.media_prefix + name
+        if path in self.blobs:
+            raise GitError("Mediendatei existiert bereits.")
+        return path
 
     def git_files(self, files: dict[str, bytes]) -> dict[str, bytes]:
-        if not self.media_prefix:
-            if CONFIG.intersection(files):
-                raise GitError("Template-Konfiguration ohne Manifest.")
-            return files
+        if not self.media_prefix and CONFIG.intersection(files):
+            raise GitError("Template-Konfiguration ohne Manifest.")
         mapped = {}
         for name, data in files.items():
-            path = name
-            if path.lower().startswith(self.media_prefix + MEDIA_PREFIX):
+            if self.media_prefix and name.lower().startswith(self.media_prefix + MEDIA_PREFIX):
                 raise GitError("Medien nur über die Medienverwaltung ändern.")
-            if path.startswith(MEDIA_PREFIX):
-                path = self.media_prefix + path
-                if path in self.blobs:
-                    raise GitError("Mediendatei existiert bereits.")
-            mapped[path] = data
+            is_media = name.startswith(MEDIA_PREFIX) or media_file(name)
+            mapped[self._media_target(name) if is_media else name] = data
         return mapped
 
 
@@ -164,6 +173,7 @@ def _inventory(
     pages: dict[str, str] = {}
     modes = {}
     links = {}
+    upload_config = ""
     seen: set[str] = set()
     for entry in entries:
         name = _relative(entry["path"], prefix)
@@ -175,13 +185,17 @@ def _inventory(
             links[name] = _oid(entry.get("sha", entry.get("id")))
             continue
         if not _is_website_file(name, entry):
+            if name == folders.CONFIG_FILE and entry["type"] == "blob":
+                upload_config = _oid(entry.get("sha", entry.get("id")))
             continue
         path = PurePosixPath(name)
         blobs[name] = _oid(entry.get("sha", entry.get("id")))
         if _editable(path) and path.suffix.lower() in {".html", ".htm"}:
             pages[url_for_html_file(name)] = name
     inventory = _project(commit, blobs, pages, modes, kind)
-    return replace(inventory, submodules=_theme_links(links, inventory.kind))
+    return replace(
+        inventory, submodules=_theme_links(links, inventory.kind), upload_config=upload_config
+    )
 
 
 def _theme_links(links: dict[str, str], kind: str) -> dict[str, str]:
@@ -442,6 +456,15 @@ class GitReader:
         if b"\x00" in data:
             raise GitError("Analyse erfordert UTF-8-Textdateien.")
         return _source_text(data)
+
+    def upload_folders(self, inventory: Inventory) -> folders.Folders:
+        if not inventory.upload_config:
+            return []
+        try:
+            data = self._blob(inventory.upload_config, folders.MAX_CONFIG)
+            return folders.parse(data, inventory.kind)
+        except folders.FolderError as exc:
+            raise GitError(f"{folders.CONFIG_FILE}: {exc}") from None
 
     def checkout(
         self, *, writable: frozenset[str] | None, include_assets: bool = True

@@ -21,6 +21,10 @@ FOLDERS = {
     "i18n": DATA,
     "static": {".css", ".js"},
 }
+# Bilder und Dokumente aus der Medienverwaltung. Nie zugleich bearbeitbare Quellen.
+MEDIA_TYPES = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf"}
+# Öffentlicher Ordner im Projekt. Statische Websites liegen direkt im Projektverzeichnis.
+PUBLIC_ROOTS = {"hugo": "static/", "templates": "public/"}
 PRIVATE = re.compile(
     r"(?:^|[._/-])(?:secrets?|credentials?|tokens?|passwords?|private|env|keys?)(?:[._/-]|$)",
     re.IGNORECASE,
@@ -42,6 +46,10 @@ def project_source(name: str, kind: str) -> bool:
             suffix in CONTENT | DATA | ASSETS and root in {*FOLDERS, "src", "pages", "templates"}
         )
     return kind == "hugo" and suffix in FOLDERS.get(root, set())
+
+
+def media_file(name: str) -> bool:
+    return PurePosixPath(name).suffix.lower() in MEDIA_TYPES
 
 
 def build_input(name: str) -> bool:

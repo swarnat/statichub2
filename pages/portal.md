@@ -27,17 +27,17 @@ Bei aktiviertem Editor und dem Recht **Website-Quellen bearbeiten** erscheint de
 
 Bei [Hugo-Projekten](editor.md#hugo-projekte) entspricht die ausgewählte URL der zugehörigen Inhaltsdatei. Prüfe nach der Bearbeitung den Quellvergleich und die erzeugten Seiten.
 
-Wähle eine vorhandene Seite anhand ihres URL-Pfads, **Keine Einschränkung** für eine globale Änderung oder **Neue Unterseite** mit einem freien Pfad wie `/team/` und einem Titel. Beschreibe die gewünschte Stelle und die Änderung. **Entwurf speichern** merkt sich deinen Auftrag pro Domain. Andere Mitglieder sehen ihn nicht. Eine Änderung in einem zweiten Browserfenster erfordert erneutes Laden. **Entwurf verwerfen** löscht nur diesen privaten Entwurf. Die aktive Vorschau und die Live-Website bleiben unverändert.
+Wähle eine vorhandene Seite anhand ihres URL-Pfads, **Keine Einschränkung** für eine globale Änderung oder **Neue Unterseite** mit einem freien Pfad wie `/team/` und einem Titel. Das Formular zeigt nur die Felder, die zur Auswahl passen. Beschreibe die gewünschte Stelle und die Änderung. **Änderung mit KI vorbereiten** übernimmt alle Eingaben und startet sofort. Vorher zu speichern ist nicht nötig. **Für später speichern** merkt sich deinen Auftrag pro Domain, ohne die KI zu starten. Andere Mitglieder sehen ihn nicht. Eine Änderung in einem zweiten Browserfenster erfordert erneutes Laden. **Entwurf verwerfen** löscht nur diesen privaten Entwurf. Die aktive Vorschau und die Live-Website bleiben unverändert.
 
 Bei [Template-Projekten](editor.md#template-projekte) wählst du eine vorhandene URL oder einen globalen Auftrag. Neue Seiten legt ihr in Git an. Prüfe bei gemeinsamen Vorlagen auch die Aufnahmen der weiteren betroffenen URLs.
 
-Du kannst [Bilder und PDF-Dateien](editor.md#medien-in-auftragsentwurfen) mitspeichern. Nach der Prüfung durch den Editor-Worker siehst du die privaten Medien und die vorgesehenen Website-Pfade.
+Du kannst [Bilder und PDF-Dateien](editor.md#medien-in-auftragsentwurfen) mitgeben. Der Upload startet direkt nach der Auswahl im Hintergrund. Hat dein Admin [Uploadordner](editor.md#uploadordner-festlegen) festgelegt, wähle vorher die passende Ablage. Nach der Prüfung erscheinen Vorschau und Ablageort automatisch.
 
 Bei aktiviertem Vision-Modell kannst du unter **Referenzbilder · nur als Vorlage** Screenshots oder Entwürfe mitgeben. Schreibe zum Beispiel „Übernimm den Aufbau aus Bild 1 und die Farben aus Bild 2“. Die KI erhält die Bilder bei jeder Bearbeitung. Sie werden [privat gespeichert](editor.md#private-referenzbilder) und gelangen nicht in die Website. Du kannst Vorlagen auch bei Rückfragen ergänzen oder entfernen. Die Nummerierung folgt der Reihenfolge der verbleibenden Bilder.
 
 Ist ein Bildprofil mit freiem Kontingent eingerichtet, kannst du [ein Bild generieren lassen](editor.md#bilder-generieren). Bei aktiviertem Bildschalter kann die KI auch während der Bearbeitung selbstständig kostenpflichtige Bilder innerhalb des Kontingents anfordern.
 
-Mit **Änderung mit KI vorbereiten** startest du die Bearbeitung. Beantworte Rückfragen und erlaube weitere Dateien nur bei Bedarf. Prüfe anschließend den Quellvergleich und die Playwright-Aufnahmen. Über **Weitere Änderung** kannst du Korrekturen anfordern. **Dialog und Vorschläge verwerfen** behält den Auftragsentwurf und seine Medien. Externe Git-Änderungen bleiben bestehen.
+Nach dem Start läuft die Bearbeitung im Hintergrund. Beantworte Rückfragen und erlaube weitere Dateien nur bei Bedarf. Prüfe anschließend den Quellvergleich und die Playwright-Aufnahmen. Über **Weitere Änderung** kannst du Korrekturen anfordern. **Dialog und Vorschläge verwerfen** behält den Auftragsentwurf und seine Medien. Externe Git-Änderungen bleiben bestehen.
 
 Öffne **KI-Protokoll**, um den Kontextbedarf und die Werkzeuge einzelner Modellaufrufe zu prüfen. Das Portal aktualisiert die Einträge während der Bearbeitung. Unter **Details anzeigen** findest du die einzelnen Messwerte. Über den JSON-Download kannst du [das Protokoll](editor.md#ki-protokoll) sichern, bevor du den Dialog verwirfst.
 

@@ -10,6 +10,7 @@ from django.db import models
 
 from apps.domains.models import Domain
 
+from . import folders as upload
 from .validators import (
     GIT_ENDPOINTS,
     validate_branch,
@@ -298,6 +299,8 @@ class RepositoryCheck(models.Model):
     commit = models.CharField(max_length=40, blank=True)
     pages = models.JSONField(default=dict)
     media_paths = models.JSONField(default=list)
+    # Titel und Ziel aus .statichub/uploads.yaml. Leer bedeutet Standardordner.
+    upload_folders = models.JSONField(default=list)
 
     def __str__(self) -> str:
         if self.finished:
@@ -306,6 +309,10 @@ class RepositoryCheck(models.Model):
                 return f"{status} · Memory unverändert · {self.error}"
             return self.error or status
         return "Prüfung läuft" if self.started else "Eingereiht"
+
+    @property
+    def folders(self) -> list[dict[str, str]]:
+        return self.upload_folders or upload.STANDARD
 
 
 class EditDraft(models.Model):
@@ -362,7 +369,7 @@ class EditMedia(models.Model):
     draft = models.ForeignKey(EditDraft, on_delete=models.CASCADE, related_name="media")
     original_name = models.CharField(max_length=255)
     generated = models.BooleanField(default=False)
-    path = models.CharField(max_length=150)
+    path = models.CharField(max_length=250)
     mime = models.CharField(max_length=64)
     size = models.PositiveIntegerField()
     payload = models.BinaryField()

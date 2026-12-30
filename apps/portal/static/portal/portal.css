@@ -1,5 +1,6 @@
 :root { --fg:#1d2733; --muted:#5b6672; --bg:#fff; --line:#d5dbe1; --accent:#1559b7; --danger:#b3261e; --ok:#1b7a3d; --warn:#8a5a00; }
 * { box-sizing: border-box; }
+[hidden] { display:none !important; }
 body { margin:0; font:16px/1.5 system-ui, sans-serif; color:var(--fg); background:var(--bg); }
 .topbar { display:flex; gap:1.5rem; align-items:center; padding:.75rem 1.5rem; border-bottom:1px solid var(--line); }
 .topbar nav { flex:1; display:flex; gap:1rem; }
@@ -91,3 +92,22 @@ progress { width:100%; max-width:24rem; }
   .functions .row { flex-wrap:wrap; gap:.3rem; }
   .fn-scroll td { overflow-wrap:normal; }
 }
+
+/* Mehrzeilige Eingaben und KI-Editor */
+textarea { width:100%; padding:.6rem .7rem; border:1px solid #8a95a1; border-radius:4px; line-height:1.5; resize:vertical; field-sizing:content; min-height:5rem; max-height:32rem; color:var(--fg); background:#fff; }
+textarea::placeholder { color:var(--muted); opacity:1; }
+button.secondary { background:#fff; color:var(--accent); }
+button:disabled { opacity:.6; cursor:not-allowed; }
+.editor-form { max-width:44rem; }
+.editor-form fieldset { min-width:0; margin:0 0 1.25rem; padding:.75rem 1rem 1rem; border:1px solid var(--line); border-radius:6px; }
+.editor-form legend { padding:0 .35rem; font-weight:600; }
+.editor-form small { display:block; margin-top:.3rem; color:var(--muted); }
+.editor-form .editor-instruction textarea { min-height:11rem; }
+.editor-form input[type=file] { width:100%; padding:.75rem; border:1px dashed #8a95a1; border-radius:4px; background:#f6f8fa; font:inherit; }
+.editor-form input[type=file]::file-selector-button { margin-right:.75rem; padding:.35rem .7rem; border:1px solid var(--accent); border-radius:4px; background:#fff; color:var(--accent); font:inherit; cursor:pointer; }
+.editor-scope label { font-weight:400; }
+.editor-actions { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:1rem; }
+/* Felder passend zum gewählten Bereich. Ohne :has() bleiben alle sichtbar. */
+.editor-form:has([name=scope][value=page]:checked) :is(.for-new, .for-site):not(.for-page),
+.editor-form:has([name=scope][value=new]:checked) :is(.for-page, .for-site):not(.for-new),
+.editor-form:has([name=scope][value=site]:checked) :is(.for-page, .for-new):not(.for-site) { display:none; }

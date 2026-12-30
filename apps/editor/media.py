@@ -25,6 +25,7 @@ from django.utils.text import slugify
 
 from config.errorlog import log_failure
 
+from . import folders
 from .models import EditDraft, EditMedia, ReferenceImage, RepositoryCheck
 
 logger = logging.getLogger(__name__)
@@ -46,22 +47,22 @@ def _read_upload(file: UploadedFile[bytes]) -> tuple[str, str, bytes]:
     original = file.name or ""
     suffix = Path(original).suffix.lower()
     if suffix not in MIMES or not original.isprintable():
-        raise ValidationError("Erlaubt sind JPEG, PNG, GIF, WebP und PDF.")
+        raise ValidationError(f"{original[:80]}: Erlaubt sind JPEG, PNG, GIF, WebP und PDF.")
     if not file.size or file.size > settings.EDITOR_MEDIA_FILE_BYTES:
-        raise ValidationError("Eine Datei ist leer oder überschreitet das Dateilimit.")
+        raise ValidationError(f"{original[:80]}: Datei ist leer oder überschreitet das Dateilimit.")
     payload = file.read(settings.EDITOR_MEDIA_FILE_BYTES + 1)
     if len(payload) != file.size:
         raise ValidationError("Unvollständige Datei.")
     return original, suffix, payload
 
 
-def make_upload(file: UploadedFile[bytes]) -> EditMedia:
+def make_upload(file: UploadedFile[bytes], folder: str = folders.DEFAULT) -> EditMedia:
     original, suffix, payload = _read_upload(file)
     stem = slugify(Path(original).stem)[:80] or "datei"
     digest = hashlib.sha256(payload).hexdigest()[:16]
     return EditMedia(
         original_name=original,
-        path=f"/media/{stem}-{digest}{suffix}",
+        path=f"{folder}/{stem}-{digest}{suffix}",
         size=len(payload),
         payload=payload,
         mime=MIMES[suffix],
@@ -75,6 +76,15 @@ def _describe(request: HttpRequest, item: EditMedia) -> None:
     if description != item.description:
         item.description = description
         item.save(update_fields=["description"])
+
+
+def _folder(request: HttpRequest, probe: RepositoryCheck) -> str:
+    """Nur im Repository definierte Zielordner, ohne Auswahl der erste."""
+    allowed = [item["path"] for item in probe.folders]
+    folder = request.POST.get("folder") or allowed[0]
+    if folder not in allowed:
+        raise ValidationError("Bitte einen der angebotenen Ordner auswählen.")
+    return folder
 
 
 def update_media(request: HttpRequest, draft: EditDraft, probe: RepositoryCheck) -> None:
@@ -102,8 +112,9 @@ def update_media(request: HttpRequest, draft: EditDraft, probe: RepositoryCheck)
     for item in existing:
         if str(item.pk) in remove:
             item.delete()
+    folder = _folder(request, probe) if uploads else ""
     for file in uploads:
-        media = make_upload(file)
+        media = make_upload(file, folder)
         if media.path in paths:
             raise ValidationError("Eine Datei mit diesem Medienpfad ist bereits vorhanden.")
         paths.add(media.path)
@@ -148,9 +159,15 @@ def list_media(draft: EditDraft) -> list[dict[str, Any]]:
     for item in draft.media.defer("payload").order_by("pk"):
         if not item.ready:
             raise ValidationError("Bitte Medienprüfung abwarten oder abgelehnte Dateien entfernen.")
+        # Hugo-Ressourcen haben keine eigene URL, Pfadangabe relativ zu assets/.
+        public = item.path.startswith("/")
         result.append(
             {
-                "url": item.path,
+                **(
+                    {"url": item.path}
+                    if public
+                    else {"resource": item.path.removeprefix(folders.RESOURCES)}
+                ),
                 "original_name": item.original_name,
                 "description": item.description,
                 "type": item.mime,

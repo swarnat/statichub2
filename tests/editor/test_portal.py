@@ -6,7 +6,7 @@ import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 from PIL import Image
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Page, expect, sync_playwright
 
 from apps.domains.models import DomainMembership
 from apps.editor.models import EditDraft, RepositoryCheck
@@ -100,6 +100,39 @@ def test_create_page(client, site, data):
     assert "Git-Stand hat sich geändert" in client.get(url).content.decode()
 
 
+def _upload_in_background(page: Page, image: bytes) -> None:
+    # Ohne Speichern hochgeladen, die übrigen Eingaben bleiben stehen.
+    expect(page.get_by_text("Datei wird geprüft")).to_be_visible()
+    expect(page.get_by_label("Titel der neuen Unterseite")).to_have_value("Team")
+    # HTMX bindet das ausgetauschte Feld erst kurz nach dem Einfügen.
+    ready = page.locator("#editor-media:not(.htmx-added)")
+    expect(ready).to_be_visible()
+    page.get_by_label("Dateien hinzufügen").set_input_files(
+        {"name": "raus.png", "mimeType": "image/png", "buffer": image + b"x"}
+    )
+    remove = page.get_by_role("button", name="raus.png entfernen")
+    expect(remove).to_be_visible()
+    expect(ready).to_be_visible()
+    remove.click()
+    expect(page.get_by_text("raus.png")).to_have_count(0)
+    expect(ready).to_be_visible()
+    page.get_by_label("Dateien hinzufügen").set_input_files(
+        {"name": "falsch.svg", "mimeType": "image/svg+xml", "buffer": b"<svg/>"}
+    )
+    expect(page.locator("#editor-media [data-upload-status]")).to_contain_text(
+        "falsch.svg: Erlaubt sind"
+    )
+    expect(ready).to_be_visible()
+    page.route("**/editor/upload/media/", lambda route: route.abort())
+    page.get_by_label("Dateien hinzufügen").set_input_files(
+        {"name": "weg.png", "mimeType": "image/png", "buffer": image}
+    )
+    expect(page.locator("#editor-media [data-upload-status]")).to_contain_text(
+        "Upload fehlgeschlagen"
+    )
+    page.unroute("**/editor/upload/media/")
+
+
 @pytest.mark.browser
 @pytest.mark.parametrize("javascript", [True, False])
 def test_browser_draft(live_server, client, site, data, javascript):
@@ -120,14 +153,23 @@ def test_browser_draft(live_server, client, site, data, javascript):
         expect(page.get_by_role("heading", name="KI-Editor")).to_be_visible()
         if javascript:
             page.evaluate("window.marker = 'edit'")
+        title = page.get_by_label("Titel der neuen Unterseite")
+        expect(title).to_be_hidden()
+        page.get_by_label("Keine Einschränkung").check()
+        expect(title).to_be_hidden()
+        expect(page.get_by_label("URL-Pfad")).to_be_hidden()
         page.get_by_label("Neue Unterseite", exact=True).check()
+        expect(title).to_be_visible()
+        expect(page.get_by_label("Welche Stelle?")).to_be_hidden()
         page.get_by_label("URL-Pfad").fill("/team/")
         page.get_by_label("Titel der neuen Unterseite").fill("Team")
         page.get_by_label("Was möchtest du ändern?").fill("Unser Team vorstellen")
         page.get_by_label("Dateien hinzufügen").set_input_files(
             {"name": "team.png", "mimeType": "image/png", "buffer": picture.getvalue()}
         )
-        page.get_by_role("button", name="Entwurf speichern").click()
+        if javascript:
+            _upload_in_background(page, picture.getvalue())
+        page.get_by_role("button", name="Für später speichern").click()
         expect(page.locator(".messages")).to_contain_text("Entwurf gespeichert")
         if javascript:
             assert page.evaluate("window.marker") == "edit"

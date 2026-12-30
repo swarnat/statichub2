@@ -1,0 +1,14 @@
+{% if folders|length > 1 %}
+  <p>
+    <label for="editor-folder">Ablage der neuen Dateien</label>
+    <select id="editor-folder" name="folder">
+      {% for item in folders %}
+        <option value="{{ item.path }}"{% if item.path == folder %} selected{% endif %}>{{ item.title }} · {{ item.path }}</option>
+      {% endfor %}
+    </select>
+  </p>
+{% elif folders %}
+  <p class="muted">
+    Ablage: {{ folders.0.title }} · <code>{{ folders.0.path }}</code>
+  </p>
+{% endif %}
