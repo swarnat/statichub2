@@ -47,7 +47,7 @@ Never ask for the deploy token in the chat, and never write it to a file, a comm
 
 ### 1. Collect the facts
 
-Read the repository first: generator, build command, output folder, main branch, existing CI. Then ask only for what is missing:
+Read the repository first: generator, build command, output folder, main branch, existing CI. If `.gitmodules` exists, run `git submodule update --init --recursive` first, otherwise the theme with its layouts and shortcodes is missing. Then ask only for what is missing:
 
 - Address of the upload API, for example `https://api.example.com` (host only, no path)
 - Hostname of the website, for example `www.example.org`
