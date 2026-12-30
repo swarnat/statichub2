@@ -149,6 +149,11 @@ urlpatterns = [
         views.review_image,
         name="review_image",
     ),
+    path(
+        "domains/<uuid:domain_uuid>/preview/password/renew/",
+        views.preview_password_renew,
+        name="preview_password_renew",
+    ),
     path("domains/<uuid:domain_uuid>/preview/links/", views.share_create, name="share_create"),
     path(
         "domains/<uuid:domain_uuid>/preview/links/<int:link_id>/revoke/",

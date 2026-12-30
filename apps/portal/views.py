@@ -42,7 +42,7 @@ from apps.editor.trace import available, export
 from apps.functions.registry import get_type
 from apps.previews import access
 from apps.previews.models import ShareLink
-from apps.previews.services import create_link, revoke_link
+from apps.previews.services import create_link, renew_password, revoke_link
 from apps.releases import configuration
 from apps.releases.errors import MissingPrerequisitesError, ReleaseError
 from apps.releases.models import ReleaseEvent, Revision, RevisionReport
@@ -410,6 +410,17 @@ def share_revoke(request: HttpRequest, domain_uuid: uuid.UUID, link_id: int) -> 
     link = get_object_or_404(ShareLink, pk=link_id, domain=domain)
     revoke_link(request.user, domain, link)  # type: ignore[arg-type]
     messages.success(request, f"Gastzugang „{link.label}“ wurde widerrufen.")
+    return _done(request, domain, "preview")
+
+
+@portal_view
+@require_POST
+def preview_password_renew(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    renew_password(request.user, domain)  # type: ignore[arg-type]
+    messages.success(
+        request, "Das Vorschaupasswort wurde erneuert. Das bisherige ist ab sofort ungültig."
+    )
     return _done(request, domain, "preview")
 
 

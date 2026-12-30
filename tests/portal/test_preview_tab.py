@@ -255,3 +255,48 @@ def test_old_report_keeps_distinct_canonical_targets(
     assert html.count("<code>/</code> → https://shop.example.de/") == 1
     assert "<code>/a/</code> → https://shop.example.de/" in html
     assert "<code>/</code> → https://other.example/" in html
+
+
+def test_renew_preview_password(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
+    client, user = reviewer_client
+    other = Domain.objects.create(hostname="b.example.de", mode=Domain.Mode.APPROVAL)
+    other_password = credentials(other).password
+    upload(domain, b"draft")
+    _, guest = create_link(user, domain, "Kunde", None)
+    old = credentials(domain)
+    assert url(domain, "password/renew/") in client.get(url(domain)).content.decode()
+
+    response = client.post(url(domain, "password/renew/"), headers=HX)
+    body = response.content.decode()
+    domain.refresh_from_db()
+    new = credentials(domain)
+    assert new.password != old.password
+    assert new.password in body
+    assert old.password not in body
+    assert "wurde erneuert" in body
+    assert response["Cache-Control"] == "no-store"
+
+    def status(password: str, username: str) -> int:
+        visitor = Client(HTTP_AUTHORIZATION=basic(password, username))
+        return visitor.get("/", headers={"Host": domain.draft_hostname}).status_code
+
+    assert status(old.password, old.username) == 401
+    assert status(new.password, new.username) == 200
+    assert status(guest, "guest") == 200
+    other.refresh_from_db()
+    assert credentials(other).password == other_password
+
+
+def test_renew_preview_password_requires_review_right(domain: Domain) -> None:
+    user = User.objects.create_user("stats", password="x")
+    client = Client()
+    client.force_login(user)
+    assert client.post(url(domain, "password/renew/")).status_code == 404
+    DomainMembership.objects.create(user=user, domain=domain, can_view_stats=True)
+    assert client.post(url(domain, "password/renew/")).status_code == 403
+    domain.refresh_from_db()
+    assert domain.preview_password_version == 1
+    admin = User.objects.create_superuser("root", password="x")
+    client.force_login(admin)
+    assert client.get(url(domain, "password/renew/")).status_code == 405
+    assert client.post(url(domain, "password/renew/")).status_code == 302

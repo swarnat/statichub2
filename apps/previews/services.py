@@ -1,10 +1,11 @@
-"""Erzeugen, Prüfen und Widerrufen von Gastzugängen."""
+"""Gastzugänge verwalten und das Vorschaupasswort erneuern."""
 
 import secrets
 from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
+from django.db.models import F
 from django.utils import timezone
 
 from apps.domains.models import Domain, hash_token
@@ -53,3 +54,13 @@ def revoke_link(user: User, domain: Domain, link: ShareLink) -> None:
     if link.revoked_at is None:
         link.revoked_at = timezone.now()
         link.save(update_fields=["revoked_at"])
+
+
+def renew_password(user: User, domain: Domain) -> None:
+    """Macht das bisherige Vorschaupasswort der Domain ungültig. Gastzugänge bleiben bestehen."""
+    if not has_domain_permission(user, domain, DomainPermission.REVIEW):
+        raise PermissionDenied
+    Domain.objects.filter(pk=domain.pk).update(
+        preview_password_version=F("preview_password_version") + 1
+    )
+    domain.refresh_from_db(fields=["preview_password_version"])

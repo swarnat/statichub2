@@ -61,6 +61,19 @@
   {% else %}
     <p class="muted">Es gibt aktuell keinen Draft. Die Draft-Adresse <code>{{ domain.draft_hostname }}</code> zeigt einen Hinweis, bis ein neuer Upload im Freigabemodus eintrifft.</p>
   {% endif %}
+  <h3>Vorschaupasswort</h3>
+  <p class="muted">
+    Das Passwort für den Benutzer <code>preview</code> gilt für alle Drafts dieser Domain. Erneuere es, wenn jemand keinen Zugriff mehr haben soll. Gastzugänge bleiben gültig.
+  </p>
+  <form method="post"
+        class="inline"
+        action="{% url 'portal:preview_password_renew' domain.uuid %}"
+        hx-post="{% url 'portal:preview_password_renew' domain.uuid %}"
+        hx-target="#domain-content"
+        hx-confirm="Vorschaupasswort erneuern? Das bisherige wird sofort ungültig.">
+    {% csrf_token %}
+    <button type="submit" class="danger">Passwort erneuern</button>
+  </form>
   <h3>Gastzugänge</h3>
   <p class="muted">Ein Gastzugang gilt für alle Drafts dieser Domain, bis er abläuft oder widerrufen wird.</p>
   <form method="post"

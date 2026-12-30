@@ -24,7 +24,11 @@ class Credentials:
 
 
 def credentials(domain: Domain) -> Credentials:
-    digest = salted_hmac("statichub.preview.access.v2", str(domain.uuid), algorithm="sha256")
+    digest = salted_hmac(
+        "statichub.preview.access.v2",
+        f"{domain.uuid}:{domain.preview_password_version}",
+        algorithm="sha256",
+    )
     password = base64.urlsafe_b64encode(digest.digest()[:18]).decode("ascii")
     return Credentials("preview", password)
 

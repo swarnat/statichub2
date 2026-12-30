@@ -42,6 +42,8 @@ class Domain(models.Model):
     draft_label = models.CharField(
         max_length=16, unique=True, default=generate_draft_label, editable=False
     )
+    # Geht in das abgeleitete Vorschaupasswort ein. Erhöhen macht das bisherige ungültig.
+    preview_password_version = models.PositiveIntegerField(default=1, editable=False)
     loglynx_enabled = models.BooleanField(default=False)
     live_revision = models.ForeignKey(
         "releases.Revision", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
