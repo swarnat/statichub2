@@ -7,17 +7,20 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 from apps.domains.models import Domain
 
 from . import folders as upload
 from .validators import (
     GIT_ENDPOINTS,
+    raw_url,
     validate_branch,
     validate_directory,
     validate_endpoint,
     validate_git_endpoint,
     validate_project,
+    validate_skill_url,
 )
 
 
@@ -177,6 +180,54 @@ class ImageGenerationProfile(Connection):
         return self.name
 
 
+class EditorSkill(models.Model):
+    """Anleitung nach dem SKILL.md-Format. Der geladene Stand gilt bis zum nächsten Laden."""
+
+    url = models.URLField(
+        "Adresse der SKILL.md",
+        max_length=500,
+        unique=True,
+        validators=[validate_skill_url],
+        help_text=(
+            "Öffentliche HTTPS-Adresse. Links zur Dateiansicht auf GitHub oder GitLab "
+            "werden in die direkte Adresse umgewandelt."
+        ),
+    )
+    name = models.CharField("Name", max_length=64, blank=True, editable=False)
+    description = models.TextField("Beschreibung", blank=True, editable=False)
+    text = models.TextField("Inhalt", blank=True, editable=False)
+    sha256 = models.CharField(max_length=64, blank=True, editable=False)
+    loaded = models.DateTimeField("Geladen am", null=True, editable=False)
+    # Gesetzt bedeutet, dass der Worker den Skill laden soll.
+    requested = models.DateTimeField(null=True, editable=False, default=timezone.now)
+    error = models.CharField(max_length=250, blank=True, editable=False)
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ["name", "url"]
+        verbose_name = "Skill"
+        verbose_name_plural = "Skills"
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(
+                fields=["name"], condition=~models.Q(name=""), name="unique_skill_name"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name or self.url} · {self.status}"
+
+    @property
+    def status(self) -> str:
+        if self.requested:
+            return "Wird geladen"
+        if self.error:
+            return f"Fehler, bisheriger Stand aktiv: {self.error}" if self.text else self.error
+        return "Geladen"
+
+    def clean(self) -> None:
+        super().clean()
+        self.url = raw_url(self.url)
+
+
 class SourceRepository(Connection):
     endpoint = models.URLField("Eigene Git-API-Adresse", blank=True)
     domain = models.OneToOneField(Domain, on_delete=models.CASCADE, verbose_name="Domain")
@@ -251,6 +302,12 @@ class SourceRepository(Connection):
         null=True,
         on_delete=models.PROTECT,
         help_text="Leer lässt Bildgenerierung deaktiviert.",
+    )
+    skills = models.ManyToManyField(
+        EditorSkill,
+        verbose_name="Skills",
+        blank=True,
+        help_text="Anleitungen, die die KI bei der Bearbeitung dieser Website lesen kann.",
     )
     images_per_job = models.PositiveSmallIntegerField("Bilder je Auftrag", default=3)
     images_per_month = models.PositiveIntegerField(

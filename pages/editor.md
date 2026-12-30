@@ -85,6 +85,24 @@ Eine Analyse kann mehrere kostenpflichtige Modellaufrufe auslösen. Sie endet na
 
 Mit **KI-Analyse bei Strukturänderungen** prüft der Worker bei jeder Git-Leseprüfung die Liste der lesbaren Projektquellen, beide Einstiegsdokumente, zentrale Layouts, Konfigurationen, den Commit eines Theme-Submoduls und den Analyse-Prompt auf Änderungen. Ein geänderter Absatz allein löst keine neue Analyse aus. Die Option ist anfangs ausgeschaltet. Für eine erzwungene Aktualisierung nutze erneut die Analyse-Aktion. Prüfe nach dem Speichern im Admin den Git-Stand erneut.
 
+### Skills hinterlegen
+
+Ein Skill ist eine Anleitung im Format `SKILL.md`, zum Beispiel für die Shortcodes deines Themes. Du hinterlegst ihn einmal per Adresse und wählst ihn bei jedem Quellrepository aus, das ihn braucht.
+
+1. Öffne im Django-Admin **KI-Editor → Skills** und füge die Adresse hinzu, etwa `https://github.com/swarnat/statichub-hugotheme/blob/main/skills/hugo-theme-statichub/SKILL.md`. Links zur Dateiansicht auf GitHub oder GitLab wandelt StaticHub in die direkte Adresse um.
+2. Lade die Liste nach einigen Sekunden neu. Der Status **Geladen** zeigt, dass der Worker Name, Beschreibung und Inhalt übernommen hat.
+3. Öffne das Quellrepository und verschiebe den Skill unter **Projektwissen** in die rechte Liste. Über das Pluszeichen kannst du dort auch direkt einen neuen Skill anlegen.
+4. Speichere und starte den [Git-Lesezugriff](#git-lesezugriff-prufen) erneut.
+
+Die KI sieht zuerst nur Name und Beschreibung. Passt ein Skill zum Auftrag, liest sie die ganze Datei. Das kostet zusätzliche Token. Das Portal nennt die Skills eines Dialogs über dem Verlauf.
+
+- StaticHub speichert den geladenen Stand. Änderungen an der Quelle gelten erst nach der Aktion **Skills neu laden** oder erneutem Speichern. Prüfe den Inhalt danach im Eintrag.
+- Ändert sich ein Skill oder die Auswahl, enden laufende Dialoge mit einer Meldung. Starte sie neu.
+- Scheitert das Laden, bleibt der bisherige Stand aktiv. Den Grund zeigen der Status und das Docker-Log.
+- Die Adresse muss ohne Anmeldung über HTTPS erreichbar sein. Weiterleitungen, interne Adressen und private Repositorys funktionieren nicht. Der Worker braucht ausgehendes HTTPS zu diesem Server.
+- Die Datei braucht am Anfang `name` und `description`, höchstens 64 KiB sind möglich. StaticHub lädt nur diese eine Datei. Weitere Webseiten, auf die sie verweist, kann die KI nicht öffnen. Dateien im [Theme](#theme-als-git-submodul) kann sie nachschlagen.
+- Ein Skill erweitert weder Rechte noch Werkzeuge. Hinterlege trotzdem nur Quellen, denen du vertraust, denn die KI richtet sich nach dem Text.
+
 ### Hugo-Projekte
 
 Der Dienst `editor-hugo` nutzt Hugo Extended 0.152.2 ohne Netzwerk. Er braucht ein eigenständig baubares Projekt mit lokalen Layouts und optional einem Theme. Das Theme kann eingecheckt oder als [Git-Submodul](#theme-als-git-submodul) unter `themes/` eingebunden sein. Hugo-Module und npm-Builds werden nicht nachgeladen. Je Stand sind höchstens 90 MiB und 20.000 Dateien vorgesehen. Sowohl die Seitenliste als auch der Build haben jeweils 120 Sekunden Zeit. Viele Bildgrößen verlängern den Build.
@@ -107,7 +125,7 @@ Die Website-CI baut nach dem Merge weiterhin selbst die auszuliefernde Website. 
 
 #### Theme als Git-Submodul
 
-Der Worker lädt Submodule unter `themes/` automatisch, sobald er ein Hugo-Projekt baut. Maßgeblich ist der im Website-Repository festgehaltene Commit des Themes. Die Adresse liest er aus `.gitmodules` im Stammverzeichnis des Repositorys, auch wenn ein Projektverzeichnis eingestellt ist. Eine Einstellung im Admin ist nicht nötig. Das Theme bleibt schreibgeschützt. Bei der Projektanalyse kann die KI seine Textdateien lesen, um Shortcodes und Parameter im Memory festzuhalten. Auszüge gehen dabei an den Textdienst. Bei der späteren Bearbeitung einer Seite ist das Theme für die KI nicht sichtbar.
+Der Worker lädt Submodule unter `themes/` automatisch, sobald er ein Hugo-Projekt baut. Maßgeblich ist der im Website-Repository festgehaltene Commit des Themes. Die Adresse liest er aus `.gitmodules` im Stammverzeichnis des Repositorys, auch wenn ein Projektverzeichnis eingestellt ist. Eine Einstellung im Admin ist nicht nötig. Das Theme bleibt schreibgeschützt. Bei der Projektanalyse kann die KI seine Textdateien lesen, um Shortcodes und Parameter im Memory festzuhalten. Auszüge gehen dabei an den Textdienst. Auch bei der Bearbeitung kann sie Layouts, Shortcodes und Dokumentation des Themes sowie die Hugo-Konfiguration lesen und durchsuchen. Ändern kann sie diese Dateien nie. Um eine Theme-Vorlage anzupassen, legt sie im Website-Repository denselben Pfad an, etwa `layouts/shortcodes/card.html`. Der Worker ruft das Theme dafür bei jedem Durchgang ab.
 
 | Ort des Themes | Zugriff |
 |---|---|
@@ -145,7 +163,7 @@ Der Worker verwendet für die gesamte Prüfung denselben Commit. Der Website-Ord
 darf keine Symlinks enthalten. Submodule sind nur bei Hugo als [Theme](#theme-als-git-submodul) möglich. Versteckte Dateien, sonstige Konfigurationsdateien
 und Quellen im Medienordner stehen dem Editor nicht zur Bearbeitung zur Verfügung.
 Für den Browser lädt der Worker auch schreibgeschützte Dateien wie CSV oder JSON
-aus dem Website-Ordner. Versteckte Dateien bleiben ausgeschlossen. Bei statischen und individuellen Websites muss der gesamte Website-Ordner öffentlich auslieferbar sein. Bei Hugo- und Template-Projekten erhält der Browser nur die gerenderte Ausgabe. Die KI erhält Zugriff auf die bearbeitbaren Quellen und die Metadaten der Entwurfsmedien. Halte auch die Template-Daten frei von Zugangsdaten.
+aus dem Website-Ordner. Versteckte Dateien bleiben ausgeschlossen. Bei statischen und individuellen Websites muss der gesamte Website-Ordner öffentlich auslieferbar sein. Bei Hugo- und Template-Projekten erhält der Browser nur die gerenderte Ausgabe. Die KI erhält Zugriff auf die bearbeitbaren Quellen, die ausgewählten [Skills](#skills-hinterlegen) und die Metadaten der Entwurfsmedien. Bei Hugo kommen Theme und Konfiguration zum Nachschlagen hinzu. Halte auch die Template-Daten frei von Zugangsdaten.
 Die Leseprüfung ist auf 20.000 Einträge begrenzt. Gib bei größeren Repositories
 das Unterverzeichnis der Website an. Eine gekürzte GitHub-Antwort gilt als Fehler.
 

@@ -19,6 +19,7 @@ from .media import check_next_media
 from .models import EditTrace, RepositoryCheck, SourceRepository
 from .publish import run_next_publication
 from .review import run_next_review
+from .skills import load_next_skill
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,8 @@ def run_next_job() -> bool:
     job = _claim()
     if not job:
         return (
-            run_next_publication()
+            load_next_skill()
+            or run_next_publication()
             or check_next_media()
             or run_next_image()
             or run_next_edit()

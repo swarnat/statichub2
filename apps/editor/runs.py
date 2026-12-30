@@ -16,12 +16,14 @@ from .models import (
     SourceRepository,
     prompt_versions,
 )
+from .skills import versions
 from .workspace import source_path
 
 
 def configuration(repo: SourceRepository) -> Json:
     text = repo.text_profile
     image = repo.image_profile
+    skills = versions(repo)
     return {
         "repository": [
             repo.pk,
@@ -34,6 +36,7 @@ def configuration(repo: SourceRepository) -> Json:
         "project_type": repo.project_type
         or (repo.probe.project_type if hasattr(repo, "probe") else ""),
         **({"vision": True} if text.supports_vision else {}),
+        **({"skills": skills} if skills else {}),
         "memory": repo.memory,
         "instructions": repo.instructions,
         "text": [

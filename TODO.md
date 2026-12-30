@@ -327,6 +327,9 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Uploads im Editor asynchron übertragen, Formularfelder nach Bearbeitungsbereich zeigen, Start und Speichern klar trennen.
 - [x] Uploadordner mit Titel und Pfad über `.statichub/uploads.yaml` festlegen, bei Hugo auch unter `assets/`.
 - [x] Projektanalyse: Theme-Submodule lesen und Ordner ohne Textdateien vollständig auflisten.
+- [x] Skills per URL laden, je Quellrepository auswählen und der KI als schreibgeschützte Anleitung anbieten.
+- [x] Theme und Hugo-Konfiguration beim Bearbeiten lesen und durchsuchen, Dialog als Sprechblasen zeigen.
+- [ ] Praktische Abnahme der Skills mit dem echten Textmodell am Hotel-Repository.
 - [ ] Praktische Abnahme der Uploadordner und des neuen Editorformulars am Hotel-Repository.
 - [ ] Praktische Abnahme mit einem Hugo-Repository samt Theme-Submodul, auch mit privatem Theme.
 - [ ] Abnahme am tatsächlichen Hotel-Repository inklusive CI-Ausgabe und Vergleich der Hugo-Version.

@@ -1,9 +1,11 @@
 {% url 'portal:editor' domain.uuid as editor_url %}
 <section aria-label="Bearbeitungsauftrag">
   <h3>{{ draft.get_scope_display }} {{ draft.path }}</h3>
-  <p>{{ draft.instruction|linebreaksbr }}</p>
   <p class="muted">Basis <code>{{ draft.commit|slice:":12" }}</code> · {{ run.tokens }} gemeldete Token</p>
   <p>Modellaufrufe · Durchgang {{ run.turn_calls }}/{{ call_limit }} · Sitzung {{ run.calls }}/{% if session_limit %}{{ session_limit }}{% else %}unbegrenzt{% endif %}</p>
+  {% if run.profile.skills %}
+    <p class="muted">Skills · {% for name in run.profile.skills %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
   {% if not next_calls %}
     <p class="msg">Aufruflimit der Sitzung erreicht. Für weitere Aufrufe muss ein Admin das Textprofil anpassen.</p>
   {% elif warn_limit and run.busy %}
@@ -13,9 +15,24 @@
   <output class="msg"
           aria-live="polite"{% if run.busy %} hx-get="{{ editor_url }}" hx-trigger="every 4s" hx-target="#domain-content" hx-swap="outerHTML"{% endif %}>{{ run.get_state_display }}{% if run.error %} · {{ run.error }}{% endif %}</output>
   {% if run.busy %}<a href="{{ editor_url }}">Status aktualisieren</a>{% endif %}
-  {% for entry in run.dialog %}
-    <p><strong>{% if entry.role == "user" %}Du{% else %}KI{% endif %}</strong><br>{{ entry.content|linebreaksbr }}</p>
-  {% endfor %}
+  <ol class="chat" aria-label="Dialog">
+    <li class="chat-user">
+      <span class="chat-avatar" aria-hidden="true">DU</span>
+      <div class="chat-bubble">
+        <span class="sr">Dein Auftrag:</span>
+        {{ draft.instruction|linebreaksbr }}
+      </div>
+    </li>
+    {% for entry in run.dialog %}
+      <li class="{% if entry.role == 'user' %}chat-user{% else %}chat-ai{% endif %}">
+        <span class="chat-avatar" aria-hidden="true">{% if entry.role == "user" %}DU{% else %}KI{% endif %}</span>
+        <div class="chat-bubble">
+          <span class="sr">{% if entry.role == "user" %}Du:{% else %}KI:{% endif %}</span>
+          {{ entry.content|linebreaksbr }}
+        </div>
+      </li>
+    {% endfor %}
+  </ol>
   {% if not publication %}
     {% if run.state == "paused" %}
       <p>Der Arbeitsstand ist gespeichert. {{ checkpoint_files }} Datei{{ checkpoint_files|pluralize:"en" }} geändert. Es wurde nichts veröffentlicht.</p>

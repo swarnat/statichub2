@@ -152,6 +152,30 @@ def fetch(
     raise UpstreamError("Zu viele Weiterleitungen.")
 
 
+def fetch_public(url: str, *, timeout: float, max_bytes: int) -> FetchResult:
+    """HTTPS-GET ohne Host-Freigabe, Zugangsdaten und Weiterleitungen, nur an öffentliche Adressen.
+
+    Für Adressen, die ausschließlich Plattform-Admins eintragen.
+    """
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not host or parts.username or parts.port not in {None, 443}:
+        raise BlockedTargetError("Nur öffentliche HTTPS-Adressen sind erlaubt.")
+    conn = _connection("https", host, resolve_public(host, public_only=True), None, timeout)
+    try:
+        path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        conn.request("GET", path, headers={"Host": host, "User-Agent": "StaticHub"})
+        response = conn.getresponse()
+        body = response.read(max_bytes + 1)
+    except (OSError, http.client.HTTPException) as exc:
+        raise UpstreamError(f"Das Ziel ist nicht erreichbar ({type(exc).__name__}).") from exc
+    finally:
+        conn.close()
+    if len(body) > max_bytes:
+        raise UpstreamError("Die Antwort des Ziels ist zu groß.")
+    return FetchResult(response.status, body)
+
+
 def _strip_auth(
     headers: dict[str, str] | None, old_host: str, new_url: str
 ) -> dict[str, str] | None:
