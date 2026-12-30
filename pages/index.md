@@ -7,6 +7,7 @@ Diese Dokumentation richtet sich an Plattform-Admins.
 ## Einstieg
 
 - **Neue Installation:** [Standard oder Slim mit drei Containern einrichten](setup.md)
+- **Neue Website:** [CI einrichten](ci.md), auch mit dem [Skill für KI-Harnesse](ci.md#mit-einem-ki-harness-einrichten)
 - **Entwicklung:** [Lokales Setup](lokales-setup.md)
 - **Laufender Betrieb:** [Betrieb](betrieb.md), [Caddy, TLS und DNS](caddy.md)
 

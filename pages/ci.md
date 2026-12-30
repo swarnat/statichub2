@@ -34,6 +34,18 @@ Beide Client-Varianten prüfen den Webroot vorab, erzeugen ein reproduzierbares 
 !!! warning "Zugangsdaten schützen"
     Begrenze das Secret beim Anbieter auf vertrauenswürdige Deployments vom geschützten Hauptbranch. Verweigere Zugriff für Pull Requests, Forks und fremde Builds. Ein Branch-Filter in der YAML-Datei allein schützt kein Secret vor geändertem Pipeline-Code. Gib das Token möglichst nur dem Upload-Schritt.
 
+## Mit einem KI-Harness einrichten
+
+Der Skill [`statichub`](https://github.com/swarnat/statichub2/blob/main/skills/statichub/SKILL.md) erklärt einem KI-Harness wie Claude Code, was StaticHub kann, wie eine neue Website dazukommt und welche Einstellungen es gibt. Für Details liest der Harness diese Dokumentation. Installiere ihn einmal für alle Projekte.
+
+```bash
+mkdir -p ~/.claude/skills/statichub
+curl -fsSL https://raw.githubusercontent.com/swarnat/statichub2/main/skills/statichub/SKILL.md \
+  -o ~/.claude/skills/statichub/SKILL.md
+```
+
+Öffne danach das Website-Repository im Harness und schreibe zum Beispiel „Veröffentliche diese Website mit StaticHub unter `www.example.org`“. Der Harness bereitet den CI-Job vor und nennt die Schritte im Portal. Domain, Token und Rechte legt weiterhin ein Plattform-Admin an. Trage das Token selbst in der CI ein und gib es nie in den Chat. Wiederhole den Download, um den Skill zu aktualisieren. Andere Harnesse können dieselbe Datei als Anweisung laden.
+
 ## Variante A – Fertiges Deploy-Image
 
 Das separate Alpine-Image **`swarnat/statichub:deploy-1`** enthält den Befehl `statichub-deploy` und alle Werkzeuge. Für diesen Weg brauchst du keine Skriptdatei in deinem Projekt. Ein Docker-Runner kann den folgenden Befehl direkt nach dem Build ausführen. Die Umgebungsvariable `STATICHUB_TOKEN` muss bereits gesetzt sein.
