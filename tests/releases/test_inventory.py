@@ -54,7 +54,7 @@ def test_analysis_findings(tmp_path: Path) -> None:
     result = analyze_site(root, {"verein.example.de"})
     canonical = result["canonical"]
     assert isinstance(canonical, list)
-    assert [c["url"] for c in canonical] == ["https://verein.example.de/"] * 2
+    assert [c["url"] for c in canonical] == ["https://verein.example.de/"]
     own = result["production_links"]
     assert {o["tag"] for o in own} == {"a", "form"}  # type: ignore[attr-defined]
     external = {e["host"]: e["count"] for e in result["external"]}  # type: ignore[attr-defined]

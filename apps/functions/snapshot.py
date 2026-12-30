@@ -8,7 +8,7 @@ from apps.releases.models import Revision
 
 from . import crypto
 from .errors import FunctionError
-from .models import DeliveryProfile, Environment, FunctionEndpoint, Secret
+from .models import DeliveryProfile, Environment, FunctionEndpoint, Secret, SMTPProvider
 from .registry import get_type
 
 SNAPSHOT_VERSION = 1
@@ -31,7 +31,11 @@ def build_snapshot(domain: Domain) -> dict[str, Any]:
         )
     ]
     profiles = {
-        p.name: {"sender": p.sender, "recipients": list(p.recipients)}
+        p.name: {
+            "sender": p.sender,
+            "recipients": list(p.recipients),
+            **({"provider": p.provider_id} if p.provider_id else {}),
+        }
         for p in DeliveryProfile.objects.filter(domain=domain, enabled=True).order_by("name")
     }
     if not endpoints and not profiles:
@@ -63,17 +67,28 @@ def runtime_problems(
         if function_type is None:
             problems.append(f"{label}: Funktionstyp {endpoint['function']} ist nicht verfügbar.")
             continue
-        problems.extend(
-            f"{label}: Zustellprofil '{profile}' fehlt oder ist deaktiviert."
-            for profile in sorted(function_type.profile_refs(endpoint["config"]))
-            if profile not in profiles
-        )
+        for name in sorted(function_type.profile_refs(endpoint["config"])):
+            if name not in profiles:
+                problems.append(f"{label}: Zustellprofil '{name}' fehlt oder ist deaktiviert.")
+            elif not _provider_available(domain, profiles[name].get("provider")):
+                problems.append(f"{label}: SMTP-Provider für Profil '{name}' nicht verfügbar.")
         problems.extend(
             problem
             for name in sorted(function_type.secret_refs(endpoint["config"]))
             for problem in _secret_problem(label, secrets.get(name), name, environment)
         )
     return problems
+
+
+def _provider_available(domain: Domain, provider_id: int | None) -> bool:
+    if provider_id is None:
+        return True
+    try:
+        provider = SMTPProvider.objects.get(domain=domain, pk=provider_id, enabled=True)
+        crypto.decrypt(provider.ciphertext)
+    except (SMTPProvider.DoesNotExist, FunctionError):
+        return False
+    return True
 
 
 def _secret_problem(label: str, secret: Secret | None, name: str, environment: str) -> list[str]:

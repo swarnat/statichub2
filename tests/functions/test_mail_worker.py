@@ -4,6 +4,7 @@ import smtplib
 import uuid
 from datetime import timedelta
 from typing import Any, ClassVar
+from unittest.mock import patch
 
 import pytest
 from django.core.management import call_command
@@ -11,7 +12,10 @@ from django.core.management.base import CommandError
 from django.utils import timezone
 
 from apps.domains.models import Domain
+from apps.functions import mailer, services
+from apps.functions.errors import BlockedTargetError
 from apps.functions.models import MailJob
+from apps.functions.snapshot import runtime_problems
 from apps.functions.worker import claim_next, recover_stale_jobs, run_next_job
 
 from .conftest import GOOD, call, deploy, mail_endpoint
@@ -33,7 +37,8 @@ class FakeSMTP:
         return self
 
     def __exit__(self, *_a: object) -> None:
-        return
+        if self.plan.get("quit"):
+            raise smtplib.SMTPResponseException(421, b"bye")
 
     def ehlo_or_helo_if_needed(self) -> None:
         return
@@ -50,7 +55,7 @@ class FakeSMTP:
 
     def mail(self, sender: str) -> tuple[int, bytes]:
         self.log.append(f"mail {sender}")
-        return 250, b"ok"
+        return self.plan.get("mail", 250), b"ok"
 
     def rcpt(self, recipient: str) -> tuple[int, bytes]:
         self.log.append(f"rcpt {recipient}")
@@ -296,3 +301,87 @@ def test_starttls_unsupported_never_sends_in_clear_text(
 def test_starttls_stays_off_by_default(queued: MailJob, smtp: type[FakeSMTP]) -> None:
     run_next_job()
     assert "starttls" not in smtp.log
+
+
+@pytest.mark.parametrize("port", [587, 465])
+def test_provider_delivery(
+    domain: Domain,
+    admin_user: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    smtp: type[FakeSMTP],
+    port: int,
+) -> None:
+    mail_endpoint(admin_user, domain)
+    connection = {
+        "host": "smtp.example.org",
+        "port": port,
+        "username": "account",
+        "password": "private-value",
+    }
+    services.save_provider(admin_user, domain, "shop", connection)
+    provider = domain.smtp_providers.get()
+    domain.delivery_profiles.update(provider=provider)
+    snapshot = deploy(domain).config_snapshot
+    assert "private-value" not in str(snapshot)
+    assert not runtime_problems(domain, snapshot)
+    assert call(domain=domain, data=GOOD).status_code == 202
+    job = MailJob.objects.get()
+    assert job.message["provider"] == provider.pk
+    assert "private-value" not in str(job.message)
+
+    class AuthSMTP(FakeSMTP):
+        def login(self, username: str, password: str) -> None:
+            assert (username, password) == ("account", "private-value")
+            self.log.append("login")
+
+    monkeypatch.setattr(mailer, "ProviderSMTP", AuthSMTP)
+    assert run_next_job()
+    assert smtp.sent
+    assert smtp.log[0] == f"connect smtp.example.org:{port}"
+    assert smtp.log[1 : smtp.log.index("login")] == (["starttls", "ehlo"] if port == 587 else [])
+    domain.smtp_providers.update(enabled=False)
+    assert runtime_problems(domain, snapshot)
+    assert mailer.deliver(job.message, "test", domain.pk).state == mailer.FAILED
+    domain.smtp_providers.update(enabled=True)
+    other = Domain.objects.create(hostname="another.example.org")
+    assert mailer.deliver(job.message, "test", other.pk).state == mailer.FAILED
+    domain.smtp_providers.update(ciphertext="broken")
+    assert mailer.deliver(job.message, "test", domain.pk).state == mailer.FAILED
+    assert len(smtp.sent) == 1
+
+
+def test_provider_socket(settings: Any) -> None:
+    settings.FUNCTIONS_HTTP_ALLOW_PRIVATE = True
+    client = mailer.ProviderSMTP()
+    with pytest.raises(BlockedTargetError):
+        client._get_socket("127.0.0.1", 587, 5)
+    with (
+        patch.object(mailer, "resolve_public", return_value="1.1.1.1"),
+        patch("socket.create_connection") as connect,
+        patch.object(mailer, "strict_context") as tls,
+    ):
+        assert client._get_socket("smtp.example.org", 587, 5) is connect.return_value
+        connect.assert_called_once_with(("1.1.1.1", 587), 5)
+        client._get_socket("smtp.example.org", 465, 5)
+        tls.return_value.wrap_socket.assert_called_once_with(
+            connect.return_value, server_hostname="smtp.example.org"
+        )
+
+
+def test_sender_rejected(queued: MailJob, smtp: type[FakeSMTP]) -> None:
+    smtp.plan = {"mail": 550}
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "failed"
+    assert "Absender" in queued.error
+    assert not smtp.sent
+
+
+def test_quit_error_after_data_does_not_repeat_delivery(
+    queued: MailJob, smtp: type[FakeSMTP]
+) -> None:
+    smtp.plan = {"quit": True}
+    run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "sent"
+    assert not run_next_job()

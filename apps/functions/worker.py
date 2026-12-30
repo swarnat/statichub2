@@ -49,7 +49,7 @@ def run_next_job() -> bool:
     job = claim_next()
     if job is None:
         return False
-    result = mailer.deliver(job.message, str(job.execution_id))
+    result = mailer.deliver(job.message, str(job.execution_id), job.domain_id)
     if result.state == mailer.SENT:
         job.status = MailJob.Status.SENT
     elif result.state == mailer.FAILED:

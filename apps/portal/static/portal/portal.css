@@ -67,3 +67,27 @@ progress { width:100%; max-width:24rem; }
 .editor-trace summary { cursor:pointer; padding-block:.5rem; }
 .editor-trace details { border-top:1px solid var(--line); padding-left:.75rem; }
 .editor-trace pre { white-space:pre-wrap; max-height:28rem; overflow:auto; }
+
+/* Funktionen */
+.functions code { overflow-wrap:anywhere; user-select:all; }
+.fn-scroll, .fn-panel { overflow-x:auto; }
+.fn-panel, .fn-choice { border:1px solid var(--line); border-radius:.6rem; padding:1rem 1.25rem; margin:.6rem 0; }
+.fn-panel summary { font-weight:600; cursor:pointer; color:var(--accent); }
+.fn-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr)); gap:1rem 1.5rem; margin-bottom:1.5rem; }
+.fn-choice { display:grid; gap:.3rem; text-decoration:none; background:#f4f8ff; margin:0; }
+.fn-choice:hover { border-color:var(--accent); }
+.fn-choice small { color:var(--muted); }
+.fn-panel input:not([type=checkbox]), .fn-panel textarea { width:100%; padding:.45rem .55rem; font:inherit; border:1px solid #8a95a1; border-radius:4px; }
+.fn-panel small { display:block; margin-top:.3rem; }
+.fn-scroll td { overflow-wrap:anywhere; }
+.fn-scroll td:last-child { min-width:9rem; white-space:nowrap; }
+.fn-scroll .button, .fn-scroll button { width:100%; margin-bottom:.3rem; padding:.25rem .4rem; text-align:center; font-size:.9rem; }
+.fn-scroll th[scope=row] { min-width:13rem; }
+.fn-scroll th code { display:block; font-size:.9rem; margin-top:.4rem; }
+.fn-scroll .badge, .fn-scroll small { white-space:nowrap; }
+.fn-scroll td:nth-child(3) { min-width:8rem; }
+@media (max-width:48rem) {
+  .functions { overflow-wrap:anywhere; }
+  .functions .row { flex-wrap:wrap; gap:.3rem; }
+  .fn-scroll td { overflow-wrap:normal; }
+}

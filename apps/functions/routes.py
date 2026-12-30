@@ -96,6 +96,7 @@ def import_routes(user: User, domain: Domain, text: str) -> dict[str, int]:
                 domain,
                 name=name,
                 sender=str(item.get("sender", "")),
+                preserve_provider=True,
                 recipients=list(item.get("recipients") or []),
                 enabled=bool(item.get("enabled", True)),
             )

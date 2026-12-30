@@ -127,7 +127,7 @@ Für `dns` vor dem ersten Start das Compose-Override und die separate Datei mit 
 
 #### Mailversand
 
-**Ist optional** – Lass die drei SMTP-Zeilen auskommentiert. Für [Formular-Mails](funktionen.md) entfernst du das `#` und trägst die Werte deines Mailanbieters ein.
+**Ist optional** – Lass die drei SMTP-Zeilen auskommentiert. Für [Formular-Mails](funktionen.md) kannst du pro Domain einen SMTP-Provider mit Anmeldung im Portal einrichten. Für einen gemeinsamen Standardserver ohne Anmeldung entfernst du das `#` und trägst die Werte deines Mailanbieters ein.
 
 | Variable | Beispiel | Bedeutung |
 |---|---|---|

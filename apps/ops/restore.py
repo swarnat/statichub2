@@ -11,7 +11,7 @@ from apps.domains.models import Domain
 from apps.editor.models import ImageGenerationProfile, InferenceProfile, SourceRepository
 from apps.functions import crypto
 from apps.functions.errors import FunctionError
-from apps.functions.models import Secret
+from apps.functions.models import Secret, SMTPProvider
 from apps.releases import blobs, storage
 from apps.releases.archive import tree_hash
 from apps.releases.models import Revision
@@ -98,6 +98,8 @@ def _check_secrets(report: RestoreReport) -> None:
     for secret in Secret.objects.select_related("domain"):
         label = f"{secret.domain.hostname}: Secret {secret.environment}/{secret.name}"
         _check_ciphertext(report, label, secret.ciphertext)
+    for provider in SMTPProvider.objects.all():
+        _check_ciphertext(report, f"SMTP-Provider #{provider.pk}", provider.ciphertext)
     for model, label in (
         (SourceRepository, "Quellrepository"),
         (InferenceProfile, "Textprofil"),

@@ -72,8 +72,20 @@ register(
             Field(
                 "token_secret", "string", max_length=40, help="Name des Secrets für Bearer-Token"
             ),
-            Field("timeout_seconds", "int", minimum=1, maximum=10),
-            Field("max_bytes", "int", minimum=1, maximum=1_000_000),
+            Field(
+                "timeout_seconds",
+                "int",
+                minimum=1,
+                maximum=10,
+                help="Zeitlimit in Sekunden (Standard 5)",
+            ),
+            Field(
+                "max_bytes",
+                "int",
+                minimum=1,
+                maximum=1_000_000,
+                help="Maximale Antwortgröße in Byte (Standard 100000)",
+            ),
             Field("preview_response", "json", help="Feste Antwort in der Vorschau"),
             Field("preview_url", "url", max_length=500, help="Testdienst für die Vorschau"),
         ),

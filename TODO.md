@@ -160,7 +160,12 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Neue und entfernte Seiten, CSS-only-Änderungen, geänderte Linkziele und fehlgeschlagene Screenshots sichtbar
 - [x] Doku: Review-Workflow und Worker-Betrieb
 
+- [x] Identische Canonical- und Open-Graph-Ziele pro Seite auch in alten Berichten zusammenfassen.
+
 ## Etappe 4 – Dynamische Funktionen
+
+- [x] Verschlüsselte SMTP-Provider je Domain mit Profilzuordnung, TLS und Anmeldung im Worker.
+- [x] Typabhängiger Assistent mit automatisch vergebenen UUID-Pfaden und Bearbeitung bestehender Endpunkte.
 
 - [x] Versionierte Registry mit stabilen Namen
 - [x] Funktionstyp: Kennung mit Version, Konfigurations-, Eingabeschema, Ausgabeformat, Ausführungsmodi, Preview-Verhalten
