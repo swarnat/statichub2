@@ -44,6 +44,9 @@ def target(value: str, kind: str) -> str:
             f"Ordner {path[:60]!r} ist ungültig. Erlaubt sind Buchstaben ohne Umlaute, "
             "Ziffern, Punkt, Binde- und Unterstrich."
         )
+    if kind == "hugo" and not resource and parts[0] == "assets":
+        # Als URL /assets/… nicht von einer Hugo-Ressource unter assets/ zu unterscheiden.
+        raise FolderError(f"Ordner {path[:60]!r} ist mit {RESOURCES} verwechselbar.")
     if (not resource and parts[0].lower() in RESERVED) or PRIVATE.search(path):
         raise FolderError(f"Ordner {path[:60]!r} ist gesperrt.")
     return public if resource else "/" + public

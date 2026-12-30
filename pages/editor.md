@@ -226,7 +226,7 @@ folders:
 | --- | --- |
 | Statisches HTML, Individuell | Jeder Ordner im Projektverzeichnis |
 | StaticHub Templates | Unterhalb von `public/` |
-| Hugo | Unterhalb von `static/` oder `assets/` |
+| Hugo | Unterhalb von `static/` oder `assets/`, ausgenommen `static/assets/` |
 
 Dateien unter `static/` haben bei Hugo eine eigene URL: Aus `static/downloads/plan.pdf` wird
 `/downloads/plan.pdf`. Dateien unter `assets/` verarbeitet Hugo selbst, etwa für verschiedene

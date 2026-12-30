@@ -53,6 +53,8 @@ def test_folder_file():
         (one("images", "x" * 81), "static", "Titel"),
         (one("downloads"), "hugo", "unterhalb von static/ oder assets/"),
         (one("static"), "hugo", "unterhalb"),
+        (one("static/assets/images"), "hugo", "verwechselbar"),
+        (one("static/assets"), "hugo", "verwechselbar"),
         (one("images"), "templates", "unterhalb von public/"),
         (one("../images"), "static", "ungültig"),
         (one("/images"), "static", "ungültig"),
