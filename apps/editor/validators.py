@@ -44,6 +44,30 @@ def validate_endpoint(value: str) -> None:
         )
 
 
+def raw_url(value: str) -> str:
+    """Dateiansicht von GitHub oder GitLab in die direkte Adresse der Datei umwandeln."""
+    parts = urlsplit(value)
+    if parts.hostname == "github.com":
+        match = re.fullmatch(r"/([^/]+/[^/]+)/(?:blob|raw)/(.+)", parts.path)
+        if match:
+            return f"https://raw.githubusercontent.com/{match[1]}/{match[2]}"
+    if "/-/blob/" in parts.path:
+        return parts._replace(
+            path=parts.path.replace("/-/blob/", "/-/raw/", 1), query="", fragment=""
+        ).geturl()
+    return value
+
+
+def validate_skill_url(value: str) -> None:
+    try:
+        parts = urlsplit(value)
+        port = parts.port
+    except ValueError as exc:
+        raise ValidationError("Ungültige Adresse.") from exc
+    if parts.scheme != "https" or parts.username is not None or port not in {None, 443}:
+        raise ValidationError("Erwartet wird eine HTTPS-Adresse ohne Zugangsdaten und Port.")
+
+
 def validate_directory(value: str) -> None:
     for part in value.split("/"):
         if not re.fullmatch(r"\w[\w.-]*", part, re.ASCII) or ".." in part or part.endswith("."):

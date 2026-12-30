@@ -30,14 +30,14 @@ def page(items: Iterable[object], offset: str, budget: int) -> list[object] | Js
 
 def directory(workspace: Workspace, directory: str = "") -> Iterator[str]:
     prefix = "" if directory in {"", ".", "/"} else directory.rstrip("/") + "/"
-    return (path for path in workspace.list_files() if path.startswith(prefix))
+    return (path for path in workspace.list_readable() if path.startswith(prefix))
 
 
 def matches(workspace: Workspace, text: str, path: str = "") -> Iterator[Json]:
     if not text:
         raise ValueError("Leere Suche.")
     newlines = text.count("\n")
-    for name in [path] if path else workspace.list_files():
+    for name in [path] if path else workspace.list_readable():
         content = workspace.peek(name).content
         start = 0
         line = 1

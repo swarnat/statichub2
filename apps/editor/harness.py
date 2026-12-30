@@ -5,7 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .reading import MIN_BUDGET, Reader, directory, matches, page
-from .workspace import Workspace, source_path
+from .workspace import ReadOnlyError, Workspace, source_path
 
 Json = dict[str, Any]
 Gateway = Callable[[Json], Json]
@@ -60,6 +60,12 @@ TOOLS = {
     ),
     "finish": ("Return a German summary of completed edits for human review.", ("summary",)),
 }
+
+
+READ_ONLY_PATH = (
+    "This file is read-only and permission cannot be granted. Override a Hugo theme file by "
+    "creating the same path without the themes/<name>/ prefix, for example in layouts/."
+)
 
 
 class HarnessError(Exception):
@@ -118,11 +124,18 @@ def parse_call(call: Json, *, images: bool) -> tuple[str, dict[str, str]]:
 
 
 def restore(
-    sources: dict[str, str], allowed: list[str] | None, changes: dict[str, str], kind: str = ""
+    sources: dict[str, str],
+    allowed: list[str] | None,
+    changes: dict[str, str],
+    kind: str = "",
+    references: dict[str, str] | None = None,
 ) -> Workspace:
     """Prüft auch gespeicherte oder vom Runner gelieferte Änderungen erneut."""
     workspace = Workspace(
-        sources, writable=None if allowed is None else frozenset(allowed), kind=kind
+        sources,
+        writable=None if allowed is None else frozenset(allowed),
+        kind=kind,
+        references=references,
     )
     for path, content in changes.items():
         if path in sources:
@@ -135,7 +148,11 @@ def restore(
 class Harness:
     def __init__(self, job: Json, gateway: Gateway) -> None:
         self.workspace = restore(
-            job["sources"], job["allowed"], job["changes"], job.get("project_type", "")
+            job["sources"],
+            job["allowed"],
+            job["changes"],
+            job.get("project_type", ""),
+            job.get("references"),
         )
         self.reader = Reader(self.workspace, job.get("read_lines", 200))
         self.budget = job.get("tool_tokens", 4000)
@@ -194,6 +211,12 @@ class Harness:
         result = actions[name](**args)
         return {"ok": True} if result is None else result
 
+    def _stops(self, name: str, args: dict[str, str]) -> bool:
+        if name == "request_scope_extension":
+            # Eine Freigabe für schreibgeschützte Dateien kann niemand erteilen.
+            return not self.workspace.is_reference(args["path"])
+        return name in {"ask_user", "finish"}
+
     def _stop(self, name: str, args: dict[str, str]) -> Json:
         message = args.get("summary", args.get("question", "")).strip()
         if not message or len(message) > MAX_MESSAGE:
@@ -215,12 +238,16 @@ class Harness:
     def _output(self, name: str, args: dict[str, str]) -> object:
         try:
             return self._invoke(name, args)
+        except ReadOnlyError:
+            return {"error": READ_ONLY_PATH}
         except PermissionError:
             return {"error": "Outside authorized scope. Request permission first."}
         except (KeyError, ValueError, FileExistsError):
             return {"error": "Invalid path, content or match. Read the file again before editing."}
 
     def _outputs(self, actions: list[Action]) -> list[object]:
+        if actions[0][0] == "request_scope_extension" and len(actions) == 1:
+            return [{"error": READ_ONLY_PATH}]
         if len(actions) == 1 or all(name in READ_ONLY for name, _ in actions):
             return [self._output(*action) for action in actions]
         paths = {args["path"] for name, args in actions if name in WRITES}
@@ -230,6 +257,8 @@ class Harness:
         try:
             with self.workspace.atomic():
                 return [self._invoke(*action) for action in actions]
+        except ReadOnlyError:
+            error = "Batch rolled back. " + READ_ONLY_PATH
         except PermissionError:
             error = "Batch rolled back. Outside authorized scope. Request permission first."
         except (KeyError, ValueError, FileExistsError):
@@ -249,11 +278,7 @@ class Harness:
                 min(self.job.get("tool_tokens", 4000), reply.get("available", 32000) // len(calls)),
             )
             actions = [parse_call(call, images=self.job["images"]) for call in calls]
-            if len(actions) == 1 and actions[0][0] in {
-                "ask_user",
-                "request_scope_extension",
-                "finish",
-            }:
+            if len(actions) == 1 and self._stops(*actions[0]):
                 return self._stop(*actions[0])
             self.history.append({"role": "assistant", "content": None, "tool_calls": calls})
             for call, output in zip(calls, self._outputs(actions), strict=True):

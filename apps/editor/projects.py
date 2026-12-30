@@ -25,6 +25,33 @@ FOLDERS = {
 MEDIA_TYPES = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf"}
 # Öffentlicher Ordner im Projekt. Statische Websites liegen direkt im Projektverzeichnis.
 PUBLIC_ROOTS = {"hugo": "static/", "templates": "public/"}
+# Für die KI lesbare Textdateien, auch außerhalb der bearbeitbaren Quellen.
+READABLE = (
+    CONTENT
+    | DATA
+    | ASSETS
+    | {
+        ".py",
+        ".sh",
+        ".mjs",
+        ".cjs",
+        ".jsx",
+        ".tsx",
+        ".go",
+        ".gohtml",
+        ".xml",
+        ".j2",
+        ".jinja",
+        ".jinja2",
+        ".twig",
+        ".njk",
+        ".liquid",
+        ".astro",
+        ".vue",
+        ".php",
+    }
+)
+EXCLUDED = {"media", "node_modules", "vendor", "credentials", "ci"}
 PRIVATE = re.compile(
     r"(?:^|[._/-])(?:secrets?|credentials?|tokens?|passwords?|private|env|keys?)(?:[._/-]|$)",
     re.IGNORECASE,
@@ -57,4 +84,13 @@ def build_input(name: str) -> bool:
     root = PurePosixPath(name).parts[0]
     return not PRIVATE.search(name) and (
         root in {*FOLDERS, "config", "themes"} or name in HUGO_CONFIGS
+    )
+
+
+def readable(name: str) -> bool:
+    path = PurePosixPath(name)
+    return (
+        not PRIVATE.search(name)
+        and not any(p.startswith(".") or p.lower() in EXCLUDED for p in path.parts)
+        and (path.suffix.lower() in READABLE or path.name in {"Makefile", "go.mod"})
     )

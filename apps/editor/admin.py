@@ -1,7 +1,7 @@
 """Vorlagen werden im Admin nur als neue Version gespeichert."""
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 from django import forms
 from django.conf import settings
@@ -10,6 +10,7 @@ from django.db import models
 from django.db.models import QuerySet
 from django.http import HttpRequest
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.html import format_html
 
 from apps.functions.crypto import encrypt
@@ -17,6 +18,7 @@ from apps.functions.errors import ConfigError
 
 from .models import (
     Connection,
+    EditorSkill,
     EditRun,
     ImageGenerationProfile,
     ImageUsage,
@@ -153,6 +155,44 @@ class ConnectionAdmin(SuperuserAdmin[Connection]):
     form = ProfileForm
 
 
+@admin.register(EditorSkill)
+class SkillAdmin(SuperuserAdmin[EditorSkill]):
+    list_display = ("title", "url", "status_text", "loaded")
+    fields = ("url", "status_text", "name", "description", "loaded", "text")
+    readonly_fields = ("status_text", "name", "description", "loaded", "text")
+    actions = ("reload",)
+    formfield_overrides: ClassVar[dict[Any, Any]] = {models.URLField: {"assume_scheme": "https"}}
+
+    @admin.display(description="Skill")
+    def title(self, obj: EditorSkill) -> str:
+        return obj.name or "Noch ohne Namen"
+
+    @admin.display(description="Status")
+    def status_text(self, obj: EditorSkill) -> str:
+        return obj.status
+
+    @admin.action(description="Skills neu laden", permissions=["change"])
+    def reload(self, request: HttpRequest, queryset: QuerySet[EditorSkill]) -> None:
+        count = queryset.update(requested=timezone.now())
+        self.message_user(
+            request, f"{count} Skill(s) eingereiht. Liste zum Aktualisieren neu laden."
+        )
+
+    def save_model(
+        self,
+        _request: HttpRequest,
+        obj: EditorSkill,
+        form: forms.ModelForm[EditorSkill],
+        _change: bool,  # noqa: FBT001 - Django übergibt das Flag positional.
+    ) -> None:
+        if "url" in form.changed_data:
+            # Inhalt der alten Adresse nie unter der neuen weiterverwenden.
+            obj.name = obj.description = obj.text = obj.sha256 = obj.error = ""
+            obj.loaded = None
+        obj.requested = timezone.now()
+        obj.save()
+
+
 @admin.register(SourceRepository)
 class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
     form = RepositoryForm
@@ -169,6 +209,7 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
     list_select_related = ("domain", "probe")
     actions = ("probe_access", "analyze_project")
     readonly_fields = ("result", "checked", "page_list", "memory_commit")
+    filter_horizontal = ("skills",)
 
     def get_fieldsets(
         self, request: HttpRequest, obj: SourceRepository | None = None
@@ -195,6 +236,7 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
                 "Projektwissen",
                 {
                     "fields": (
+                        "skills",
                         "auto_analyze",
                         "instructions",
                         "memory_commit",

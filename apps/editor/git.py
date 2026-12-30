@@ -25,7 +25,14 @@ from apps.releases.inventory import url_for_html_file
 
 from . import folders, submodules
 from .models import SourceRepository
-from .projects import FOLDERS, HUGO_CONFIGS, build_input, media_file, project_source
+from .projects import (
+    FOLDERS,
+    HUGO_CONFIGS,
+    build_input,
+    media_file,
+    project_source,
+    readable,
+)
 from .validators import (
     GIT_ENDPOINTS,
     validate_branch,
@@ -151,6 +158,18 @@ def _source_text(data: bytes) -> str:
         return data.decode()
     except UnicodeError:
         raise GitError("Website-Quellen müssen UTF-8 verwenden.") from None
+
+
+def _is_reference(path: str, inventory: Inventory) -> bool:
+    """Für die KI lesbar, aber nie bearbeitbar: Hugo-Konfiguration und eingecheckte Themes."""
+    parts = PurePosixPath(path).parts
+    return (
+        inventory.kind == "hugo"
+        and build_input(path)
+        and readable(path)
+        and not is_source(path, inventory)
+        and not (parts[0] == "themes" and THEME_EXTRAS.intersection(parts[2:3]))
+    )
 
 
 def is_source(path: str, inventory: Inventory) -> bool:
@@ -498,6 +517,28 @@ class GitReader:
                 remaining -= sum(map(len, files.values()))
                 assets |= files
         return inventory, Workspace(sources, writable=writable, kind=inventory.kind), assets
+
+    def references(self, inventory: Inventory) -> dict[str, str]:
+        """Textdateien der Hugo-Konfiguration und Themes zum Nachschlagen beim Bearbeiten."""
+        files: dict[str, bytes] = {}
+        remaining = MAX_TOTAL
+        for path, oid in inventory.blobs.items():
+            if _is_reference(path, inventory):
+                # Grenze wie beim Build. Zu große Texte entfallen unten ohne Abbruch.
+                files[path] = self._blob(oid, min(remaining, MAX_ASSET))
+                remaining -= len(files[path])
+        for path, commit in inventory.submodules.items():
+            theme = self._theme(inventory.commit, path, commit, remaining)
+            remaining -= sum(map(len, theme.values()))
+            files |= {name: data for name, data in theme.items() if readable(name)}
+        result = {}
+        for path, data in files.items():
+            if len(data) <= MAX_FILE_BYTES and b"\x00" not in data:
+                try:
+                    result[path] = data.decode()
+                except UnicodeError:
+                    continue
+        return result
 
     def _theme(self, parent: str, path: str, commit: str, limit: int) -> dict[str, bytes]:
         """Schreibgeschütztes Theme am Commit, den das Website-Repository festhält."""

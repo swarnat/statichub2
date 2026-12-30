@@ -111,3 +111,14 @@ button:disabled { opacity:.6; cursor:not-allowed; }
 .editor-form:has([name=scope][value=page]:checked) :is(.for-new, .for-site):not(.for-page),
 .editor-form:has([name=scope][value=new]:checked) :is(.for-page, .for-site):not(.for-new),
 .editor-form:has([name=scope][value=site]:checked) :is(.for-page, .for-new):not(.for-site) { display:none; }
+
+/* Dialog mit der KI */
+.chat { list-style:none; margin:1.5rem 0; padding:0; display:grid; gap:1rem; }
+.chat li { display:flex; align-items:flex-start; gap:.75rem; }
+.chat .chat-user { flex-direction:row-reverse; }
+.chat-avatar { flex:none; display:grid; place-items:center; width:2.5rem; height:2.5rem; border-radius:50%; font-size:.85rem; font-weight:700; }
+.chat-bubble { min-width:0; max-width:min(44rem, 85%); padding:.7rem 1rem; border:1px solid transparent; border-radius:1rem; overflow-wrap:anywhere; }
+.chat-ai .chat-avatar { background:var(--accent); color:#fff; }
+.chat-ai .chat-bubble { background:#dce9fc; border-top-left-radius:.2rem; }
+.chat-user .chat-avatar { background:#5b6672; color:#fff; }
+.chat-user .chat-bubble { background:#eceff2; border-top-right-radius:.2rem; }

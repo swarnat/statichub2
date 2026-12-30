@@ -15,6 +15,8 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_MATCHES = 100
 MANIFEST = "statichub.templates.json"
 CONFIG = {MANIFEST, "_data/site.json"}
+# Versteckte Ordner sind als Quelle gesperrt, daher keine Überschneidung mit Projektdateien.
+SKILLS = ".skills/"
 SOURCE_TYPES = {".html", ".htm", ".css", ".js"}
 
 
@@ -51,6 +53,10 @@ class Source:
         return cls(content, hashlib.sha256(data).hexdigest())
 
 
+class ReadOnlyError(PermissionError):
+    """Nachschlagewerke wie Themes und Skills sind auch auf Anfrage nie bearbeitbar."""
+
+
 class Workspace:
     """Nur reguläre UTF-8-Quellen einer Domain, Änderungen als separater Vorschlag.
 
@@ -60,9 +66,15 @@ class Workspace:
     """
 
     def __init__(
-        self, sources: dict[str, str], *, writable: frozenset[str] | None, kind: str = ""
+        self,
+        sources: dict[str, str],
+        *,
+        writable: frozenset[str] | None,
+        kind: str = "",
+        references: dict[str, str] | None = None,
     ) -> None:
         self.kind = kind
+        self._references = {k: Source.from_text(v) for k, v in (references or {}).items()}
         self._original = {
             str(source_path(k, kind)): Source.from_text(v) for k, v in sources.items()
         }
@@ -83,12 +95,23 @@ class Workspace:
     def list_files(self) -> list[str]:
         return sorted(self._files)
 
+    def list_readable(self) -> list[str]:
+        """Eigene Quellen zuerst, danach schreibgeschützte Nachschlagewerke."""
+        return [*self.list_files(), *sorted(self._references)]
+
+    def is_reference(self, path: str) -> bool:
+        return (
+            path in self._references
+            or path.startswith(SKILLS)
+            or (self.kind == "hugo" and path.startswith("themes/"))
+        )
+
     def peek(self, path: str) -> Source:
         """Suche ohne Lesebestätigung für Schreibwerkzeuge."""
-        return self._files[path]
+        return self._references[path] if path in self._references else self._files[path]
 
     def read_file(self, path: str) -> Source:
-        file = self._files[path]
+        file = self.peek(path)
         self._read[path] = file.sha256
         return file
 
@@ -98,6 +121,7 @@ class Workspace:
         return [p for p in self.list_files() if text in self._files[p].content][:MAX_MATCHES]
 
     def _write(self, path: str, content: str) -> None:
+        self._writable_target(path)
         source_path(path, self.kind)
         if MANIFEST in self._original:
             if path.lower().startswith("public/media/") or not (
@@ -111,17 +135,23 @@ class Workspace:
         self._files[path] = Source.from_text(content)
         self._read.pop(path, None)
 
+    def _writable_target(self, path: str) -> None:
+        if self.is_reference(path):
+            raise ReadOnlyError(path)
+
     def create_file(self, path: str, content: str) -> None:
         if path in self._files:
             raise FileExistsError(path)
         self._write(path, content)
 
     def replace_file(self, path: str, expected_sha256: str, content: str) -> None:
+        self._writable_target(path)
         if self._read.get(path) != expected_sha256 or self._files[path].sha256 != expected_sha256:
             raise ValueError("Datei zuerst neu lesen.")
         self._write(path, content)
 
     def replace_text(self, path: str, old: str, new: str) -> None:
+        self._writable_target(path)
         current = self._files[path]
         start = current.content.find(old)
         if not old or start < 0 or current.content.find(old, start + 1) >= 0:
