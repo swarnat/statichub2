@@ -113,12 +113,23 @@ button:disabled { opacity:.6; cursor:not-allowed; }
 .editor-form:has([name=scope][value=site]:checked) :is(.for-page, .for-new):not(.for-site) { display:none; }
 
 /* Dialog mit der KI */
-.chat { list-style:none; margin:1.5rem 0; padding:0; display:grid; gap:1rem; }
-.chat li { display:flex; align-items:flex-start; gap:.75rem; }
+.chat { list-style:none; margin:1.5rem 0; padding:0; display:grid; grid-template-columns:minmax(0, 1fr); gap:1rem; }
+.chat > li { display:flex; align-items:flex-start; gap:.75rem; }
 .chat .chat-user { flex-direction:row-reverse; }
 .chat-avatar { flex:none; display:grid; place-items:center; width:2.5rem; height:2.5rem; border-radius:50%; font-size:.85rem; font-weight:700; }
 .chat-bubble { min-width:0; max-width:min(44rem, 85%); padding:.7rem 1rem; border:1px solid transparent; border-radius:1rem; overflow-wrap:anywhere; }
 .chat-ai .chat-avatar { background:var(--accent); color:#fff; }
 .chat-ai .chat-bubble { background:#dce9fc; border-top-left-radius:.2rem; }
+.chat-bubble > .sr + * { margin-top:0; }
+.chat-bubble > :last-child { margin-bottom:0; }
+.chat-bubble :is(p, ul, ol, pre, table, blockquote) { margin:.6rem 0; }
+.chat-bubble :is(ul, ol) { display:block; padding-left:1.4rem; }
+.chat-bubble li { display:list-item; }
+.chat-bubble :is(h4, h5, h6) { margin:.9rem 0 .3rem; font-size:1rem; }
+.chat-bubble code { padding:.1rem .3rem; border-radius:.25rem; background:#ffffffb3; font-size:.9em; }
+.chat-bubble pre { padding:.6rem .8rem; border-radius:.4rem; background:#ffffffb3; overflow-x:auto; }
+.chat-bubble pre code { padding:0; background:none; }
+.chat-bubble table { display:block; width:auto; overflow-x:auto; }
+.chat-bubble blockquote { padding-left:.8rem; border-left:3px solid var(--accent); }
 .chat-user .chat-avatar { background:#5b6672; color:#fff; }
 .chat-user .chat-bubble { background:#eceff2; border-top-right-radius:.2rem; }

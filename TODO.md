@@ -329,6 +329,7 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Projektanalyse: Theme-Submodule lesen und Ordner ohne Textdateien vollständig auflisten.
 - [x] Skills per URL laden, je Quellrepository auswählen und der KI als schreibgeschützte Anleitung anbieten.
 - [x] Theme und Hugo-Konfiguration beim Bearbeiten lesen und durchsuchen, Dialog als Sprechblasen zeigen.
+- [x] KI-Antworten im Dialog als Markdown anfordern und ohne HTML und Bilder sicher darstellen.
 - [ ] Praktische Abnahme der Skills mit dem echten Textmodell am Hotel-Repository.
 - [ ] Praktische Abnahme der Uploadordner und des neuen Editorformulars am Hotel-Repository.
 - [ ] Praktische Abnahme mit einem Hugo-Repository samt Theme-Submodul, auch mit privatem Theme.

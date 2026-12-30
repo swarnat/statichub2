@@ -53,12 +53,18 @@ TOOLS = {
         "Generate one image. Use an English prompt and a descriptive filename stem.",
         ("prompt", "filename"),
     ),
-    "ask_user": ("Pause for clarification. Ask one concrete question in German.", ("question",)),
+    "ask_user": (
+        "Pause for clarification. Ask one concrete question in German Markdown.",
+        ("question",),
+    ),
     "request_scope_extension": (
-        "Ask in German for permission to edit one additional source file.",
+        "Ask in German Markdown for permission to edit one additional source file.",
         ("path", "question"),
     ),
-    "finish": ("Return a German summary of completed edits for human review.", ("summary",)),
+    "finish": (
+        "Return a German Markdown summary of completed edits for human review.",
+        ("summary",),
+    ),
 }
 
 

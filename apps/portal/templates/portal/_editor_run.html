@@ -1,3 +1,4 @@
+{% load portal_markdown %}
 {% url 'portal:editor' domain.uuid as editor_url %}
 <section aria-label="Bearbeitungsauftrag">
   <h3>{{ draft.get_scope_display }} {{ draft.path }}</h3>
@@ -28,7 +29,11 @@
         <span class="chat-avatar" aria-hidden="true">{% if entry.role == "user" %}DU{% else %}KI{% endif %}</span>
         <div class="chat-bubble">
           <span class="sr">{% if entry.role == "user" %}Du:{% else %}KI:{% endif %}</span>
-          {{ entry.content|linebreaksbr }}
+          {% if entry.role == "user" %}
+            {{ entry.content|linebreaksbr }}
+          {% else %}
+            {{ entry.content|markdown }}
+          {% endif %}
         </div>
       </li>
     {% endfor %}
