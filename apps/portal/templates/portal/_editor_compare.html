@@ -1,0 +1,58 @@
+{% url 'portal:editor_shot' domain.uuid shot.pk 'after' as after_url %}
+{% if shot.url in probe.pages %}
+  {% url 'portal:editor_shot' domain.uuid shot.pk 'before' as before_url %}
+  {% url 'portal:editor_shot' domain.uuid shot.pk 'difference' as difference_url %}
+  <div class="compare compare-{{ shot.device }}" data-mode="slider">
+    <div class="compare-controls">
+      <div role="group" aria-label="Darstellung des Vergleichs">
+        <button type="button" data-compare-mode="slider" aria-pressed="true">Slider</button>
+        <button type="button" data-compare-mode="side" aria-pressed="false">Nebeneinander</button>
+        <button type="button" data-compare-mode="difference" aria-pressed="false">Unterschiede</button>
+      </div>
+      <label class="compare-range">
+        Vorher
+        <input type="range"
+               min="0"
+               max="100"
+               value="50"
+               aria-label="Trennlinie zwischen Vorher und Nachher">
+        Nachher
+      </label>
+    </div>
+    <div class="compare-view">
+      <figure class="compare-before">
+        <figcaption>
+          <a target="_blank" rel="noopener" href="{{ before_url }}">Vorher</a>
+        </figcaption>
+        <img loading="lazy"
+             draggable="false"
+             src="{{ before_url }}"
+             alt="{{ shot.url }} vor der Änderung">
+      </figure>
+      <figure class="compare-after">
+        <figcaption>
+          <a target="_blank" rel="noopener" href="{{ after_url }}">Nachher</a>
+        </figcaption>
+        <img loading="lazy"
+             draggable="false"
+             src="{{ after_url }}"
+             alt="{{ shot.url }} nach der Änderung">
+      </figure>
+      <figure class="compare-difference">
+        <figcaption>
+          <a target="_blank" rel="noopener" href="{{ difference_url }}">Unterschiede</a>
+        </figcaption>
+        <img loading="lazy"
+             src="{{ difference_url }}"
+             alt="{{ shot.url }}, geänderte Stellen rot markiert">
+      </figure>
+    </div>
+  </div>
+{% else %}
+  <figure class="compare compare-{{ shot.device }}">
+    <figcaption>
+      <a target="_blank" rel="noopener" href="{{ after_url }}">Nachher</a>
+    </figcaption>
+    <img loading="lazy" src="{{ after_url }}" alt="Neue Seite {{ shot.url }}">
+  </figure>
+{% endif %}

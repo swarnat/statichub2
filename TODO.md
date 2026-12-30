@@ -335,6 +335,8 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Skills per URL laden, je Quellrepository auswählen und der KI als schreibgeschützte Anleitung anbieten.
 - [x] Theme und Hugo-Konfiguration beim Bearbeiten lesen und durchsuchen, Dialog als Sprechblasen zeigen.
 - [x] KI-Antworten im Dialog als Markdown anfordern und ohne HTML und Bilder sicher darstellen.
+- [x] Vorher und Nachher im KI-Editor als Slider, nebeneinander oder als Differenz zeigen. Aufnahmen warten auf alle Bilder, auch auf `loading="lazy"`.
+- [x] Abschluss der KI im Dialog deutlich anzeigen, samt Stand der Browserprüfung und Eingabefeld für weitere Änderungen.
 - [ ] Praktische Abnahme der Skills mit dem echten Textmodell am Hotel-Repository.
 - [ ] Praktische Abnahme der Uploadordner und des neuen Editorformulars am Hotel-Repository.
 - [ ] Praktische Abnahme mit einem Hugo-Repository samt Theme-Submodul, auch mit privatem Theme.

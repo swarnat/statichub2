@@ -19,6 +19,9 @@ from .models import (
 from .skills import versions
 from .workspace import source_path
 
+# Nachricht im Dialog, wenn der Benutzer die Bearbeitung am Aufruflimit beendet hat.
+PARTIAL = "Zwischenstand zur Prüfung eingereicht."
+
 
 def configuration(repo: SourceRepository) -> Json:
     text = repo.text_profile

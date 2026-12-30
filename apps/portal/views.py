@@ -36,7 +36,7 @@ from apps.editor.models import (
     RepositoryCheck,
     SourceRepository,
 )
-from apps.editor.runs import allowance, reply, require_budget, retry_run, start_run
+from apps.editor.runs import PARTIAL, allowance, reply, require_budget, retry_run, start_run
 from apps.editor.trace import available, export
 from apps.functions.registry import get_type
 from apps.previews import access
@@ -900,6 +900,7 @@ def _add_run_context(
         unexpected=review and review.shots.filter(unexpected=True).exists(),
         issues=review and review.shots.exclude(issues=[]).exists(),
         review=review,
+        partial=bool(run.dialog) and run.dialog[-1]["content"] == PARTIAL,
         shots=review.shots.defer("before", "after", "difference")
         if review and review.finished and not review.error
         else [],

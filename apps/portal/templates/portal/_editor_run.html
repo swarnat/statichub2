@@ -14,7 +14,7 @@
   {% endif %}
   {% include "portal/_editor_trace.html" %}
   <output class="msg"
-          aria-live="polite"{% if run.busy %} hx-get="{{ editor_url }}" hx-trigger="every 4s" hx-target="#domain-content" hx-swap="outerHTML"{% endif %}>{{ run.get_state_display }}{% if run.error %} · {{ run.error }}{% endif %}</output>
+          aria-live="polite"{% if run.busy %} hx-get="{{ editor_url }}" hx-trigger="every 4s" hx-target="#domain-content" hx-swap="outerHTML"{% endif %}>{% if run.state == "ready" %}Fertig · {% endif %}{{ run.get_state_display }}{% if run.error %} · {{ run.error }}{% endif %}</output>
   {% if run.busy %}<a href="{{ editor_url }}">Status aktualisieren</a>{% endif %}
   <ol class="chat" aria-label="Dialog">
     <li class="chat-user">
@@ -38,6 +38,9 @@
       </li>
     {% endfor %}
   </ol>
+  {% if run.state == "ready" and review and not publication %}
+    {% include "portal/_editor_done.html" %}
+  {% endif %}
   {% if not publication %}
     {% if run.state == "paused" %}
       <p>Der Arbeitsstand ist gespeichert. {{ checkpoint_files }} Datei{{ checkpoint_files|pluralize:"en" }} geändert. Es wurde nichts veröffentlicht.</p>
@@ -119,6 +122,7 @@
         <p hx-get="{{ editor_url }}"
            hx-trigger="every 5s"
            hx-select="#editor-review"
+           hx-select-oob="#editor-done"
            hx-target="#editor-review"
            hx-swap="outerHTML">
           Browserprüfung ausstehend · <a href="{{ editor_url }}">Status aktualisieren</a>
@@ -137,7 +141,7 @@
       {% else %}
         <p>Geprüfte Seiten auf Desktop und Mobilgeräten: {{ review.pages }}</p>
         {% for shot in shots %}
-          <details>
+          <details{% if forloop.first %} open{% endif %}>
             <summary>{{ shot.url }} · {% if shot.device == "desktop" %}Desktop{% else %}Mobil{% endif %} · {% if shot.url in probe.pages %}{{ shot.pixels }} geänderte Pixel{% else %}Neue Seite{% endif %}{% if shot.unexpected %} · Außerhalb der Zielseite{% endif %}{% if shot.issues %} · Neue Fehler{% endif %}</summary>
             {% for issue in shot.issues %}<p>{{ issue }}</p>{% endfor %}
             {% with diff=shot.structure %}
@@ -149,17 +153,7 @@
               {% for form in diff.forms.added %}<p>+ Formular {{ form }}</p>{% endfor %}
               {% for form in diff.forms.removed %}<p>− Formular {{ form }}</p>{% endfor %}
             {% endwith %}
-            {% if shot.url in probe.pages %}
-              <a target="_blank"
-                 rel="noopener"
-                 href="{% url 'portal:editor_shot' domain.uuid shot.pk 'before' %}">Vorher</a>
-              <a target="_blank"
-                 rel="noopener"
-                 href="{% url 'portal:editor_shot' domain.uuid shot.pk 'difference' %}">Unterschiede</a>
-            {% endif %}
-            <a target="_blank"
-               rel="noopener"
-               href="{% url 'portal:editor_shot' domain.uuid shot.pk 'after' %}">Nachher</a>
+            {% include "portal/_editor_compare.html" %}
           </details>
         {% empty %}
           <p>Keine sichtbare Änderung festgestellt.</p>
