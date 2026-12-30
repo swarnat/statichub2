@@ -53,6 +53,16 @@ urlpatterns = [
     ),
     path("domains/<uuid:domain_uuid>/settings/", views.settings_view, name="settings"),
     path("domains/<uuid:domain_uuid>/preview/", views.preview, name="preview"),
+    path(
+        "domains/<uuid:domain_uuid>/functions/providers/",
+        function_views.provider_save,
+        name="fn_provider_save",
+    ),
+    path(
+        "domains/<uuid:domain_uuid>/functions/providers/<int:pk>/toggle/",
+        function_views.provider_toggle,
+        name="fn_provider_toggle",
+    ),
     path("domains/<uuid:domain_uuid>/functions/", views.functions, name="functions"),
     path(
         "domains/<uuid:domain_uuid>/functions/endpoints/",

@@ -39,6 +39,7 @@ from apps.editor.models import (
 from apps.editor.publish import enqueue as enqueue_publication
 from apps.editor.runs import allowance, reply, require_budget, retry_run, start_run
 from apps.editor.trace import available, export
+from apps.functions.registry import get_type
 from apps.previews import access
 from apps.previews.models import ShareLink
 from apps.previews.services import create_link, revoke_link
@@ -56,6 +57,7 @@ from .forms import (
     ShareLinkForm,
     TokenForm,
 )
+from .function_forms import EndpointForm, ProviderForm
 
 _PAGE_SIZE = 25
 _PRIVATE_CACHE_CONTROL = "private, no-store"
@@ -653,7 +655,9 @@ def _functions_context(domain: Domain) -> dict[str, Any]:
     live_snapshot = domain.live_revision.config_snapshot if domain.live_revision else {}
     return {
         "endpoints": domain.endpoints.order_by("path", "method"),
-        "profiles": domain.delivery_profiles.order_by("name"),
+        "profiles": domain.delivery_profiles.select_related("provider").order_by("name"),
+        "providers": domain.smtp_providers.order_by("name"),
+        "provider_form": ProviderForm(),
         "secrets": domain.secrets.order_by("environment", "name"),
         "types": all_types(),
         "executions": domain.executions.order_by("-created_at")[:15],
@@ -671,7 +675,18 @@ def functions(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     domain = _domain_for(request, domain_uuid)
     if not has_domain_permission(request.user, domain, DomainPermission.FUNCTIONS):
         raise PermissionDenied
-    return _render_tab(request, domain, "functions")
+    pk = request.GET.get("edit")
+    if pk and not pk.isdecimal():
+        raise Http404
+    endpoint = get_object_or_404(domain.endpoints, pk=pk) if pk else None
+    selected = endpoint.function if endpoint else request.GET.get("new")
+    wizard = None
+    if selected:
+        kind = get_type(selected)
+        if not kind:
+            raise Http404
+        wizard = EndpointForm(domain, kind, endpoint)
+    return _render_tab(request, domain, "functions", wizard=wizard)
 
 
 def _stats_context(request: HttpRequest, domain: Domain) -> dict[str, Any]:

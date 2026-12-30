@@ -11,6 +11,15 @@ Statische Websites brauchen manchmal ein Kontaktformular oder einen Preis aus ei
 
 Die Konfiguration pflegen Mitglieder mit dem Recht **Funktionen konfigurieren** im Portal unter **Funktionen**. Die CI-Identität (Deploy-Token) kann nichts davon ändern.
 
+## Endpunkt einrichten
+
+1. Für Formular-Mails zuerst unter **Einrichtung → Zustellprofile** Absender und Empfänger speichern. Für einen geschützten HTTP-Abruf unter **Secrets** ein Produktions-Secret anlegen.
+2. **E-Mail senden** oder **Daten von einem Ziel lesen** wählen. Der Assistent legt die Methode fest. Feldnamen mit Kommas trennen. Bei Formularen müssen Pflichtfelder und Antwortadresse in der Liste der erlaubten Felder stehen.
+3. Zugriff und Limits prüfen und speichern. Den angezeigten Pfad `/api/<UUID>` in die Website übernehmen, etwa als `action` des Formulars. Die UUID ersetzt keine Zugriffskontrolle.
+4. Website hochladen. **Bearbeiten** behält den Pfad bei, auch für frühere Endpunkte. Der optionale YAML-Import verwendet weiterhin explizite Pfade und aktualisiert passende Kombinationen aus Methode und Pfad.
+
+Die JSON-Beispiele unten zeigen die gespeicherte Struktur. Im Assistenten genügen einzelne Angaben. Nur eine optionale feste HTTP-Vorschauantwort wird als JSON-Objekt eingegeben.
+
 ## Konfiguration gehört zur Revision
 
 Beim Upload speichert StaticHub den aktuellen Konfigurationsstand (Endpunkte und Zustellprofile, **keine Secret-Werte**) in der neuen Revision.
@@ -33,6 +42,14 @@ Fehlen einer Revision heute Voraussetzungen (gelöschtes oder deaktiviertes Secr
 7. Ausführung, Audit-Eintrag mit Ergebnis (ohne Eingabedaten und ohne Secrets)
 
 Absender, Empfänger und Ziel stehen **nie** im Request, sondern in Zustellprofil und Endpunktkonfiguration.
+
+## SMTP-Provider je Domain
+
+Unter **Einrichtung → SMTP-Provider** einen Namen vergeben und öffentlichen Servernamen, Port, Benutzername und Passwort eintragen. Der Worker verwendet STARTTLS auf 587 oder direktes TLS auf 465, prüft das Zertifikat und meldet sich erst nach der Verschlüsselung an. Für die Anmeldung druckbare ASCII-Zeichen verwenden. Interne Adressen sind gesperrt.
+
+Unter **Zustellprofile** den Provider auswählen, eine beim Anbieter freigeschaltete Absenderadresse und die Empfänger eintragen. Ein bestehender Profilname aktualisiert das Profil. Die Zuordnung gilt ab dem nächsten Upload. Ohne Auswahl gilt der Standardserver aus der Umgebung. Für die Besucheradresse das Antwortfeld verwenden.
+
+Die Verbindungseinstellungen werden mit `STATICHUB_SECRETS_KEY` verschlüsselt. Revisionen und Jobs enthalten nur die Provider-ID. Zur Rotation alle Angaben unter demselben Namen erneut speichern. Das aktiviert den Provider sofort, auch für wartende Aufträge und alte Revisionen. Ein YAML-Import behält die Providerzuordnung bestehender Profile bei. Für einen Wechsel erst ab dem nächsten Upload einen neuen Namen vergeben. Deaktivieren sperrt den Versand sofort für künftige Verbindungsversuche. Bei einem gesperrten oder unlesbaren Provider scheitert die Zustellung ohne Ausweichen auf den Standardserver. In der Vorschau bleibt der Versand simuliert.
 
 ## E-Mail (`send_mail.v1`)
 

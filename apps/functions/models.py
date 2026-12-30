@@ -41,11 +41,27 @@ class Secret(models.Model):
         return f"{self.domain} {self.environment}/{self.name}"  # kein Wert
 
 
+class SMTPProvider(models.Model):
+    domain = models.ForeignKey(Domain, on_delete=models.CASCADE, related_name="smtp_providers")
+    name = models.CharField(max_length=40)
+    ciphertext = models.TextField()
+    enabled = models.BooleanField(default=True)
+
+    class Meta:
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["domain", "name"], name="unique_smtp_provider")
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class DeliveryProfile(models.Model):
     """Zustellprofil für E-Mail: Absender und Empfänger stehen nie im Request."""
 
     domain = models.ForeignKey(Domain, on_delete=models.CASCADE, related_name="delivery_profiles")
     name = models.CharField(max_length=40)
+    provider = models.ForeignKey(SMTPProvider, on_delete=models.RESTRICT, null=True, blank=True)
     sender = models.EmailField()
     recipients = models.JSONField(default=list)
     enabled = models.BooleanField(default=True)

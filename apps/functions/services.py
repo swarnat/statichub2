@@ -4,6 +4,7 @@ Konfigurationsänderungen wirken erst mit der nächsten Revision. Deploy-Tokens
 (CI-Identität) haben hier keinen Zugriff.
 """
 
+import json
 import re
 from typing import Any
 
@@ -14,8 +15,9 @@ from django.db import transaction
 from apps.domains.models import Domain
 from apps.domains.permissions import DomainPermission, has_domain_permission
 
+from . import crypto
 from .errors import FunctionError, InputValidationError
-from .models import DeliveryProfile, FunctionAudit, FunctionEndpoint
+from .models import DeliveryProfile, FunctionAudit, FunctionEndpoint, SMTPProvider
 from .registry import Field, FunctionType, get_type, valid_name, validate_fields
 
 _REF_FIELD = "token_secret"  # Feldname der Konfiguration
@@ -34,7 +36,7 @@ class ConfigurationError(FunctionError):
         self.errors = errors or {}
 
 
-def _require(user: User, domain: Domain) -> None:
+def require_functions(user: User, domain: Domain) -> None:
     if not has_domain_permission(user, domain, DomainPermission.FUNCTIONS):
         raise PermissionDenied
 
@@ -92,7 +94,7 @@ def save_endpoint(  # noqa: PLR0913
     max_body_bytes: int = 65536,
     enabled: bool = True,
 ) -> FunctionEndpoint:
-    _require(user, domain)
+    require_functions(user, domain)
     _, cleaned = validate_endpoint(method, path, function, config)
     if access not in FunctionEndpoint.Access.values:
         raise ConfigurationError("Unbekannte Zugriffsregel.", {"access": _INVALID})
@@ -124,7 +126,7 @@ def save_endpoint(  # noqa: PLR0913
 
 
 def delete_endpoint(user: User, endpoint: FunctionEndpoint) -> None:
-    _require(user, endpoint.domain)
+    require_functions(user, endpoint.domain)
     FunctionAudit.objects.create(
         domain=endpoint.domain,
         user=user,
@@ -141,9 +143,13 @@ def save_profile(  # noqa: PLR0913 (Formularfelder als Schlüsselwortargumente)
     name: str,
     sender: str,
     recipients: list[str],
+    provider: SMTPProvider | None = None,
+    preserve_provider: bool = False,
     enabled: bool = True,
 ) -> DeliveryProfile:
-    _require(user, domain)
+    require_functions(user, domain)
+    if provider and (provider.domain_id != domain.pk or not provider.enabled):
+        raise ConfigurationError("SMTP-Provider nicht verfügbar.")
     if not valid_name(name):
         raise ConfigurationError(
             "Der Profilname besteht aus Kleinbuchstaben, Ziffern und _.", {"name": _INVALID}
@@ -163,6 +169,7 @@ def save_profile(  # noqa: PLR0913 (Formularfelder als Schlüsselwortargumente)
             domain=domain,
             name=name,
             defaults={
+                **({} if preserve_provider else {"provider": provider}),
                 "sender": cleaned["sender"],
                 "recipients": cleaned["recipients"],
                 "enabled": enabled,
@@ -177,8 +184,24 @@ def save_profile(  # noqa: PLR0913 (Formularfelder als Schlüsselwortargumente)
     return profile
 
 
+@transaction.atomic
+def save_provider(user: User, domain: Domain, name: str, connection: dict[str, Any]) -> None:
+    require_functions(user, domain)
+    provider, created = SMTPProvider.objects.update_or_create(
+        domain=domain,
+        name=name,
+        defaults={"ciphertext": crypto.encrypt(json.dumps(connection)), "enabled": True},
+    )
+    FunctionAudit.objects.create(
+        domain=domain,
+        user=user,
+        action="smtp_created" if created else "smtp_updated",
+        target=provider.name,
+    )
+
+
 def delete_profile(user: User, profile: DeliveryProfile) -> None:
-    _require(user, profile.domain)
+    require_functions(user, profile.domain)
     FunctionAudit.objects.create(
         domain=profile.domain, user=user, action="profile_deleted", target=profile.name
     )

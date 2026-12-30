@@ -32,7 +32,7 @@ def _is_public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     return address.is_global and not address.is_multicast
 
 
-def resolve_public(host: str) -> str:
+def resolve_public(host: str, *, public_only: bool = False) -> str:
     """Löst einen Host auf und liefert eine geprüfte Adresse (alle müssen öffentlich sein)."""
     try:
         infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
@@ -41,7 +41,9 @@ def resolve_public(host: str) -> str:
     addresses = [ipaddress.ip_address(info[4][0]) for info in infos]
     if not addresses:
         raise UpstreamError("Der Zielhost ist nicht auflösbar.")
-    if not settings.FUNCTIONS_HTTP_ALLOW_PRIVATE and not all(_is_public(a) for a in addresses):
+    if (public_only or not settings.FUNCTIONS_HTTP_ALLOW_PRIVATE) and not all(
+        _is_public(a) for a in addresses
+    ):
         raise BlockedTargetError("Das Ziel löst auf eine nicht öffentliche Adresse auf.")
     return str(addresses[0])
 

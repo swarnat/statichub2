@@ -1,6 +1,6 @@
 """Portal: Tab "Funktionen" mit Rechten, Secrets ohne Wertausgabe und Rollback-Hinweis."""
 
-import json
+import uuid
 from typing import Any
 
 import pytest
@@ -71,37 +71,39 @@ def test_endpoint_profile_flow_and_validation_messages(domain: Domain, client: C
         follow=True,
     )
     assert "ungültig" in bad_profile.content.decode()
-    ok = client.post(
-        url(domain, "endpoints/"),
-        {
-            "function": "send_mail.v1",
-            "method": "POST",
-            "path": "/api/contact",
-            "access": "same_origin",
-            "rate_limit": "5",
-            "max_body": "2000",
-            "config": json.dumps(MAIL_CONFIG),
-            "enabled": "on",
-        },
-        headers=HX,
-    )
+    page = client.get(url(domain, "?new=send_mail.v1"), headers=HX).content.decode()
+    assert "Betreff" in page
+    assert "Abfrageparameter" not in page
+    data = {
+        "function": "send_mail.v1",
+        "path": "/api/contact",
+        "access": "same_origin",
+        "rate_limit": "5",
+        "max_body": "2000",
+        "enabled": "on",
+        "profile": "kontakt",
+        "subject": "Anfrage",
+        "fields": "email, name",
+        "reply_to_field": "email",
+    }
+    ok = client.post(url(domain, "endpoints/"), data, headers=HX)
     assert "wirkt mit der nächsten Revision" in ok.content.decode()
     endpoint = FunctionEndpoint.objects.get()
     assert (endpoint.rate_limit_per_minute, endpoint.max_body_bytes) == (5, 2000)
-    for config, message in (
-        ("{kaputt", "kein gültiges JSON"),
-        ("[1]", "kein gültiges JSON"),
-        ('{"profile": "x"}', "ungültig"),
-    ):
-        response = client.post(
-            url(domain, "endpoints/"),
-            {"function": "send_mail.v1", "method": "POST", "path": "/api/x", "config": config},
-            headers=HX,
-        )
-        assert message in response.content.decode()
-    assert FunctionEndpoint.objects.count() == 1
+    assert endpoint.path.startswith("/api/")
+    assert uuid.UUID(endpoint.path[5:]).version == 4
+    edit = client.get(url(domain, f"?edit={endpoint.pk}")).content.decode()
+    assert "email, name" in edit
+    data["endpoint"] = str(endpoint.pk)
+    bad = client.post(
+        url(domain, "endpoints/"), dict(data, required_fields="unbekannt"), headers=HX
+    )
+    assert "Pflichtfelder" in bad.content.decode()
+    assert "Anfrage" in bad.content.decode()
+    client.post(url(domain, "endpoints/"), dict(data, subject="Neu"))
+    assert FunctionEndpoint.objects.get().config["subject"] == "Neu"
     page = client.get(url(domain)).content.decode()
-    assert "/api/contact" in page
+    assert endpoint.path in page
     assert "kontakt" in page
     assert (
         client.post(url(domain, f"endpoints/{endpoint.pk}/delete/"), headers=HX).status_code == 200
@@ -205,3 +207,86 @@ def test_rollback_with_missing_prerequisites_asks_for_confirmation(
     assert forced.status_code == 200
     domain.refresh_from_db()
     assert domain.live_revision == old
+
+
+def test_http_wizard(domain: Domain, client: Client, admin_user: Any) -> None:
+    set_secret(admin_user, domain, "production", "TOKEN", "hidden-value")
+    html = client.get(url(domain, "?new=http_read.v1")).content.decode()
+    assert "Abfrageparameter" in html
+    assert "Betreff" not in html
+    assert "hidden-value" not in html
+    data = {
+        "function": "http_read.v1",
+        "access": "public",
+        "rate_limit": "10",
+        "max_body": "65536",
+        "fields": "preis, name",
+        "url": "https://api.example.org/data",
+        "token_secret": "TOKEN",
+        "params": "lang=de",
+        "preview_response": '{"preis":0}',
+        "timeout_seconds": "3",
+    }
+    bad = client.post(url(domain, "endpoints/"), dict(data, params="lang"))
+    assert "Je Zeile" in bad.content.decode()
+    for _ in range(2):
+        assert client.post(url(domain, "endpoints/"), data).status_code == 302
+    first, second = domain.endpoints.all()
+    assert first.path != second.path
+    assert first.method == "GET"
+    assert first.config["preview_response"] == {"preis": 0}
+    assert first.config["params"] == {"lang": "de"}
+    assert first.config["timeout_seconds"] == 3
+    assert "lang=de" in client.get(url(domain, f"?edit={first.pk}")).content.decode()
+    other = Domain.objects.create(hostname="another.example.org")
+    DomainMembership.objects.create(user=admin_user, domain=other, can_configure_functions=True)
+    assert client.post(url(other, "endpoints/"), dict(data, endpoint=first.pk)).status_code == 404
+
+
+def test_smtp_provider(
+    domain: Domain, client: Client, other_client: Client, admin_user: Any, settings: Any
+) -> None:
+    data = {
+        "name": "shop",
+        "host": "smtp.example.org",
+        "port": "587",
+        "username": "smtp-user",
+        "password": "private-value",
+    }
+    address = url(domain, "providers/")
+    assert other_client.post(address, data).status_code == 403
+    for invalid in ({"host": "localhost"}, {"port": "25"}, {"username": "ü"}):
+        response = client.post(address, {**data, **invalid}, headers=HX)
+        assert "private-value" not in response.content.decode()
+        assert not domain.smtp_providers.exists()
+    response = client.post(address, data, headers=HX)
+    provider = domain.smtp_providers.get()
+    assert "private-value" not in response.content.decode()
+    assert "smtp-user" not in response.content.decode()
+    assert "smtp.example.org" not in provider.ciphertext
+    assert "private-value" not in provider.ciphertext
+    assert "private-value" not in str(list(FunctionAudit.objects.values()))
+    profile = {
+        "name": "kontakt",
+        "provider": provider.pk,
+        "sender": "x@example.org",
+        "recipients": "y@example.org",
+        "enabled": "on",
+    }
+    other = Domain.objects.create(hostname="another.example.org")
+    DomainMembership.objects.create(user=admin_user, domain=other, can_configure_functions=True)
+    assert client.post(url(other, "profiles/"), profile).status_code == 404
+    assert client.post(url(other, f"providers/{provider.pk}/toggle/")).status_code == 404
+    assert client.post(url(domain, "profiles/"), profile).status_code == 302
+    assert domain.delivery_profiles.get().provider == provider
+    client.post(
+        url(domain, "routes/"),
+        {"routes": "profiles:\n  kontakt: {sender: a@b.de, recipients: [c@d.de]}"},
+    )
+    assert domain.delivery_profiles.get().provider == provider
+    client.post(url(domain, f"providers/{provider.pk}/toggle/"))
+    assert not domain.smtp_providers.get().enabled
+    client.post(address, dict(data, password="rotated"))
+    assert domain.smtp_providers.get().ciphertext != provider.ciphertext
+    settings.SECRETS_KEY = ""
+    assert "SECRETS_KEY" in client.post(address, data, headers=HX).content.decode()

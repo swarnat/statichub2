@@ -81,6 +81,8 @@ def handle(ctx: ExecutionContext, config: Mapping[str, Any], data: Mapping[str, 
             },
             redirect_to=config.get("redirect_to", ""),
         )
+    if profile.get("provider"):
+        message["provider"] = profile["provider"]
     job, created = enqueue(ctx.domain, ctx.path, ctx.execution_id, ctx.idempotency_key, message)
     return Outcome(
         202,
