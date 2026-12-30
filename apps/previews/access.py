@@ -1,4 +1,4 @@
-"""Basic Auth mit getrennten Schlüsseln je Domain und Revision."""
+"""Basic Auth mit einem festen Passwort je Domain."""
 
 import base64
 import secrets
@@ -24,12 +24,7 @@ class Credentials:
 
 
 def credentials(domain: Domain) -> Credentials:
-    revision = domain.draft_revision
-    if not revision or revision.domain_id != domain.pk:
-        raise ValueError("Keine gültige Vorschau.")
-    digest = salted_hmac(
-        "statichub.preview.access.v1", f"{domain.uuid}:{revision.uuid}", algorithm="sha256"
-    )
+    digest = salted_hmac("statichub.preview.access.v2", str(domain.uuid), algorithm="sha256")
     password = base64.urlsafe_b64encode(digest.digest()[:18]).decode("ascii")
     return Credentials("preview", password)
 

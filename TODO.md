@@ -256,6 +256,8 @@ Qualitätsvorgaben für jede Etappe:
 
 - [x] Plattform-Hosts aus einer Basisdomain ableiten, explizite Einstellungen weiter unterstützen
 - [x] HTTP Basic Auth für den aktiven Draft und befristete Gastzugänge auf derselben Adresse
+- [x] Festes Vorschaupasswort je Domain, Gastzugänge für alle Drafts und auf Wunsch unbefristet
+- [ ] Praktische Abnahme der domainweiten Zugänge über mehrere Drafts
 - [x] Systemanforderungen tabellarisch darstellen und optionale Hostnamen und Variablen nach den Pflichtangaben kennzeichnen
 
 ## KI-Website-Editor

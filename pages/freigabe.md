@@ -13,15 +13,18 @@ Für [Datenquellen](datenquellen.md) kannst du reine Datenänderungen automatisc
 
 ## Zugriffsschutz der Vorschau
 
-Öffne im Portal die Domain. Bei einem aktiven Draft sehen Mitglieder mit Freigaberecht und Plattform-Admins oben unter **Revisionen** und **Vorschau und Freigabe** die feste Adresse, den Benutzernamen `preview` und das Passwort. Öffne den Link und trage beide Werte im Anmeldedialog des Browsers ein. Das Passwort gilt pro Domain und Revision. Es ändert sich beim nächsten Draft oder beim Wechsel des Django-Schlüssels. Alle Prüfer derselben Revision nutzen dasselbe Passwort. Ein Rechteentzug im Portal entzieht ein bereits bekanntes Passwort erst mit dem nächsten Draft.
+Öffne im Portal die Domain. Bei einem aktiven Draft sehen Mitglieder mit Freigaberecht und Plattform-Admins oben unter **Revisionen** und **Vorschau und Freigabe** die feste Adresse, den Benutzernamen `preview` und das Passwort. Öffne den Link und trage beide Werte im Anmeldedialog des Browsers ein. Das Passwort gilt je Domain und bleibt bei jedem neuen Draft gleich. Alle Prüfer der Domain nutzen dasselbe Passwort. Es ändert sich nur beim Wechsel des Django-Schlüssels.
+
+!!! warning "Bekanntes Passwort bleibt gültig"
+    Ein Rechteentzug im Portal sperrt ein bereits bekanntes Vorschaupasswort nicht. Gib externen Personen deshalb einen eigenen Gastzugang. Diesen kannst du einzeln widerrufen.
 
 Die Vorschau verlangt HTTP Basic Auth für HTML, Assets und die Vorschau-API. Verwende außerhalb der lokalen Entwicklung ausschließlich HTTPS. Ohne aktiven Draft bleibt der neutrale Hinweis öffentlich sichtbar.
 
 ### Gastzugänge
 
-- Unter **Vorschau und Freigabe** kannst du für dieselbe Adresse einen Gastzugang für eine Stunde bis 30 Tage erzeugen. Teile dem Gast die Adresse, den Benutzernamen `guest` und das einmal angezeigte Gastpasswort mit. In der Datenbank bleibt nur dessen Hash mit kurzem Erkennungspräfix.
-- Jeder Gastzugang ist einzeln widerrufbar und an genau eine Revision gebunden. Bei einem neuen Draft, Freigabe oder Verwerfen verliert er seine Gültigkeit. Ein privates Browserfenster erleichtert den Wechsel zwischen Benutzern.
-- Beim Update verlieren alte Freigabelinks und Vorschau-Cookies ihre Wirkung. Bei Bedarf neue Gastzugänge anlegen.
+- Unter **Vorschau und Freigabe** kannst du für dieselbe Adresse einen Gastzugang erzeugen. Er gilt eine Stunde bis 30 Tage oder unbegrenzt bis zum Widerruf. Das geht auch, bevor der erste Draft vorliegt. Teile dem Gast die Adresse, den Benutzernamen `guest` und das einmal angezeigte Gastpasswort mit. In der Datenbank bleibt nur dessen Hash mit kurzem Erkennungspräfix.
+- Jeder Gastzugang ist einzeln widerrufbar und gilt für alle Drafts der Domain, auch nach einer Freigabe oder dem Verwerfen. Widerrufe unbegrenzte Zugänge, sobald sie nicht mehr gebraucht werden. Ein privates Browserfenster erleichtert den Wechsel zwischen Benutzern.
+- Beim Update auf domainweite Zugänge ändert sich das Vorschaupasswort einmalig. Gastzugänge des aktiven Drafts laufen bis zu ihrem Ablaufdatum weiter und gelten dann auch für folgende Drafts. Gastzugänge ersetzter Drafts werden widerrufen. Frühere Freigabelinks und Vorschau-Cookies bleiben wirkungslos.
 
 - Die Vorschau kennt weder Portal noch Django-Admin. Eine angemeldete Admin-Sitzung öffnet sie nicht und wird dort nie gesendet. Produktive Secrets werden in der Vorschau nicht gelesen.
 - Antworten tragen `X-Robots-Tag: noindex`, `Cache-Control: no-store` und `Referrer-Policy: no-referrer`.
@@ -35,7 +38,7 @@ Eine Freigabe nennt **ausdrücklich** den geprüften Draft und die Vergleichsbas
 - sich die geprüfte Funktionskonfiguration geändert hat oder
 - der visuelle Review die Veröffentlichung sperrt.
 
-Bei einer geänderten Funktionskonfiguration kannst du unter [Funktionen → Konfiguration übernehmen](funktionen.md#konfiguration-ohne-upload-ubernehmen) die Dateien des Drafts weiterverwenden. Der neue Draft erhält eine eigene Prüfung und neue Vorschauzugänge. Eine Freigabe schreibt einen Audit-Eintrag mit Benutzer. Ein Rollback ist nur für früher veröffentlichte Revisionen möglich.
+Bei einer geänderten Funktionskonfiguration kannst du unter [Funktionen → Konfiguration übernehmen](funktionen.md#konfiguration-ohne-upload-ubernehmen) die Dateien des Drafts weiterverwenden. Der neue Draft erhält eine eigene Prüfung. Die Vorschauzugänge bleiben gleich. Eine Freigabe schreibt einen Audit-Eintrag mit Benutzer. Ein Rollback ist nur für früher veröffentlichte Revisionen möglich.
 
 ## Hinweise zur Revision
 

@@ -47,7 +47,7 @@ Mit beiden Editorrechten kannst du [einen PR oder MR erstellen und übernehmen](
 
 ## Vorschau öffnen
 
-Bei einem aktiven Draft zeigt die Domainansicht die [Vorschau-Zugangsdaten](freigabe.md#zugriffsschutz-der-vorschau) für Mitglieder mit Freigaberecht und Plattform-Admins. Externe Prüfer erhalten dieselbe Adresse mit eigenem, befristetem Gastpasswort.
+Bei einem aktiven Draft zeigt die Domainansicht die [Vorschau-Zugangsdaten](freigabe.md#zugriffsschutz-der-vorschau) für Mitglieder mit Freigaberecht und Plattform-Admins. Externe Prüfer erhalten dieselbe Adresse mit eigenem, einzeln widerrufbarem Gastpasswort.
 
 ## Revisionen und Rollback
 

@@ -360,15 +360,20 @@ def _preview_context(domain: Domain) -> dict[str, Any]:
             # Auch Berichte früherer Uploads können identische Canonical- und OG-Ziele enthalten.
             unique = {(c["page"], c["url"]): c for c in stored.data.get("canonical", [])}
             report = {**stored.data, "canonical": list(unique.values())}
-    links = ShareLink.objects.filter(domain=domain, lookup_prefix__startswith="pg_").select_related(
-        "revision", "domain"
-    )[:20]
+    links = [
+        (link, link.status())
+        for link in ShareLink.objects.filter(domain=domain, lookup_prefix__startswith="pg_")
+    ]
+    # Gültige Zugänge immer vollständig zeigen, sonst wären ältere nicht mehr widerrufbar.
+    active = [entry for entry in links if entry[1] == "ok"]
+    ended = [entry for entry in links if entry[1] != "ok"][:20]
     return {
         "domain": domain,
         "draft": domain.draft_revision,
         "baseline": domain.live_revision,
         "report": report,
-        "links": [(link, link.status()) for link in links],
+        "links": active + ended,
+        "preview_address": access.address(domain),
         "link_form": ShareLinkForm(),
     }
 
@@ -388,16 +393,12 @@ def share_create(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     form = ShareLinkForm(request.POST)
     if not form.is_valid():
         return _render_tab(request, domain, "preview", link_form=form)
-    try:
-        _link, plaintext = create_link(
-            request.user,  # type: ignore[arg-type]
-            domain,
-            form.cleaned_data["label"],
-            form.ttl_delta(),
-        )
-    except ReleaseError as exc:
-        messages.error(request, str(exc))
-        return _done(request, domain, "preview")
+    _link, plaintext = create_link(
+        request.user,  # type: ignore[arg-type]
+        domain,
+        form.cleaned_data["label"],
+        form.ttl_delta(),
+    )
     # Das Gastpasswort wird nur in dieser Antwort angezeigt.
     return _render_tab(request, domain, "preview", guest_password=plaintext, no_store=True)
 

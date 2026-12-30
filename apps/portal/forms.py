@@ -80,16 +80,23 @@ class ShareLinkForm(forms.Form):
     label = forms.CharField(label="Bezeichnung", max_length=100, initial="Review")
     ttl = forms.ChoiceField(
         label="Gültig für",
-        choices=[("1h", "1 Stunde"), ("24h", "24 Stunden"), ("7d", "7 Tage"), ("30d", "30 Tage")],
+        choices=[
+            ("1h", "1 Stunde"),
+            ("24h", "24 Stunden"),
+            ("7d", "7 Tage"),
+            ("30d", "30 Tage"),
+            ("unlimited", "Unbegrenzt"),
+        ],
         initial="24h",
     )
 
-    TTLS: ClassVar[dict[str, timedelta]] = {
+    TTLS: ClassVar[dict[str, timedelta | None]] = {
         "1h": timedelta(hours=1),
         "24h": timedelta(hours=24),
         "7d": timedelta(days=7),
         "30d": timedelta(days=30),
+        "unlimited": None,
     }
 
-    def ttl_delta(self) -> timedelta:
+    def ttl_delta(self) -> timedelta | None:
         return self.TTLS[self.cleaned_data["ttl"]]
