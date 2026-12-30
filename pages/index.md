@@ -22,7 +22,7 @@ Diese Dokumentation richtet sich an Plattform-Admins.
 | CI/CD mit curl, Deploy-Image oder BusyBox-Shell | [CI/CD-Integrationen](ci.md) |
 | Freigabemodus und Draft-Vorschau | [Freigabemodus und Vorschau](freigabe.md) |
 | Visueller Review | [Visueller Review](review.md) |
-| Funktionsassistent, SMTP-Provider und HTTP-Lesen | [Dynamische Funktionen](funktionen.md) |
+| Funktionsassistent, Konfiguration ohne Upload, SMTP-Provider und HTTP-Lesen | [Dynamische Funktionen](funktionen.md) |
 | Zugriffsstatistik | [Statistik](statistik.md) |
 | Backup, Restore, Fehlersuche | [Betrieb](betrieb.md) |
 

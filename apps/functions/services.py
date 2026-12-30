@@ -103,6 +103,7 @@ def save_endpoint(  # noqa: PLR0913
     if not 100 <= max_body_bytes <= 1_048_576:  # noqa: PLR2004
         raise ConfigurationError("Maximale Größe: 100 Byte bis 1 MiB.", {"max_body": _INVALID})
     with transaction.atomic():
+        Domain.objects.select_for_update().get(pk=domain.pk)
         endpoint, created = FunctionEndpoint.objects.update_or_create(
             domain=domain,
             method=method,
@@ -125,8 +126,10 @@ def save_endpoint(  # noqa: PLR0913
     return endpoint
 
 
+@transaction.atomic
 def delete_endpoint(user: User, endpoint: FunctionEndpoint) -> None:
     require_functions(user, endpoint.domain)
+    Domain.objects.select_for_update().get(pk=endpoint.domain_id)
     FunctionAudit.objects.create(
         domain=endpoint.domain,
         user=user,
@@ -165,6 +168,7 @@ def save_profile(  # noqa: PLR0913 (Formularfelder als Schlüsselwortargumente)
     except InputValidationError as exc:
         raise ConfigurationError("Absender oder Empfänger sind ungültig.", exc.errors) from exc
     with transaction.atomic():
+        Domain.objects.select_for_update().get(pk=domain.pk)
         profile, created = DeliveryProfile.objects.update_or_create(
             domain=domain,
             name=name,
@@ -200,8 +204,10 @@ def save_provider(user: User, domain: Domain, name: str, connection: dict[str, A
     )
 
 
+@transaction.atomic
 def delete_profile(user: User, profile: DeliveryProfile) -> None:
     require_functions(user, profile.domain)
+    Domain.objects.select_for_update().get(pk=profile.domain_id)
     FunctionAudit.objects.create(
         domain=profile.domain, user=user, action="profile_deleted", target=profile.name
     )

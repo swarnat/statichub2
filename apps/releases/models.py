@@ -23,6 +23,9 @@ class Revision(models.Model):
     context_hashes = models.JSONField(default=dict, blank=True)
     source_data = models.JSONField(default=dict, blank=True)
     source_ids = models.JSONField(default=dict, blank=True)
+    configured_from = models.ForeignKey(
+        "self", null=True, on_delete=models.PROTECT, related_name="+"
+    )
     refreshed_from = models.ForeignKey("self", null=True, on_delete=models.PROTECT)
     renderer_version = models.CharField(max_length=64, blank=True)
     input_hash = models.CharField(max_length=64, blank=True)
@@ -68,6 +71,8 @@ class ReleaseEvent(models.Model):
     class Action(models.TextChoices):
         UPLOAD_LIVE = "upload_live", "Upload live geschaltet"
         UPLOAD_DRAFT = "upload_draft", "Upload als Draft bereitgestellt"
+        CONFIG_LIVE = "config_live", "Funktionskonfiguration live geschaltet"
+        CONFIG_DRAFT = "config_draft", "Funktionskonfiguration als Entwurf übernommen"
         ROLLBACK = "rollback", "Rollback"
         RECOVERED = "recovered", "Live-Stand aus Zeiger wiederhergestellt"
         REPAIRED = "repaired", "Live-Zeiger aus Datenbank wiederhergestellt"

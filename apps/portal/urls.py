@@ -54,6 +54,11 @@ urlpatterns = [
     path("domains/<uuid:domain_uuid>/settings/", views.settings_view, name="settings"),
     path("domains/<uuid:domain_uuid>/preview/", views.preview, name="preview"),
     path(
+        "domains/<uuid:domain_uuid>/functions/apply/",
+        function_views.configuration_apply,
+        name="fn_configuration_apply",
+    ),
+    path(
         "domains/<uuid:domain_uuid>/functions/providers/",
         function_views.provider_save,
         name="fn_provider_save",

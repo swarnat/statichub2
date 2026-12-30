@@ -43,6 +43,7 @@ from apps.functions.registry import get_type
 from apps.previews import access
 from apps.previews.models import ShareLink
 from apps.previews.services import create_link, revoke_link
+from apps.releases import configuration
 from apps.releases.errors import MissingPrerequisitesError, ReleaseError
 from apps.releases.models import ReleaseEvent, Revision, RevisionReport
 from apps.releases.services import PUBLICATIONS, approve_draft, discard_draft, rollback_revision
@@ -651,9 +652,10 @@ def _functions_context(domain: Domain) -> dict[str, Any]:
     from apps.functions.models import MailJob  # noqa: PLC0415 (nur für diesen Tab nötig)
     from apps.functions.registry import all_types  # noqa: PLC0415
 
-    domain = Domain.objects.select_related("live_revision").get(pk=domain.pk)
+    domain = Domain.objects.select_related("live_revision", "draft_revision").get(pk=domain.pk)
     live_snapshot = domain.live_revision.config_snapshot if domain.live_revision else {}
     return {
+        "config_plan": configuration.plan(domain),
         "endpoints": domain.endpoints.order_by("path", "method"),
         "profiles": domain.delivery_profiles.select_related("provider").order_by("name"),
         "providers": domain.smtp_providers.order_by("name"),

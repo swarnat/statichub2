@@ -35,7 +35,7 @@ Eine Freigabe nennt **ausdrücklich** den geprüften Draft und die Vergleichsbas
 - sich die geprüfte Funktionskonfiguration geändert hat oder
 - der visuelle Review die Veröffentlichung sperrt.
 
-Dann ist ein neuer Review nötig. Eine Freigabe schreibt einen Audit-Eintrag mit Benutzer. Ein Rollback ist nur für früher veröffentlichte Revisionen möglich.
+Bei einer geänderten Funktionskonfiguration kannst du unter [Funktionen → Konfiguration übernehmen](funktionen.md#konfiguration-ohne-upload-ubernehmen) die Dateien des Drafts weiterverwenden. Der neue Draft erhält eine eigene Prüfung und neue Vorschauzugänge. Eine Freigabe schreibt einen Audit-Eintrag mit Benutzer. Ein Rollback ist nur für früher veröffentlichte Revisionen möglich.
 
 ## Hinweise zur Revision
 
