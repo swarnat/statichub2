@@ -14,7 +14,7 @@ from apps.editor.models import EditorSkill, RepositoryCheck
 from apps.editor.reading import directory, matches
 from apps.editor.runs import configuration
 from apps.editor.validators import raw_url
-from apps.editor.workspace import ReadOnlyError, Workspace
+from apps.editor.workspace import MAX_FILE_BYTES, ReadOnlyError, Workspace
 from apps.functions import ssrf
 from apps.functions.errors import BlockedTargetError, UpstreamError
 from tests.editor.test_harness import call, setup_run, start, url  # noqa: F401 - Fixtures
@@ -226,6 +226,7 @@ def test_hugo_references(repo, server):  # noqa: F811
         "themes/local/exampleSite/content/a.md": b"example",
         "themes/local/static/a.png": b"image",
         "themes/local/data/api-token.json": b"private",
+        "themes/local/static/bundle.js": b"x" * (MAX_FILE_BYTES + 1),
     }
     gitlab(server, GITHUB_URL, [link(), *(entry(p, d) for p, d in vendored.items())])
     base = f"{API}/projects/group%2Fsite/repository/blobs/"

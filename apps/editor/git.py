@@ -524,7 +524,8 @@ class GitReader:
         remaining = MAX_TOTAL
         for path, oid in inventory.blobs.items():
             if _is_reference(path, inventory):
-                files[path] = self._blob(oid, min(remaining, MAX_FILE_BYTES))
+                # Grenze wie beim Build. Zu große Texte entfallen unten ohne Abbruch.
+                files[path] = self._blob(oid, min(remaining, MAX_ASSET))
                 remaining -= len(files[path])
         for path, commit in inventory.submodules.items():
             theme = self._theme(inventory.commit, path, commit, remaining)
