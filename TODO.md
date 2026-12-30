@@ -14,6 +14,11 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Isolierten Docker-Upload, Rechte und manuelle Freigabe testen. Installation und Wechsel dokumentieren.
 - [ ] Optional die drei KI-Livetests mit konfiguriertem Testmodell und Endpunkt wiederholen. Lokal fehlte die Testkonfiguration.
 
+## Skill für KI-Harnesse
+
+- [x] `skills/statichub/SKILL.md` mit Möglichkeiten, Einbindung einer Website, Konfiguration und Links zur Doku. Tests vergleichen Verweise und Beispiele mit Doku und Code.
+- [ ] Praktische Abnahme mit einer neuen Website auf einer Testdomain.
+
 ## Etappe 0 – Fundament und Qualitätsautomatisierung
 
 ### Repository und Projekt
