@@ -18,7 +18,8 @@
               aria-label="Vorlage {{ item.original_name }} entfernen"
               hx-post="{% url 'portal:editor_upload' domain.uuid 'references' %}"
               hx-target="#editor-reference-images"
-              hx-swap="outerHTML">Entfernen</button>
+              hx-swap="outerHTML"
+              hx-disabled-elt="#editor-form button, #editor-form input[type=file]">Entfernen</button>
     </p>
   {% else %}
     <label class="check">

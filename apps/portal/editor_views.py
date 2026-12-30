@@ -12,7 +12,13 @@ from django.views.decorators.http import require_GET, require_POST
 from apps.domains.models import Domain
 from apps.domains.permissions import DomainPermission, has_domain_permission
 from apps.editor.media import update_media
-from apps.editor.models import EditDraft, EditRun, RepositoryCheck, SourceRepository
+from apps.editor.models import (
+    EditDraft,
+    EditRun,
+    ImageRequest,
+    RepositoryCheck,
+    SourceRepository,
+)
 
 from .views import _domain_for, is_htmx, media_context, portal_view
 
@@ -32,8 +38,8 @@ def _editable(request: HttpRequest, domain_uuid: uuid.UUID, kind: str) -> Domain
 
 
 @transaction.atomic
-def _store(request: HttpRequest, domain: Domain) -> bool:
-    """Dateien am Entwurf ablegen. True, wenn der Entwurf dafür neu entstanden ist."""
+def _store(request: HttpRequest, domain: Domain) -> str:
+    """Dateien am Entwurf ablegen und dessen neue Version liefern."""
     repo = get_object_or_404(
         SourceRepository.objects.select_for_update(), domain=domain, enabled=True
     )
@@ -45,17 +51,23 @@ def _store(request: HttpRequest, domain: Domain) -> bool:
     )
     if EditRun.objects.filter(draft=draft).exists():
         raise ValidationError("Bitte zuerst die laufende Bearbeitung beenden.")
+    if request.POST.get("version", "") != ("" if created else draft.updated.isoformat()):
+        raise ValidationError("Der Entwurf wurde in einem anderen Fenster geändert. Neu laden.")
+    if ImageRequest.objects.filter(draft=draft, finished=None).exists():
+        # Eine neue Version würde das bereits bezahlte Bild verwerfen.
+        raise ValidationError("Bitte die laufende Bildanfrage abwarten.")
     update_media(request, draft, probe)
-    return created
+    draft.save(update_fields=["updated"])
+    return draft.updated.isoformat()
 
 
 @portal_view
 @require_POST
 def upload(request: HttpRequest, domain_uuid: uuid.UUID, kind: str) -> HttpResponse:
     domain = _editable(request, domain_uuid, kind)
-    created, error = False, ""
+    version, error = "", ""
     try:
-        created = _store(request, domain)
+        version = _store(request, domain)
     except ValidationError as exc:
         error = exc.messages[0]
     if not is_htmx(request):
@@ -72,9 +84,8 @@ def upload(request: HttpRequest, domain_uuid: uuid.UUID, kind: str) -> HttpRespo
         "panel": PANELS[kind][0],
         "upload_error": error,
         "async_upload": True,
-        # Nur für einen gerade angelegten Entwurf. Sonst bliebe ein Konflikt mit einem
-        # zweiten Browserfenster unbemerkt.
-        "version": draft.updated.isoformat() if draft and created else "",
+        # Nach einem Fehler leer, damit ein Konflikt mit einem zweiten Fenster bestehen bleibt.
+        "version": version,
     }
     response = render(request, "portal/_editor_upload.html", context)
     response["Cache-Control"] = "no-store"

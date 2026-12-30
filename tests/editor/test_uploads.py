@@ -10,7 +10,14 @@ from django.urls import reverse
 
 from apps.domains.models import DomainMembership
 from apps.editor import agent, folders, git, media, memory, submodules, worker
-from apps.editor.models import EditDraft, EditMedia, EditRun, RepositoryCheck, SourceRepository
+from apps.editor.models import (
+    EditDraft,
+    EditMedia,
+    EditRun,
+    ImageRequest,
+    RepositoryCheck,
+    SourceRepository,
+)
 from tests.editor.test_media import pdf, picture
 
 HX = {"HTTP_HX_REQUEST": "true"}
@@ -163,10 +170,13 @@ def test_upload_without_saving(client, site, data):
 
     picture_file = SimpleUploadedFile("Haus.png", picture())
     form |= {"folder": "assets/images", f"description_{document.pk}": "Lageplan"}
+    form["version"] = draft.updated.isoformat()
     result = client.post(upload_url(site), {**form, "media": picture_file}, **HX)
-    # Bestehender Entwurf: Konflikte mit einem zweiten Fenster bleiben erkennbar.
-    assert "hx-swap-oob" not in result.content.decode()
     assert "Lageplan" in result.content.decode()
+    version = draft.updated
+    draft.refresh_from_db()
+    assert draft.updated > version
+    assert draft.updated.isoformat() in result.content.decode()
     assert worker.run_next_job()
     first, second = media.list_media(draft)
     assert first["url"] == document.path
@@ -178,6 +188,33 @@ def test_upload_without_saving(client, site, data):
     assert EditRun.objects.exists()
     blocked = client.post(upload_url(site), {"remove_media": document.pk}, **HX)
     assert "laufende Bearbeitung" in blocked.content.decode()
+    assert draft.media.count() == 2
+
+
+def test_second_window(client, site, data):
+    """Ein veraltetes Fenster ändert und verwirft keine neueren Dateien."""
+    client.post(upload_url(site), {"media": SimpleUploadedFile("a.pdf", pdf())}, **HX)
+    draft = EditDraft.objects.get()
+    old = draft.updated.isoformat()
+    form = {"media": SimpleUploadedFile("b.png", picture()), "version": old}
+    client.post(upload_url(site), form, **HX)
+    item = draft.media.first()
+    assert item
+    for version in (old, ""):
+        form = {"version": version, "remove_media": str(item.pk)}
+        html = client.post(upload_url(site), form, **HX).content.decode()
+        assert "anderen Fenster" in html
+        assert "hx-swap-oob" not in html
+    client.post(
+        reverse("portal:editor", args=[site.domain.uuid]), {"action": "discard", "version": old}
+    )
+    assert draft.media.count() == 2
+    draft.refresh_from_db()
+    ImageRequest.objects.create(
+        draft=draft, version=draft.updated, profile_id=1, endpoint="", model="m", prompt="p"
+    )
+    form = {"version": draft.updated.isoformat(), "remove_media": str(item.pk)}
+    assert "Bildanfrage abwarten" in client.post(upload_url(site), form, **HX).content.decode()
     assert draft.media.count() == 2
 
 
@@ -234,12 +271,14 @@ def test_reference_upload(client, site, data):
     files = [SimpleUploadedFile(f"{n}.png", picture()) for n in (1, 2)]
     html = client.post(url, {"references": files}, **HX).content.decode()
     assert "Bild 2 · 2.png" in html
-    second = EditDraft.objects.get().references.latest("pk")
+    draft = EditDraft.objects.get()
+    second = draft.references.latest("pk")
     status = reverse(
         "portal:editor_upload_status", args=[site.domain.uuid, "references", second.pk]
     )
     assert "Bild 2 · 2.png" in client.get(status).content.decode()
-    html = client.post(url, {"remove_reference": second.pk}, **HX).content.decode()
+    form = {"remove_reference": second.pk, "version": draft.updated.isoformat()}
+    html = client.post(url, form, **HX).content.decode()
     assert "2.png" not in html
 
 

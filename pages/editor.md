@@ -174,6 +174,8 @@ privaten Auftragsentwurf, ein Speichern ist dafür nicht nötig. Nach der Inhalt
 Editor-Worker erscheint automatisch eine Bildvorschau oder ein Link zum PDF. Ergänze bei
 Bedarf eine Beschreibung. Sie wird beim Start oder beim Speichern übernommen. **Entfernen**
 löscht eine Datei sofort. Das Verwerfen des Entwurfs löscht seine Medien.
+Hast du den Entwurf in einem zweiten Fenster geändert, lade die Seite vor dem nächsten Upload neu.
+Während einer laufenden Bildanfrage sind Uploads gesperrt.
 
 Bei Rückfragen und Korrekturen im laufenden Dialog gehen neue Dateien zusammen mit deiner
 Antwort an den Server. So bleibt ein bereits geprüfter Vorschlag unverändert, bis du
