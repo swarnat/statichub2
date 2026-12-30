@@ -353,7 +353,10 @@ def _preview_context(domain: Domain) -> dict[str, Any]:
     report = None
     if domain.draft_revision is not None:
         stored = RevisionReport.objects.filter(revision=domain.draft_revision).first()
-        report = stored.data if stored else None
+        if stored:
+            # Auch Berichte früherer Uploads können identische Canonical- und OG-Ziele enthalten.
+            unique = {(c["page"], c["url"]): c for c in stored.data.get("canonical", [])}
+            report = {**stored.data, "canonical": list(unique.values())}
     links = ShareLink.objects.filter(domain=domain, lookup_prefix__startswith="pg_").select_related(
         "revision", "domain"
     )[:20]

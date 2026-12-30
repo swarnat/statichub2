@@ -41,7 +41,7 @@ Dann ist ein neuer Review nötig. Eine Freigabe schreibt einen Audit-Eintrag mit
 
 Beim Upload wertet StaticHub alle HTML-Dateien aus und zeigt im Draft-Bereich:
 
-- **Canonical-URLs** (`rel=canonical`, `og:url`),
+- **Canonical-URLs** (`rel=canonical`, `og:url`), je Seite und Ziel einmal,
 - **absolute Links auf die eigene Domain** – diese führen aus der Vorschau auf die Live-Site, ein unbeabsichtigter Wechsel wird so sichtbar,
 - **externe Abhängigkeiten** (Skripte, Bilder, Stylesheets von fremden Hosts).
 

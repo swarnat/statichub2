@@ -160,6 +160,8 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Neue und entfernte Seiten, CSS-only-Änderungen, geänderte Linkziele und fehlgeschlagene Screenshots sichtbar
 - [x] Doku: Review-Workflow und Worker-Betrieb
 
+- [x] Identische Canonical- und Open-Graph-Ziele pro Seite auch in alten Berichten zusammenfassen.
+
 ## Etappe 4 – Dynamische Funktionen
 
 - [x] Versionierte Registry mit stabilen Namen

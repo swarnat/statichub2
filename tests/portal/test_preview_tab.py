@@ -217,3 +217,18 @@ def test_preview_credentials_only_for_reviewers(
     visitor = Client()
     visitor.force_login(user)
     assert password not in visitor.get(address).content.decode()
+
+
+def test_old_report_keeps_distinct_canonical_targets(
+    domain: Domain, reviewer_client: tuple[Client, Any]
+) -> None:
+    report = upload(domain, b"", absolute=True).report
+    entry = report.data["canonical"][0]
+    report.data["canonical"].extend(
+        [entry, dict(entry, page="/a/"), dict(entry, url="https://other.example/")]
+    )
+    report.save()
+    html = reviewer_client[0].get(url(domain)).content.decode()
+    assert html.count("<code>/</code> → https://shop.example.de/") == 1
+    assert "<code>/a/</code> → https://shop.example.de/" in html
+    assert "<code>/</code> → https://other.example/" in html

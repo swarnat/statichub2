@@ -77,7 +77,7 @@ class _Findings:
 
     def __init__(self, own_hosts: set[str]) -> None:
         self.own_hosts = own_hosts
-        self.canonical: list[dict[str, str]] = []
+        self.canonical: dict[tuple[str, str], dict[str, str]] = {}
         self.own_links: list[dict[str, str]] = []
         self.external: dict[str, dict[str, object]] = {}
 
@@ -85,8 +85,9 @@ class _Findings:
         host = _host_of(url)
         if host is None:
             return
-        if kind in {"canonical", _OG_URL} and len(self.canonical) < _MAX_FINDINGS:
-            self.canonical.append({"page": page, "url": url})
+        if kind in {"canonical", _OG_URL}:
+            if len(self.canonical) < _MAX_FINDINGS:
+                self.canonical[page, url] = {"page": page, "url": url}
         elif host in self.own_hosts:
             if len(self.own_links) < _MAX_FINDINGS:
                 self.own_links.append({"page": page, "tag": tag, "url": url})
@@ -102,7 +103,7 @@ class _Findings:
 
     def result(self) -> dict[str, object]:
         return {
-            "canonical": self.canonical,
+            "canonical": list(self.canonical.values()),
             "production_links": self.own_links,
             "external": sorted(self.external.values(), key=lambda e: str(e["host"]))[:50],
         }
