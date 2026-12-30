@@ -19,7 +19,6 @@ from apps.previews.services import (
     lookup_link,
     revoke_link,
 )
-from apps.releases.errors import NoDraftError
 from apps.releases.models import Revision
 from apps.releases.services import UploadMeta, accept_upload, approve_draft, discard_draft
 from tests.previews.helpers import basic
@@ -95,23 +94,27 @@ def test_link_grants_access_to_draft(client: Client, domain: Domain, reviewer: A
     assert get(client, domain, "/../../etc/passwd").status_code == 404
 
 
-def test_second_upload_same_address_new_draft_old_link_invalid(
+def test_access_stays_valid_for_following_drafts(
     client: Client, domain: Domain, reviewer: Any
 ) -> None:
     upload(domain, b"<h1>Eins</h1>")
-    _l, old_plain = create_link(reviewer, domain, "alt", timedelta(hours=1))
-    open_link(client, domain, old_plain)
-    assert get(client, domain).status_code == 200
+    _l, plain = create_link(reviewer, domain, "Kunde", timedelta(hours=1))
+    realm = get(client, domain)["WWW-Authenticate"]
+    assert open_link(client, domain, plain).status_code == 200
     upload(domain, b"<h1>Zwei</h1>")
-    # gleiche Adresse, aber der alte Link ist an die alte Revision gebunden
-    stale = get(client, domain)
-    assert stale.status_code == 401
-    assert "WWW-Authenticate" in stale
-    assert open_link(Client(), domain, old_plain).status_code == 401
-    _l2, new_plain = create_link(reviewer, domain, "neu", timedelta(hours=1))
-    fresh = Client()
-    open_link(fresh, domain, new_plain)
-    assert b"<h1>Zwei</h1>" in b"".join(get(fresh, domain).streaming_content)
+    assert b"<h1>Zwei</h1>" in b"".join(get(client, domain).streaming_content)
+    # Gleicher Realm, damit der Browser nicht erneut nach dem Passwort fragt
+    assert get(Client(), domain)["WWW-Authenticate"] == realm
+
+
+def test_unlimited_link_until_revoked(client: Client, domain: Domain, reviewer: Any) -> None:
+    # Auch ohne aktiven Draft möglich
+    link, plain = create_link(reviewer, domain, "Dauerhaft", None)
+    assert link.expires_at is None
+    upload(domain, b"<h1>D</h1>")
+    assert open_link(client, domain, plain).status_code == 200
+    revoke_link(reviewer, domain, link)
+    assert get(client, domain).status_code == 401
 
 
 def test_link_expiry_and_revocation(client: Client, domain: Domain, reviewer: Any) -> None:
@@ -145,7 +148,7 @@ def test_unknown_link_and_wrong_host(client: Client, domain: Domain, reviewer: A
     assert unknown_host.status_code == 404
 
 
-def test_link_dies_with_approval_and_discard(client: Client, domain: Domain, reviewer: Any) -> None:
+def test_link_survives_approval_and_discard(client: Client, domain: Domain, reviewer: Any) -> None:
     draft = upload(domain, b"<h1>D</h1>")
     _l, plain = create_link(reviewer, domain, "x", timedelta(hours=1))
     open_link(client, domain, plain)
@@ -154,24 +157,22 @@ def test_link_dies_with_approval_and_discard(client: Client, domain: Domain, rev
     after = get(client, domain)
     assert after.status_code == 200
     assert "keinen Draft" in after.content.decode()
-    assert "keinen Draft" in open_link(Client(), domain, plain).content.decode()
 
     draft2 = upload(domain, b"<h1>E</h1>")
-    _l, plain2 = create_link(reviewer, domain, "y", timedelta(hours=1))
-    c2 = Client()
-    open_link(c2, domain, plain2)
+    assert b"<h1>E</h1>" in b"".join(get(client, domain).streaming_content)
+    domain.refresh_from_db()
     discard_draft(reviewer, domain, draft2)
-    assert "keinen Draft" in get(c2, domain).content.decode()
+    assert "keinen Draft" in get(client, domain).content.decode()
+    upload(domain, b"<h1>F</h1>")
+    assert b"<h1>F</h1>" in b"".join(get(client, domain).streaming_content)
 
 
 def test_create_link_rules(domain: Domain, reviewer: Any) -> None:
-    with pytest.raises(NoDraftError):
-        create_link(reviewer, domain, "x", timedelta(hours=1))
-    upload(domain, b"x")
     nobody = User.objects.create_user("nobody", password="x")
     with pytest.raises(PermissionDenied):
-        create_link(nobody, domain, "x", timedelta(hours=1))
+        create_link(nobody, domain, "x", None)
     link, _ = create_link(reviewer, domain, "x", timedelta(days=365))
+    assert link.expires_at is not None
     assert link.expires_at - timezone.now() <= timedelta(days=30, seconds=5)
     with pytest.raises(PermissionDenied):
         revoke_link(nobody, domain, link)
@@ -240,8 +241,11 @@ def test_basic_is_scoped(client: Client, domain: Domain, reviewer: Any) -> None:
     other = Domain.objects.create(hostname="different.example.de", mode=Domain.Mode.APPROVAL)
     upload(other, b"private")
     assert get(client, other).status_code == 401
+    # Das Passwort bleibt beim nächsten Draft gleich
     upload(domain, b"new")
-    assert get(client, domain).status_code == 401
+    domain.refresh_from_db()
+    assert credentials(domain) == access
+    assert get(client, domain).status_code == 200
     client.defaults.clear()
     _, plain = create_link(reviewer, domain, "guest", timedelta(hours=1))
     client.cookies["statichub_preview"] = plain

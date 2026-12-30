@@ -41,7 +41,7 @@ from apps.editor.trace import available, export
 from apps.functions.registry import get_type
 from apps.previews import access
 from apps.previews.models import ShareLink
-from apps.previews.services import create_link, revoke_link
+from apps.previews.services import create_link, renew_password, revoke_link
 from apps.releases import configuration
 from apps.releases.errors import MissingPrerequisitesError, ReleaseError
 from apps.releases.models import ReleaseEvent, Revision, RevisionReport
@@ -360,15 +360,20 @@ def _preview_context(domain: Domain) -> dict[str, Any]:
             # Auch Berichte früherer Uploads können identische Canonical- und OG-Ziele enthalten.
             unique = {(c["page"], c["url"]): c for c in stored.data.get("canonical", [])}
             report = {**stored.data, "canonical": list(unique.values())}
-    links = ShareLink.objects.filter(domain=domain, lookup_prefix__startswith="pg_").select_related(
-        "revision", "domain"
-    )[:20]
+    links = [
+        (link, link.status())
+        for link in ShareLink.objects.filter(domain=domain, lookup_prefix__startswith="pg_")
+    ]
+    # Gültige Zugänge immer vollständig zeigen, sonst wären ältere nicht mehr widerrufbar.
+    active = [entry for entry in links if entry[1] == "ok"]
+    ended = [entry for entry in links if entry[1] != "ok"][:20]
     return {
         "domain": domain,
         "draft": domain.draft_revision,
         "baseline": domain.live_revision,
         "report": report,
-        "links": [(link, link.status()) for link in links],
+        "links": active + ended,
+        "preview_address": access.address(domain),
         "link_form": ShareLinkForm(),
     }
 
@@ -388,16 +393,12 @@ def share_create(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     form = ShareLinkForm(request.POST)
     if not form.is_valid():
         return _render_tab(request, domain, "preview", link_form=form)
-    try:
-        _link, plaintext = create_link(
-            request.user,  # type: ignore[arg-type]
-            domain,
-            form.cleaned_data["label"],
-            form.ttl_delta(),
-        )
-    except ReleaseError as exc:
-        messages.error(request, str(exc))
-        return _done(request, domain, "preview")
+    _link, plaintext = create_link(
+        request.user,  # type: ignore[arg-type]
+        domain,
+        form.cleaned_data["label"],
+        form.ttl_delta(),
+    )
     # Das Gastpasswort wird nur in dieser Antwort angezeigt.
     return _render_tab(request, domain, "preview", guest_password=plaintext, no_store=True)
 
@@ -409,6 +410,17 @@ def share_revoke(request: HttpRequest, domain_uuid: uuid.UUID, link_id: int) -> 
     link = get_object_or_404(ShareLink, pk=link_id, domain=domain)
     revoke_link(request.user, domain, link)  # type: ignore[arg-type]
     messages.success(request, f"Gastzugang „{link.label}“ wurde widerrufen.")
+    return _done(request, domain, "preview")
+
+
+@portal_view
+@require_POST
+def preview_password_renew(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    renew_password(request.user, domain)  # type: ignore[arg-type]
+    messages.success(
+        request, "Das Vorschaupasswort wurde erneuert. Das bisherige ist ab sofort ungültig."
+    )
     return _done(request, domain, "preview")
 
 

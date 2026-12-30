@@ -27,7 +27,7 @@ Die JSON-Beispiele unten zeigen die gespeicherte Struktur. Im Assistenten genüg
 Du hast die falsche Empfängeradresse hinterlegt? Speichere unter **Funktionen → Zustellprofile** das korrigierte Profil unter seinem bisherigen Namen. Prüfe oben die Liste der geänderten Endpunkte und Profile. **Konfiguration übernehmen** fasst alle ausstehenden Änderungen in einer neuen Revision zusammen. Die Website-Dateien bleiben unverändert. Dafür brauchst du weder einen Git-Push noch eine CI-Pipeline.
 
 - **Direktmodus** – Die neue Revision verwendet die Dateien des Live-Stands und geht sofort live. Dafür brauchst du zusätzlich zum Funktionsrecht das Freigaberecht.
-- **Freigabemodus** – Die neue Revision übernimmt die Dateien des aktiven Entwurfs. Wenn es keinen Entwurf gibt, verwendet sie die Live-Dateien. Der neue Entwurf durchläuft die reguläre Prüfung und Freigabe. Alte Vorschauzugänge gelten nicht mehr. Die Live-Website bleibt bis zur Freigabe unverändert.
+- **Freigabemodus** – Die neue Revision übernimmt die Dateien des aktiven Entwurfs. Wenn es keinen Entwurf gibt, verwendet sie die Live-Dateien. Der neue Entwurf durchläuft die reguläre Prüfung und Freigabe. Die Vorschauzugänge bleiben gleich. Die Live-Website bleibt bis zur Freigabe unverändert.
 
 Der Knopf erscheint bei ausstehenden Änderungen, wenn es bereits eine Ausgangsrevision gibt und du die nötigen Rechte hast. Der erste Upload übernimmt die gespeicherten Einstellungen automatisch. Hat sich der angezeigte Stand inzwischen geändert, prüfe die aktuelle Liste erneut. Fehlende Zustellprofile oder nicht verfügbare Secrets und SMTP-Provider für aktive Endpunkte musst du vor dem Übernehmen korrigieren.
 

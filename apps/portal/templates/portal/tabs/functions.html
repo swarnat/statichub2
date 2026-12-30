@@ -53,7 +53,7 @@
         {% if config_plan.direct %}
           <p>Aus Live-Revision {{ config_plan.base.number }} entsteht eine neue Revision, die <strong>sofort live</strong> geht.</p>
         {% elif config_plan.from_draft %}
-          <p>Ein neuer Entwurf ersetzt Entwurf {{ config_plan.base.number }} mit denselben Dateien. Vorschauzugänge und Prüfung starten neu. Die Live-Website bleibt unverändert.</p>
+          <p>Ein neuer Entwurf ersetzt Entwurf {{ config_plan.base.number }} mit denselben Dateien. Die Prüfung startet neu, die Vorschauzugänge bleiben gleich. Die Live-Website bleibt unverändert.</p>
         {% else %}
           <p>Aus Live-Revision {{ config_plan.base.number }} entsteht ein neuer Entwurf. Die Live-Website bleibt bis zur Freigabe unverändert.</p>
         {% endif %}

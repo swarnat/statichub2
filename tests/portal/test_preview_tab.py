@@ -1,6 +1,7 @@
 """Portal: Vorschau, Freigabelinks, Freigabe und Verwerfen."""
 
 import io
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ from django.test import Client
 from apps.domains.models import DeployToken, Domain, DomainMembership
 from apps.previews.access import credentials
 from apps.previews.models import ShareLink
+from apps.previews.services import create_link, revoke_link
 from apps.releases.models import ReleaseEvent, Revision
 from apps.releases.services import UploadMeta, accept_upload
 from tests.previews.helpers import basic
@@ -110,16 +112,41 @@ def test_share_link_flow(domain: Domain, reviewer_client: tuple[Client, Any]) ->
     assert visitor.get("/", headers={"Host": domain.draft_hostname}).status_code == 401
 
 
-def test_share_link_validation_and_missing_draft(
-    domain: Domain, reviewer_client: tuple[Client, Any]
-) -> None:
+def test_share_link_validation(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
     client, _ = reviewer_client
-    no_draft = client.post(url(domain, "links/"), {"label": "x", "ttl": "1h"}, headers=HX)
-    assert "keinen aktiven Draft" in no_draft.content.decode()
     upload(domain, b"x")
     invalid = client.post(url(domain, "links/"), {"label": "", "ttl": "99"}, headers=HX)
     assert "errorlist" in invalid.content.decode()
     assert ShareLink.objects.count() == 0
+
+
+def test_unlimited_share_link_without_draft(
+    domain: Domain, reviewer_client: tuple[Client, Any]
+) -> None:
+    client, _ = reviewer_client
+    form = client.get(url(domain)).content.decode()
+    assert "Unbegrenzt" in form
+    body = client.post(
+        url(domain, "links/"), {"label": "Kunde", "ttl": "unlimited"}, headers=HX
+    ).content.decode()
+    assert "nicht noch einmal angezeigt" in body
+    assert f"https://{domain.draft_hostname}/" in body
+    assert "<td>unbegrenzt</td>" in body
+    assert ShareLink.objects.get().expires_at is None
+
+
+def test_valid_links_stay_listed_and_revocable(
+    domain: Domain, reviewer_client: tuple[Client, Any]
+) -> None:
+    client, user = reviewer_client
+    oldest, _ = create_link(user, domain, "Ältester Zugang", None)
+    for number in range(25):
+        link, _ = create_link(user, domain, f"Beendet {number}", None)
+        revoke_link(user, domain, link)
+    body = client.get(url(domain)).content.decode()
+    assert "Ältester Zugang" in body
+    assert url(domain, f"links/{oldest.pk}/revoke/") in body
+    assert body.count("<td>widerrufen</td>") == 20
 
 
 def test_revoke_foreign_link_not_found(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
@@ -127,10 +154,6 @@ def test_revoke_foreign_link_not_found(domain: Domain, reviewer_client: tuple[Cl
     other = Domain.objects.create(hostname="b.example.de", mode=Domain.Mode.APPROVAL)
     DomainMembership.objects.create(user=user, domain=other, can_review=True)
     upload(other, b"x")
-    from datetime import timedelta  # noqa: PLC0415
-
-    from apps.previews.services import create_link  # noqa: PLC0415
-
     link, _ = create_link(user, other, "x", timedelta(hours=1))
     assert client.post(url(domain, f"links/{link.pk}/revoke/")).status_code == 404
 
@@ -232,3 +255,48 @@ def test_old_report_keeps_distinct_canonical_targets(
     assert html.count("<code>/</code> → https://shop.example.de/") == 1
     assert "<code>/a/</code> → https://shop.example.de/" in html
     assert "<code>/</code> → https://other.example/" in html
+
+
+def test_renew_preview_password(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
+    client, user = reviewer_client
+    other = Domain.objects.create(hostname="b.example.de", mode=Domain.Mode.APPROVAL)
+    other_password = credentials(other).password
+    upload(domain, b"draft")
+    _, guest = create_link(user, domain, "Kunde", None)
+    old = credentials(domain)
+    assert url(domain, "password/renew/") in client.get(url(domain)).content.decode()
+
+    response = client.post(url(domain, "password/renew/"), headers=HX)
+    body = response.content.decode()
+    domain.refresh_from_db()
+    new = credentials(domain)
+    assert new.password != old.password
+    assert new.password in body
+    assert old.password not in body
+    assert "wurde erneuert" in body
+    assert response["Cache-Control"] == "no-store"
+
+    def status(password: str, username: str) -> int:
+        visitor = Client(HTTP_AUTHORIZATION=basic(password, username))
+        return visitor.get("/", headers={"Host": domain.draft_hostname}).status_code
+
+    assert status(old.password, old.username) == 401
+    assert status(new.password, new.username) == 200
+    assert status(guest, "guest") == 200
+    other.refresh_from_db()
+    assert credentials(other).password == other_password
+
+
+def test_renew_preview_password_requires_review_right(domain: Domain) -> None:
+    user = User.objects.create_user("stats", password="x")
+    client = Client()
+    client.force_login(user)
+    assert client.post(url(domain, "password/renew/")).status_code == 404
+    DomainMembership.objects.create(user=user, domain=domain, can_view_stats=True)
+    assert client.post(url(domain, "password/renew/")).status_code == 403
+    domain.refresh_from_db()
+    assert domain.preview_password_version == 1
+    admin = User.objects.create_superuser("root", password="x")
+    client.force_login(admin)
+    assert client.get(url(domain, "password/renew/")).status_code == 405
+    assert client.post(url(domain, "password/renew/")).status_code == 302

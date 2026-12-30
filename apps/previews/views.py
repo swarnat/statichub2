@@ -58,7 +58,7 @@ def _guest_access(domain: Domain, header: str) -> bool:
     if username != "guest":
         return False
     guest = lookup_link(domain, password)
-    return bool(guest and guest.revision_id == domain.draft_revision_id and guest.status() == "ok")
+    return guest is not None and guest.status() == "ok"
 
 
 def _gate(request: HttpRequest, domain: Domain) -> HttpResponse | None:
@@ -68,7 +68,8 @@ def _gate(request: HttpRequest, domain: Domain) -> HttpResponse | None:
     if credentials(domain).accepts(header) or _guest_access(domain, header):
         return None
     response = _notice(request, "locked")
-    response["WWW-Authenticate"] = f'Basic realm="StaticHub {domain.draft_revision.uuid}"'
+    # Gleichbleibender Realm: Browser verwenden die Anmeldung auch beim nächsten Draft weiter.
+    response["WWW-Authenticate"] = f'Basic realm="StaticHub {domain.draft_label}"'
     return response
 
 

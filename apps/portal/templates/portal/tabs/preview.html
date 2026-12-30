@@ -61,28 +61,39 @@
   {% else %}
     <p class="muted">Es gibt aktuell keinen Draft. Die Draft-Adresse <code>{{ domain.draft_hostname }}</code> zeigt einen Hinweis, bis ein neuer Upload im Freigabemodus eintrifft.</p>
   {% endif %}
+  <h3>Vorschaupasswort</h3>
+  <p class="muted">
+    Das Passwort für den Benutzer <code>preview</code> gilt für alle Drafts dieser Domain. Erneuere es, wenn jemand keinen Zugriff mehr haben soll. Gastzugänge bleiben gültig.
+  </p>
+  <form method="post"
+        class="inline"
+        action="{% url 'portal:preview_password_renew' domain.uuid %}"
+        hx-post="{% url 'portal:preview_password_renew' domain.uuid %}"
+        hx-target="#domain-content"
+        hx-confirm="Vorschaupasswort erneuern? Das bisherige wird sofort ungültig.">
+    {% csrf_token %}
+    <button type="submit" class="danger">Passwort erneuern</button>
+  </form>
   <h3>Gastzugänge</h3>
-  {% if draft %}
-    <form method="post"
-          class="stack narrow"
-          action="{% url 'portal:share_create' domain.uuid %}"
-          hx-post="{% url 'portal:share_create' domain.uuid %}"
-          hx-target="#domain-content">
-      {% csrf_token %}
-      {% for field in link_form %}
-        <p>
-          <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }} {{ field.errors }}
-        </p>
-      {% endfor %}
-      <button type="submit">Gastzugang erzeugen</button>
-    </form>
-  {% endif %}
+  <p class="muted">Ein Gastzugang gilt für alle Drafts dieser Domain, bis er abläuft oder widerrufen wird.</p>
+  <form method="post"
+        class="stack narrow"
+        action="{% url 'portal:share_create' domain.uuid %}"
+        hx-post="{% url 'portal:share_create' domain.uuid %}"
+        hx-target="#domain-content">
+    {% csrf_token %}
+    {% for field in link_form %}
+      <p>
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }} {{ field.errors }}
+      </p>
+    {% endfor %}
+    <button type="submit">Gastzugang erzeugen</button>
+  </form>
   <table>
     <caption class="sr">Gastzugänge dieser Domain</caption>
     <thead>
       <tr>
         <th scope="col">Bezeichnung</th>
-        <th scope="col">Revision</th>
         <th scope="col">Läuft ab</th>
         <th scope="col">Status</th>
         <th scope="col">Aktion</th>
@@ -92,9 +103,8 @@
       {% for link, status in links %}
         <tr>
           <th scope="row">{{ link.label }}</th>
-          <td>{{ link.revision.number }}</td>
-          <td>{{ link.expires_at|date:"d.m.Y H:i" }}</td>
-          <td>{% if status == "ok" %}gültig{% elif status == "revoked" %}widerrufen{% elif status == "expired" %}abgelaufen{% else %}überholt{% endif %}</td>
+          <td>{% if link.expires_at %}{{ link.expires_at|date:"d.m.Y H:i" }}{% else %}unbegrenzt{% endif %}</td>
+          <td>{% if status == "ok" %}gültig{% elif status == "revoked" %}widerrufen{% else %}abgelaufen{% endif %}</td>
           <td>
             {% if status == "ok" %}
               <form method="post"
@@ -110,7 +120,7 @@
         </tr>
       {% empty %}
         <tr>
-          <td colspan="5" class="muted">Noch keine Gastzugänge.</td>
+          <td colspan="4" class="muted">Noch keine Gastzugänge.</td>
         </tr>
       {% endfor %}
     </tbody>

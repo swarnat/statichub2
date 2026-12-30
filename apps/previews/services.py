@@ -1,15 +1,15 @@
-"""Erzeugen, Prüfen und Widerrufen von Gastzugängen."""
+"""Gastzugänge verwalten und das Vorschaupasswort erneuern."""
 
 import secrets
 from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
+from django.db.models import F
 from django.utils import timezone
 
 from apps.domains.models import Domain, hash_token
 from apps.domains.permissions import DomainPermission, has_domain_permission
-from apps.releases.errors import NoDraftError
 
 from .models import ShareLink
 
@@ -18,24 +18,22 @@ _PREFIX = "pg_"
 _LOOKUP = 10
 
 
-def create_link(user: User, domain: Domain, label: str, ttl: timedelta) -> tuple[ShareLink, str]:
-    """Erzeugt einen Gastzugang für den aktuellen Draft. Der Klartext wird nur hier geliefert."""
+def create_link(
+    user: User, domain: Domain, label: str, ttl: timedelta | None
+) -> tuple[ShareLink, str]:
+    """Erzeugt einen Gastzugang für alle Drafts der Domain. Ohne `ttl` gilt er unbefristet.
+
+    Der Klartext wird nur hier geliefert.
+    """
     if not has_domain_permission(user, domain, DomainPermission.REVIEW):
         raise PermissionDenied
-    domain.refresh_from_db(fields=["draft_revision"])
-    if domain.draft_revision is None:
-        raise NoDraftError(
-            "Es gibt keinen aktiven Draft, für den ein Zugang erstellt werden könnte."
-        )
-    ttl = min(ttl, MAX_TTL)
     plaintext = _PREFIX + secrets.token_urlsafe(32)
     link = ShareLink.objects.create(
         domain=domain,
-        revision=domain.draft_revision,
         label=label[:100],
         lookup_prefix=plaintext[:_LOOKUP],
         token_hash=hash_token(plaintext),
-        expires_at=timezone.now() + ttl,
+        expires_at=None if ttl is None else timezone.now() + min(ttl, MAX_TTL),
         created_by=user,
     )
     return link, plaintext
@@ -45,11 +43,7 @@ def lookup_link(domain: Domain, plaintext: str) -> ShareLink | None:
     """Findet den Gastzugang zum Klartext, aber nur innerhalb der angefragten Domain."""
     if not plaintext.startswith(_PREFIX):
         return None
-    return (
-        ShareLink.objects.select_related("domain")
-        .filter(domain=domain, token_hash=hash_token(plaintext))
-        .first()
-    )
+    return ShareLink.objects.filter(domain=domain, token_hash=hash_token(plaintext)).first()
 
 
 def revoke_link(user: User, domain: Domain, link: ShareLink) -> None:
@@ -60,3 +54,13 @@ def revoke_link(user: User, domain: Domain, link: ShareLink) -> None:
     if link.revoked_at is None:
         link.revoked_at = timezone.now()
         link.save(update_fields=["revoked_at"])
+
+
+def renew_password(user: User, domain: Domain) -> None:
+    """Macht das bisherige Vorschaupasswort der Domain ungültig. Gastzugänge bleiben bestehen."""
+    if not has_domain_permission(user, domain, DomainPermission.REVIEW):
+        raise PermissionDenied
+    Domain.objects.filter(pk=domain.pk).update(
+        preview_password_version=F("preview_password_version") + 1
+    )
+    domain.refresh_from_db(fields=["preview_password_version"])
