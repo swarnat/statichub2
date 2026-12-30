@@ -1,5 +1,7 @@
 {% if vision or references %}
-  <fieldset class="editor-media">
+  <fieldset id="editor-reference-images"
+            class="editor-media"
+            data-upload="{{ media_file_size }}">
     <legend>Referenzbilder · nur als Vorlage</legend>
     {% if vision %}
       <p class="muted" id="reference-help">Das Textmodell erhält diese Bilder bei jedem Bearbeitungsschritt. Sie bleiben außerhalb der Website und des Git-Repositorys. Bis zu {{ reference_limit }} Standbilder (JPEG, PNG oder WebP). Du kannst im Auftrag auf Bild 1, Bild 2 usw. verweisen.</p>
@@ -9,23 +11,11 @@
              name="references"
              multiple
              accept=".jpg,.jpeg,.png,.webp"
-             aria-describedby="reference-help">
+             aria-describedby="reference-help"{% if async_upload %} hx-post="{% url 'portal:editor_upload' domain.uuid 'references' %}" hx-trigger="change" hx-target="#editor-reference-images" hx-swap="outerHTML" hx-disabled-elt="#editor-form button, #editor-references"{% endif %}>
     {% endif %}
+    {% include "portal/_editor_progress.html" %}
     {% for item in references %}
-      <section aria-label="{{ item.original_name }}">
-        <strong>Bild {{ forloop.counter }} · {{ item.original_name }}</strong>
-        {% if item.error %}
-          <p class="msg msg-error">{{ item.error }}</p>
-        {% elif item.finished %}
-          · geprüft
-        {% else %}
-          · Prüfung ausstehend
-        {% endif %}
-        <label class="check">
-          <input type="checkbox" name="remove_reference" value="{{ item.pk }}">
-          Vorlage entfernen
-        </label>
-      </section>
+      {% include "portal/_editor_reference_item.html" with number=forloop.counter %}
     {% endfor %}
   </fieldset>
 {% endif %}

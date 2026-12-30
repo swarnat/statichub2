@@ -1,0 +1,14 @@
+<div id="editor-discard"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if draft %}
+    <form method="post"
+          action="{% url 'portal:editor' domain.uuid %}"
+          hx-post="{% url 'portal:editor' domain.uuid %}"
+          hx-target="#domain-content"
+          hx-confirm="Auftrag samt hochgeladenen Dateien verwerfen?">
+      {% csrf_token %}
+      <input type="hidden" name="version" value="{{ version }}">
+      <input type="hidden" name="action" value="discard">
+      <button type="submit" class="danger">Entwurf verwerfen</button>
+    </form>
+  {% endif %}
+</div>

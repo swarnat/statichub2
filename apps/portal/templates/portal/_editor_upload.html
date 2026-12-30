@@ -1,0 +1,9 @@
+{% include panel %}
+{% if version %}
+  <input type="hidden"
+         name="version"
+         id="id_version"
+         value="{{ version }}"
+         hx-swap-oob="true">
+  {% include "portal/_editor_discard.html" with oob=True %}
+{% endif %}

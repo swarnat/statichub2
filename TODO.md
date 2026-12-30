@@ -324,6 +324,10 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Hugo-Themes als Git-Submodul am festgehaltenen Commit laden. Token nur für den eigenen Git-Server, Archivinhalt gegen Objekt-IDs geprüft.
 - [x] Hugo-Zeitlimit auf 120 Sekunden erhöhen, Ursachen einzeln melden und Hugo-Ausgabe im Docker-Log zeigen.
 - [x] Abgefangene Fehler aller Dienste und Serverfehler des Portals ins Docker-Log schreiben.
+- [x] Uploads im Editor asynchron übertragen, Formularfelder nach Bearbeitungsbereich zeigen, Start und Speichern klar trennen.
+- [x] Uploadordner mit Titel und Pfad über `.statichub/uploads.yaml` festlegen, bei Hugo auch unter `assets/`.
+- [x] Projektanalyse: Theme-Submodule lesen und Ordner ohne Textdateien vollständig auflisten.
+- [ ] Praktische Abnahme der Uploadordner und des neuen Editorformulars am Hotel-Repository.
 - [ ] Praktische Abnahme mit einem Hugo-Repository samt Theme-Submodul, auch mit privatem Theme.
 - [ ] Abnahme am tatsächlichen Hotel-Repository inklusive CI-Ausgabe und Vergleich der Hugo-Version.
 - [x] PR #33 · Auch entfallene generierte Hugo-Seiten sperren, Git-Dateiauswahl und Textprüfung auslagern und HTML-Endungen zentral halten.

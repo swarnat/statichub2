@@ -75,7 +75,7 @@ Wähle unter **Website-Quellen** den Projekttyp und das Verzeichnis, in dem das 
 
 Markiere nach dem Speichern das Quellrepository in der Liste und starte **Projekt analysieren und Memory ersetzen**. Beim ersten Modellaufruf sendet der Worker aus dem Projekt nur die vorhandenen Dateien `AGENTS.md` und `README.md` mit jeweils bis zu 3.000 Zeichen. Maßgeblich ist das **Projektverzeichnis**. Steht dort `site`, sucht der Worker nach `site/AGENTS.md` und `site/README.md`. Für Dokumente an der Wurzel des Repositorys lasse das Feld leer. Fehlen beide Dokumente, startet die KI ohne Dateiinhalte.
 
-Das Modell kann selbst Ordner mit `list_files` durchsuchen und über `read_file` weitere UTF-8-Quellen anfordern. Pro Abruf sieht es bis zu 60 Einträge oder 3.000 Zeichen und kann weiterblättern. Es darf dabei auch Buildskripte und Vorlagen wie `build.py` oder `views/room.j2` lesen. Es kann in der Analyse keine Dateien bearbeiten, Befehle ausführen oder Bilder bestellen. Versteckte Pfade, Medienverzeichnisse und typische Schlüsselnamen sind ausgefiltert. Halte alle zugelassenen Projektdateien frei von Zugangsdaten und vertraulichen Informationen.
+Das Modell kann selbst Ordner mit `list_files` durchsuchen und über `read_file` weitere UTF-8-Quellen anfordern. Pro Abruf sieht es bis zu 60 Einträge oder 3.000 Zeichen und kann weiterblättern. Es darf dabei auch Buildskripte und Vorlagen wie `build.py` oder `views/room.j2` lesen. Es kann in der Analyse keine Dateien bearbeiten, Befehle ausführen oder Bilder bestellen. Bilder und andere Dateien ohne lesbaren Text erscheinen in der Auflistung nur als Anzahl je Dateityp. Dadurch erkennt das Modell auch reine Bildordner und kann fehlende Ordner sicher feststellen. Typische Schlüsselnamen erscheinen nur als Anzahl gesperrter Einträge, versteckte Dateien gar nicht. Bei Hugo liest das Modell auch die Dateien eines Themes aus einem [Git-Submodul](#theme-als-git-submodul), zum Beispiel dessen Shortcodes. Halte alle zugelassenen Projektdateien frei von Zugangsdaten und vertraulichen Informationen.
 
 Eine Analyse kann mehrere kostenpflichtige Modellaufrufe auslösen. Sie endet nach höchstens zehn Aufrufen oder früher am Limit des Textprofils. Mit nur einem Aufruf kann die KI ausschließlich die Einstiegsdokumente auswerten. Bei knappem Kontext oder beim letzten Aufruf erhält das Modell einen gesonderten Zusammenfassungsauftrag ohne Werkzeuge. Bei Bedarf kürzt der Worker ältere Ergebnisse. Bleibt die Zusammenfassung leer, wird sie abgeschnitten, enthält sie einen Werkzeugaufruf als Text oder überschreitet sie 6.000 Zeichen, versucht der Worker den Abschluss mit vorhandenen Informationen höchstens einmal erneut. Das Profilbudget gilt auch dafür.
 
@@ -83,7 +83,7 @@ Eine Analyse kann mehrere kostenpflichtige Modellaufrufe auslösen. Sie endet na
 
 Öffne nach Abschluss den Eintrag. Unter **Projektwissen** findest du den analysierten Commit, den englischen Analyse-Prompt und das editierbare **Projekt-Memory**. Der Harness erhält das Memory bei jeder Bearbeitung als Kontext. Es kann weder Rechte erweitern noch einen Build-Befehl bestimmen. Halte dauerhafte Vorgaben unter **Projektspezifische Anweisungen** auf Englisch fest. Eine neue Analyse ersetzt das Memory und behält diese Vorgaben. Bei Wechsel von Domain, Git-Ziel, Branch, Projekttyp oder Verzeichnis wird das Memory gelöscht.
 
-Mit **KI-Analyse bei Strukturänderungen** prüft der Worker bei jeder Git-Leseprüfung die Liste der lesbaren Projektquellen, beide Einstiegsdokumente, zentrale Layouts, Konfigurationen und den Analyse-Prompt auf Änderungen. Ein geänderter Absatz allein löst keine neue Analyse aus. Die Option ist anfangs ausgeschaltet. Für eine erzwungene Aktualisierung nutze erneut die Analyse-Aktion. Prüfe nach dem Speichern im Admin den Git-Stand erneut.
+Mit **KI-Analyse bei Strukturänderungen** prüft der Worker bei jeder Git-Leseprüfung die Liste der lesbaren Projektquellen, beide Einstiegsdokumente, zentrale Layouts, Konfigurationen, den Commit eines Theme-Submoduls und den Analyse-Prompt auf Änderungen. Ein geänderter Absatz allein löst keine neue Analyse aus. Die Option ist anfangs ausgeschaltet. Für eine erzwungene Aktualisierung nutze erneut die Analyse-Aktion. Prüfe nach dem Speichern im Admin den Git-Stand erneut.
 
 ### Hugo-Projekte
 
@@ -101,13 +101,13 @@ Scheitert ein Build, nennt die Leseprüfung die Ursache:
 
 Die Seitenauswahl entsteht aus dem Abgleich von `hugo list all` mit der HTML-Ausgabe. Wähle eine veröffentlichte Inhaltsseite mit Quelldatei in `content/`. Auch eine im Frontmatter festgelegte URL wird berücksichtigt. Automatisch erzeugte Übersichtsseiten ohne eigene Inhaltsdatei werden im Browservergleich berücksichtigt. Die Bearbeitung gemeinsamer Vorlagen gelingt über **Keine Einschränkung**. Neben Inhalten sind passende Quellen in `layouts/`, `assets/`, `static/`, `data/` und `i18n/` bearbeitbar. Die Build-Konfiguration bleibt schreibgeschützt.
 
-Für eine neue Seite wie `/team/` ist `content/team/index.md` vorgesehen. Medien landen im Git-Projekt unter `static/media/` und sind als `/media/…` verfügbar. Der Editor baut den Ausgangsstand und den Vorschlag getrennt und prüft beide im vorhandenen Browser. Bei einem fehlerhaften Vorschlag oder fehlenden erwarteten URLs gibt es maximal einen automatischen Korrekturversuch im Aufruflimit. Ein fehlerhafter Vergleich blockiert die Übernahme. Das gilt auch, wenn eine bisher erzeugte HTML-Seite wie eine Schlagwortübersicht verschwinden würde.
+Für eine neue Seite wie `/team/` ist `content/team/index.md` vorgesehen. Medien landen ohne eigene [Uploadordner](#uploadordner-festlegen) im Git-Projekt unter `static/media/` und sind als `/media/…` verfügbar. Der Editor baut den Ausgangsstand und den Vorschlag getrennt und prüft beide im vorhandenen Browser. Bei einem fehlerhaften Vorschlag oder fehlenden erwarteten URLs gibt es maximal einen automatischen Korrekturversuch im Aufruflimit. Ein fehlerhafter Vergleich blockiert die Übernahme. Das gilt auch, wenn eine bisher erzeugte HTML-Seite wie eine Schlagwortübersicht verschwinden würde.
 
 Die Website-CI baut nach dem Merge weiterhin selbst die auszuliefernde Website. Gleiche Hugo-Version, Einstellungen und Ausgabe mit der Vorschau ab.
 
 #### Theme als Git-Submodul
 
-Der Worker lädt Submodule unter `themes/` automatisch, sobald er ein Hugo-Projekt baut. Maßgeblich ist der im Website-Repository festgehaltene Commit des Themes. Die Adresse liest er aus `.gitmodules` im Stammverzeichnis des Repositorys, auch wenn ein Projektverzeichnis eingestellt ist. Eine Einstellung im Admin ist nicht nötig. Das Theme bleibt schreibgeschützt und ist für die KI nicht sichtbar.
+Der Worker lädt Submodule unter `themes/` automatisch, sobald er ein Hugo-Projekt baut. Maßgeblich ist der im Website-Repository festgehaltene Commit des Themes. Die Adresse liest er aus `.gitmodules` im Stammverzeichnis des Repositorys, auch wenn ein Projektverzeichnis eingestellt ist. Eine Einstellung im Admin ist nicht nötig. Das Theme bleibt schreibgeschützt. Bei der Projektanalyse kann die KI seine Textdateien lesen, um Shortcodes und Parameter im Memory festzuhalten. Auszüge gehen dabei an den Textdienst. Bei der späteren Bearbeitung einer Seite ist das Theme für die KI nicht sichtbar.
 
 | Ort des Themes | Zugriff |
 |---|---|
@@ -160,28 +160,34 @@ Aktiviere im **Textprofil** die Option **Unterstützt Bildeingaben (Vision)**, w
 
 Im Portal können Bearbeitende bis zu vier Standbilder (JPEG, PNG, WebP) pro Entwurf hochladen, auch bei Rückfragen und Korrekturen. Der Worker prüft die Bilder, korrigiert die Ausrichtung, begrenzt die lange Seite auf 1.536 Pixel und ersetzt das Original durch ein JPEG ohne Metadaten. Die Größenlimits für einzelne Dateien und den gesamten Entwurf gelten gemeinsam mit Website-Medien.
 
-Beim Speichern geht noch keine Anfrage an die KI. Bei der Bearbeitung erhält der Textdienst mit **jedem Modellaufruf** die geprüften Vorlagen in Upload-Reihenfolge. Das kann Kosten verursachen. Der Hub veranschlagt je Bild 2.048 Kontexttoken. Der tatsächliche Verbrauch hängt vom Modell ab. Prüfe vorab, welche Daten der Anbieter verarbeiten und speichern darf.
+Der Upload startet direkt nach der Auswahl. Dabei geht noch keine Anfrage an die KI. Bei der Bearbeitung erhält der Textdienst mit **jedem Modellaufruf** die geprüften Vorlagen in Upload-Reihenfolge. Das kann Kosten verursachen. Der Hub veranschlagt je Bild 2.048 Kontexttoken. Der tatsächliche Verbrauch hängt vom Modell ab. Prüfe vorab, welche Daten der Anbieter verarbeiten und speichern darf.
 
 Die Vorlagen bleiben außerhalb von Git, Website, Arbeitsverzeichnis des Runners und Bildgenerierungsdienst. Sie gehören zum privaten Entwurf in PostgreSQL und bleiben beim Zurücksetzen des Dialogs erhalten. Entferne sie einzeln oder verwirf den Entwurf. Nach erfolgreicher Übernahme über den Hub löscht er die Vorlagen automatisch. Bereits erstellte Backups bleiben davon unberührt.
 
 ## Medien in Auftragsentwürfen
 
 Unter **Bilder und Dokumente** kannst du mehrere JPEG-, PNG-, GIF-, WebP- und
-PDF-Dateien auswählen. Beim Speichern landen sie im privaten Auftragsentwurf.
-Die Inhaltsprüfung läuft im Editor-Worker. Lade die Seite anschließend neu.
-Du siehst eine Bildvorschau oder kannst das PDF herunterladen. Ergänze bei Bedarf
-eine Beschreibung und speichere erneut. Über **Beim Speichern entfernen** kannst
-du einzelne Dateien löschen. Das Verwerfen des Entwurfs löscht seine Medien.
+PDF-Dateien auswählen. Wähle vorher bei mehreren
+[Uploadordnern](#uploadordner-festlegen) die passende Ablage. Der Upload startet direkt
+nach der Auswahl und läuft im Hintergrund, während du weiterschreibst. Die Dateien landen im
+privaten Auftragsentwurf, ein Speichern ist dafür nicht nötig. Nach der Inhaltsprüfung im
+Editor-Worker erscheint automatisch eine Bildvorschau oder ein Link zum PDF. Ergänze bei
+Bedarf eine Beschreibung. Sie wird beim Start oder beim Speichern übernommen. **Entfernen**
+löscht eine Datei sofort. Das Verwerfen des Entwurfs löscht seine Medien.
 
-Der angezeigte Website-Pfad wie `/media/team-a38bf321fe7c2201.png` ist für die
+Bei Rückfragen und Korrekturen im laufenden Dialog gehen neue Dateien zusammen mit deiner
+Antwort an den Server. So bleibt ein bereits geprüfter Vorschlag unverändert, bis du
+antwortest. Ohne JavaScript überträgt der Browser Dateien beim Speichern oder Starten.
+
+Die angezeigte Ablage wie `/media/team-a38bf321fe7c2201.png` ist für die
 spätere Einbindung vorgesehen. Die private Vorschau ist nur mit Anmeldung, für
 die Person, die den Entwurf erstellt hat, und mit aktuellem Bearbeitungsrecht
-verfügbar. Der Website-Pfad selbst ist erst nach einer Veröffentlichung erreichbar.
+verfügbar. Der Website-Pfad selbst ist erst nach einer Veröffentlichung erreichbar. Eine Ablage unter `assets/…` ist kein Website-Pfad, siehe [Uploadordner](#uploadordner-festlegen).
 
 Die [Uploadgrenzen](setup.md#ki-editor) gelten für die Summe der vorhandenen
 und neuen Dateien nach dem Entfernen. Vermeide identische Dateinamen mit
-identischem Inhalt. Bei einem Fehler beim Speichern bleibt der bisherige
-Entwurf erhalten. Wähle die Dateien nach Korrektur erneut aus.
+identischem Inhalt. Bei einem Fehler bleibt der bisherige Entwurf erhalten, und keine
+Datei dieser Auswahl wird übernommen. Wähle die Dateien nach Korrektur erneut aus.
 
 Der Worker prüft Bildformat und Dekodierung mit Pillow. Die Grenzen sind
 16.384 Pixel je Kante, insgesamt 40 Millionen Pixel und 300 Einzelbilder.
@@ -192,15 +198,54 @@ nur Dateien aus vertrauenswürdigen Quellen. Nach fehlgeschlagener Prüfung
 entfernt der Worker den Dateiinhalt. Entferne den abgelehnten Eintrag aus
 dem Entwurf, bevor du die Datei erneut hochlädst.
 
+### Uploadordner festlegen
+
+Ohne weitere Angaben landen Uploads unter `/media/`. Eigene Ordner legst du im
+Quellrepository in der Datei `.statichub/uploads.yaml` fest. Bearbeitende wählen dann im
+Portal einen dieser Ordner anhand seines Titels. Freie Pfade können sie nicht eingeben.
+
+```yaml
+folders:
+  - title: Bilder für Inhaltsseiten
+    path: assets/images
+  - title: Dokumente
+    path: static/downloads
+```
+
+- Die Datei liegt im eingestellten **Projektverzeichnis**, ohne diese Einstellung im
+  Stammverzeichnis des Repositorys. Die Pfade gelten ab demselben Verzeichnis.
+- Der erste Eintrag ist vorausgewählt. Ist die Datei vorhanden, stehen nur ihre Ordner zur
+  Auswahl. Möchtest du `/media/` behalten, trage den Ordner ebenfalls ein, bei Hugo als
+  `static/media`.
+- Ein Ordner muss noch nicht existieren. Git legt ihn mit der ersten Datei an.
+- Bis zu 50 Ordner sind möglich. Erlaubt sind Buchstaben ohne Umlaute, Ziffern, Punkt,
+  Binde- und Unterstrich. Gesperrt sind versteckte Ordner, `api/`, `internal/` und Namen,
+  die auf Zugangsdaten hindeuten.
+
+| Projekttyp | Erlaubte Pfade |
+| --- | --- |
+| Statisches HTML, Individuell | Jeder Ordner im Projektverzeichnis |
+| StaticHub Templates | Unterhalb von `public/` |
+| Hugo | Unterhalb von `static/` oder `assets/` |
+
+Dateien unter `static/` haben bei Hugo eine eigene URL: Aus `static/downloads/plan.pdf` wird
+`/downloads/plan.pdf`. Dateien unter `assets/` verarbeitet Hugo selbst, etwa für verschiedene
+Bildgrößen. Sie haben keine eigene URL. Die KI bindet sie über vorhandene Shortcodes oder
+Vorlagen ein. Wähle `assets/…` deshalb nur, wenn dein Theme Bilder von dort lädt.
+
+Wiederhole nach jeder Änderung der Datei den [Git-Lesezugriff](#git-lesezugriff-prufen).
+Ist die Datei fehlerhaft, bricht die Prüfung ab und nennt `.statichub/uploads.yaml` mit dem
+Grund. [Generierte Bilder](#bilder-generieren) landen weiterhin unter `/media/`.
+
 ## Bilder generieren
 
 1. Gib die HTTPS-Basisadresse unter `STATICHUB_EDITOR_ENDPOINTS` frei, z. B. `https://api.openai.com/v1`. Das Bildprofil benötigt eine API mit `POST /images/generations` unterhalb dieser Basisadresse und genau einem Bild als `data[0].b64_json`. Der Worker lädt keine externen Bild-URLs nach.
 2. Trage unter **Bildprofile** den Modellnamen und bei Bedarf den API-Schlüssel ein. Wähle eine vom Modell unterstützte Kombination aus Qualität, Größe und PNG, WebP oder JPEG.
 3. Ordne im Quellrepository das Bildprofil zu und lege ein positives Monatslimit fest. Prüfe den Git-Zugang nach dem Speichern erneut.
-4. Aktiviere im Portal die Bildgenerierung für den Entwurf. Öffne **Ein Bild für diesen Entwurf generieren**. Gib einen englischen Bildprompt ein und klicke auf **Entwurf speichern und ein Bild anfordern**. Der Bilddienst erhält den Bildprompt und die Modellparameter. Die übrigen Entwurfsdaten und Uploads bleiben im Hub.
+4. Aktiviere im Portal die Bildgenerierung für den Entwurf. Öffne **Ein Bild für diesen Entwurf generieren**. Gib einen englischen Bildprompt ein und klicke auf **Bild jetzt anfordern**. Der Bilddienst erhält den Bildprompt und die Modellparameter. Die übrigen Entwurfsdaten und Uploads bleiben im Hub.
 5. Lade nach Abschluss die Seite neu. Das geprüfte Ergebnis erscheint als **KI-generiert** in der Medienliste. Den Bildprompt entfernt der Worker nach Abschluss aus der Warteschlange.
 
-**Entwurf speichern** allein löst keine Anfrage aus. Eine Bildanfrage kann Kosten
+**Für später speichern** allein löst keine Anfrage aus. Eine Bildanfrage kann Kosten
 verursachen. Prüfe vorab den Preis beim Anbieter. Während der Bearbeitung
 solltest du den Entwurf nicht ändern. Andernfalls kann das Bild nicht mehr
 zugeordnet werden, auch wenn bereits Kosten entstanden sind.

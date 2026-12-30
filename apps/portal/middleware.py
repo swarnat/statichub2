@@ -41,7 +41,7 @@ class EditorUploadLimit:
         if (
             request.method == "POST"
             and request.path_info.startswith("/domains/")
-            and request.path_info.endswith("/editor/")
+            and "/editor/" in request.path_info
         ):
             try:
                 length = int(request.META.get("CONTENT_LENGTH") or "0")

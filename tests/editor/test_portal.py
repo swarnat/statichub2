@@ -120,14 +120,44 @@ def test_browser_draft(live_server, client, site, data, javascript):
         expect(page.get_by_role("heading", name="KI-Editor")).to_be_visible()
         if javascript:
             page.evaluate("window.marker = 'edit'")
+        title = page.get_by_label("Titel der neuen Unterseite")
+        expect(title).to_be_hidden()
+        page.get_by_label("Keine Einschränkung").check()
+        expect(title).to_be_hidden()
+        expect(page.get_by_label("URL-Pfad")).to_be_hidden()
         page.get_by_label("Neue Unterseite", exact=True).check()
+        expect(title).to_be_visible()
+        expect(page.get_by_label("Welche Stelle?")).to_be_hidden()
         page.get_by_label("URL-Pfad").fill("/team/")
         page.get_by_label("Titel der neuen Unterseite").fill("Team")
         page.get_by_label("Was möchtest du ändern?").fill("Unser Team vorstellen")
         page.get_by_label("Dateien hinzufügen").set_input_files(
             {"name": "team.png", "mimeType": "image/png", "buffer": picture.getvalue()}
         )
-        page.get_by_role("button", name="Entwurf speichern").click()
+        if javascript:
+            # Ohne Speichern hochgeladen, die übrigen Eingaben bleiben stehen.
+            expect(page.get_by_text("Datei wird geprüft")).to_be_visible()
+            expect(title).to_have_value("Team")
+            page.get_by_label("Dateien hinzufügen").set_input_files(
+                {"name": "raus.png", "mimeType": "image/png", "buffer": picture.getvalue() + b"x"}
+            )
+            page.get_by_role("button", name="raus.png entfernen").click()
+            expect(page.get_by_text("raus.png")).to_have_count(0)
+            page.get_by_label("Dateien hinzufügen").set_input_files(
+                {"name": "falsch.svg", "mimeType": "image/svg+xml", "buffer": b"<svg/>"}
+            )
+            expect(page.locator("#editor-media [data-upload-status]")).to_contain_text(
+                "falsch.svg: Erlaubt sind"
+            )
+            page.route("**/editor/upload/media/", lambda route: route.abort())
+            page.get_by_label("Dateien hinzufügen").set_input_files(
+                {"name": "weg.png", "mimeType": "image/png", "buffer": picture.getvalue()}
+            )
+            expect(page.locator("#editor-media [data-upload-status]")).to_contain_text(
+                "Upload fehlgeschlagen"
+            )
+            page.unroute("**/editor/upload/media/")
+        page.get_by_role("button", name="Für später speichern").click()
         expect(page.locator(".messages")).to_contain_text("Entwurf gespeichert")
         if javascript:
             assert page.evaluate("window.marker") == "edit"

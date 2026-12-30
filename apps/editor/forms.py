@@ -34,7 +34,15 @@ class DraftForm(forms.ModelForm[EditDraft]):
         widgets: ClassVar[dict[str, forms.Widget]] = {
             "scope": forms.RadioSelect(),
             "path": forms.TextInput(attrs={"list": "editor-pages", "placeholder": "/kontakt/"}),
-            "instruction": forms.Textarea(attrs={"rows": 6}),
+            "instruction": forms.Textarea(
+                attrs={
+                    "rows": 7,
+                    "placeholder": (
+                        "Beschreibe in eigenen Worten, was sich ändern soll. Zum Beispiel: "
+                        "Ergänze die neuen Öffnungszeiten, Montag bis Freitag 9 bis 17 Uhr."
+                    ),
+                }
+            ),
         }
 
     def __init__(self, *args: Any, probe: RepositoryCheck, **kwargs: Any) -> None:
@@ -54,6 +62,7 @@ class DraftForm(forms.ModelForm[EditDraft]):
             if path not in self.probe.pages:
                 self.add_error("path", "Bitte eine vorhandene Seite auswählen.")
         elif data.get("scope") == EditDraft.Scope.NEW:
+            data["location"] = ""
             self._check_new(data, path)
         if data.get("scope") != EditDraft.Scope.NEW:
             data["title"] = ""
