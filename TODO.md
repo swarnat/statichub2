@@ -90,6 +90,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Separates Alpine-Deploy-Image mit versionierter Veröffentlichung und Tests beider Varianten
 - [ ] Nach dem Merge den Docker-Hub-Tag deploy-1 prüfen und mit einer Testdomain abnehmen (lokal kein Docker oder Live-LogLynx)
 - [x] Kopierbare GitLab-CI-Konfiguration mit frei wählbarem Ausgabeordner
+- [x] Baustellenseite mit Illustration auf registrierten Produktionsdomains bis zur ersten Live-Schaltung
 - [x] Caddy-Grundkonfiguration: statische Auslieferung nach registriertem Hostnamen
 - [x] Interner Freigabe-Endpunkt für On-Demand-TLS
 - [x] On-Demand-TLS im Container-Betrieb: Upstream-Host erlaubt, keine HTTPS-Weiterleitung für `/internal/tls/ask`

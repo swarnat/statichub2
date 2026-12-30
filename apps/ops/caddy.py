@@ -162,6 +162,21 @@ def _production_block(domain: Domain, opts: RenderOptions) -> str:
 	encode zstd gzip
 	root * {settings.CADDY_RELEASE_ROOT}/domains/{domain.uuid}/live
 	header X-Content-Type-Options nosniff
+	@unpublished {{
+		method GET HEAD
+		path / /index.html
+		not file {{
+			root {settings.CADDY_RELEASE_ROOT}/domains/{domain.uuid}
+			try_files /live/
+		}}
+	}}
+	handle @unpublished {{
+		root * {settings.CADDY_STATIC_ROOT}
+		rewrite * /ops/baustelle.html
+		header Cache-Control no-store
+		header X-Robots-Tag noindex
+		file_server
+	}}
 	handle /api/* {{
 		rewrite * /internal/functions{{uri}}
 		reverse_proxy {settings.DJANGO_UPSTREAM} {{

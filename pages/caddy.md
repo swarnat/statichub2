@@ -12,6 +12,12 @@ docker compose exec django python manage.py sync_caddy           # schreiben, mi
 
 Eine ungültige Konfiguration wird nie geschrieben, der laufende Stand bleibt dann unverändert. Mit `STATICHUB_CADDY_AUTO_SYNC=true` übernimmt Django Änderungen an Domains selbst, sobald sie gespeichert sind. Ein normales Website-Deployment löst nie einen Reload aus: Caddy liefert `domains/<uuid>/live` aus, und nur dieser Zeiger wechselt.
 
+## Vor der ersten Veröffentlichung
+
+Solange der Live-Zeiger fehlt, liefert Caddy auf der Produktionsdomain unter `/` und `/index.html` eine Baustellenseite mit HTTP 200 aus. Sie enthält keine externen Ressourcen. `noindex` weist Suchmaschinen an, die Seite nicht zu indexieren. `no-store` verhindert das Zwischenspeichern. Andere fehlende Dateien liefern weiterhin 404.
+
+Ein Draft bleibt bis zur Freigabe privat. Mit der ersten Live-Schaltung ersetzt die Website automatisch die Baustellenseite, ohne Caddy-Reload. Erscheint die Baustellenseite auf einer bereits veröffentlichten Domain, prüfe den Live-Zeiger und das Release-Volume.
+
 ## Was die Konfiguration enthält
 
 | Host | Verhalten |

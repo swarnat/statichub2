@@ -59,6 +59,7 @@ def _deploy(client: Client, token: str, data: bytes) -> Any:
 def caddy_port(tmp_path: Path, settings: Any, db: None) -> int:
     settings.RELEASE_ROOT = tmp_path / "releases"
     settings.CADDY_RELEASE_ROOT = str(settings.RELEASE_ROOT)
+    settings.CADDY_STATIC_ROOT = "/etc/caddy"
     settings.MIN_FREE_BYTES = 0
     return _free_port()
 
@@ -66,6 +67,7 @@ def caddy_port(tmp_path: Path, settings: Any, db: None) -> int:
 def _start_caddy(tmp_path: Path, port: int, release_root: Path) -> str:
     config = tmp_path / "caddy"
     config.mkdir()
+    shutil.copytree(ROOT / "apps/ops/static/ops", config / "ops")
     (config / "Caddyfile").write_text(render_caddyfile(RenderOptions(https=False, http_port=port)))
     name = f"statichub-test-{uuid.uuid4().hex[:8]}"
     release_root.mkdir(parents=True, exist_ok=True)
@@ -112,6 +114,22 @@ def _wait(port: int, host: str) -> None:
     pytest.fail("Caddy antwortet nicht")
 
 
+def _check_placeholder(port: int, host: str) -> None:
+    for path in ("/", "/index.html"):
+        status, body = _fetch(port, host, path)
+        assert status == 200
+        assert "Hier entsteht eine neue statische Webseite" in body
+        assert "<svg" in body
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/", headers={"Host": f"{host}:{port}"}, method="HEAD"
+    )
+    with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
+        assert response.headers["Cache-Control"] == "no-store"
+        assert response.headers["X-Robots-Tag"] == "noindex"
+    assert _fetch(port, host, "/fehlt")[0] == 404
+    assert _fetch(port, host, "/ops/baustelle.html")[0] == 404
+
+
 def test_two_sites_deploy_independently_on_one_caddy(
     caddy_port: int, tmp_path: Path, settings: Any, client: Client
 ) -> None:
@@ -127,15 +145,23 @@ def test_two_sites_deploy_independently_on_one_caddy(
 
     verein = Domain.objects.create(hostname="verein.example.de")
     shop_domain = Domain.objects.create(hostname="shop.example.de")
+    draft = Domain.objects.create(hostname="entwurf.example.de", mode=Domain.Mode.APPROVAL)
+    _, token_draft = DeployToken.issue(draft, "ci")
+    assert _deploy(client, token_draft, plain).status_code == 201
+    draft.refresh_from_db()
+    assert draft.draft_revision_id is not None
     _t1, token_verein = DeployToken.issue(verein, "ci")
     _t2, token_shop = DeployToken.issue(shop_domain, "ci")
 
-    assert _deploy(client, token_verein, plain).status_code == 201
     assert _deploy(client, token_shop, shop).status_code == 201
 
     name = _start_caddy(tmp_path, port, settings.RELEASE_ROOT)
     try:
         _wait(port, "verein.example.de")
+        _check_placeholder(port, draft.hostname)
+        _check_placeholder(port, verein.hostname)
+        assert _deploy(client, token_verein, plain).status_code == 201
+        assert "<h1>Willkommen</h1>" in _fetch(port, verein.hostname, "/")[1]
         status, body = _fetch(port, "verein.example.de", "/kontakt/")
         assert status == 200
         assert "<h1>Kontakt</h1>" in body
