@@ -16,18 +16,24 @@ Die Konfiguration pflegen Mitglieder mit dem Recht **Funktionen konfigurieren** 
 1. Für Formular-Mails zuerst unter **Einrichtung → Zustellprofile** Absender und Empfänger speichern. Für einen geschützten HTTP-Abruf unter **Secrets** ein Produktions-Secret anlegen.
 2. **E-Mail senden** oder **Daten von einem Ziel lesen** wählen. Der Assistent legt die Methode fest. Feldnamen mit Kommas trennen. Bei Formularen müssen Pflichtfelder und Antwortadresse in der Liste der erlaubten Felder stehen.
 3. Zugriff und Limits prüfen und speichern. Den angezeigten Pfad `/api/<UUID>` in die Website übernehmen, etwa als `action` des Formulars. Die UUID ersetzt keine Zugriffskontrolle.
-4. Website hochladen. **Bearbeiten** behält den Pfad bei, auch für frühere Endpunkte. Der optionale YAML-Import verwendet weiterhin explizite Pfade und aktualisiert passende Kombinationen aus Methode und Pfad.
+4. Bei geänderten Website-Dateien die Website hochladen. Bei reinen Konfigurationsänderungen **Konfiguration übernehmen** wählen. **Bearbeiten** behält den Pfad bei, auch für frühere Endpunkte. Der optionale YAML-Import verwendet weiterhin explizite Pfade und aktualisiert passende Kombinationen aus Methode und Pfad.
 
 Die JSON-Beispiele unten zeigen die gespeicherte Struktur. Im Assistenten genügen einzelne Angaben. Nur eine optionale feste HTTP-Vorschauantwort wird als JSON-Objekt eingegeben.
 
+## Konfiguration ohne Upload übernehmen
+
+Du hast die falsche Empfängeradresse hinterlegt? Speichere unter **Funktionen → Zustellprofile** das korrigierte Profil unter seinem bisherigen Namen. Prüfe oben die Liste der geänderten Endpunkte und Profile. **Konfiguration übernehmen** fasst alle ausstehenden Änderungen in einer neuen Revision zusammen. Die Website-Dateien bleiben unverändert. Dafür brauchst du weder einen Git-Push noch eine CI-Pipeline.
+
+- **Direktmodus** – Die neue Revision verwendet die Dateien des Live-Stands und geht sofort live. Dafür brauchst du zusätzlich zum Funktionsrecht das Freigaberecht.
+- **Freigabemodus** – Die neue Revision übernimmt die Dateien des aktiven Entwurfs. Wenn es keinen Entwurf gibt, verwendet sie die Live-Dateien. Der neue Entwurf durchläuft die reguläre Prüfung und Freigabe. Alte Vorschauzugänge gelten nicht mehr. Die Live-Website bleibt bis zur Freigabe unverändert.
+
+Der Knopf erscheint bei ausstehenden Änderungen, wenn es bereits eine Ausgangsrevision gibt und du die nötigen Rechte hast. Der erste Upload übernimmt die gespeicherten Einstellungen automatisch. Hat sich der angezeigte Stand inzwischen geändert, prüfe die aktuelle Liste erneut. Fehlende Zustellprofile oder nicht verfügbare Secrets und SMTP-Provider für aktive Endpunkte musst du vor dem Übernehmen korrigieren.
+
 ## Konfiguration gehört zur Revision
 
-Beim Upload speichert StaticHub den aktuellen Konfigurationsstand (Endpunkte und Zustellprofile, **keine Secret-Werte**) in der neuen Revision.
+Jede Revision hält ihre Endpunkte und Zustellprofile fest. Ein Rollback stellt die damaligen Dateien und die zugehörige Funktionskonfiguration gemeinsam wieder her. Die zuletzt im Portal gespeicherten Einstellungen bleiben zum Bearbeiten erhalten. Beim nächsten Upload werden sie wieder übernommen.
 
-- Eine Änderung im Portal wirkt mit dem **nächsten Upload**.
-- Ältere Revisionen behalten ihren Stand.
-- Ein **Rollback** stellt Dateien und die passende Endpunktkonfiguration gemeinsam wieder her.
-- Im Freigabemodus sperrt eine Konfigurationsänderung nach dem Upload die Freigabe des Drafts, bis neu hochgeladen wurde.
+Secret-Werte und SMTP-Zugangsdaten liegen außerhalb der Revision. Änderungen an bestehenden Zugangsdaten wirken sofort. Bereits eingereihte E-Mails behalten die beim Aufruf festgelegten Empfänger und Absender.
 
 Fehlen einer Revision heute Voraussetzungen (gelöschtes oder deaktiviertes Secret, fehlendes Zustellprofil, nicht mehr vorhandener Funktionstyp), lehnt der Rollback ab und nennt die Gründe. Mit „Fehlende Voraussetzungen ignorieren“ (Portal) oder `--allow-missing` (Kommandozeile) wird er trotzdem ausgeführt. Dasselbe gilt vor der Freigabe eines Drafts.
 
@@ -47,9 +53,9 @@ Absender, Empfänger und Ziel stehen **nie** im Request, sondern in Zustellprofi
 
 Unter **Einrichtung → SMTP-Provider** einen Namen vergeben und öffentlichen Servernamen, Port, Benutzername und Passwort eintragen. Der Worker verwendet STARTTLS auf 587 oder direktes TLS auf 465, prüft das Zertifikat und meldet sich erst nach der Verschlüsselung an. Für die Anmeldung druckbare ASCII-Zeichen verwenden. Interne Adressen sind gesperrt.
 
-Unter **Zustellprofile** den Provider auswählen, eine beim Anbieter freigeschaltete Absenderadresse und die Empfänger eintragen. Ein bestehender Profilname aktualisiert das Profil. Die Zuordnung gilt ab dem nächsten Upload. Ohne Auswahl gilt der Standardserver aus der Umgebung. Für die Besucheradresse das Antwortfeld verwenden.
+Unter **Zustellprofile** den Provider auswählen, eine beim Anbieter freigeschaltete Absenderadresse und die Empfänger eintragen. Ein bestehender Profilname aktualisiert das Profil. Die Zuordnung gilt ab der nächsten veröffentlichten Revision. Ohne Auswahl gilt der Standardserver aus der Umgebung. Für die Besucheradresse das Antwortfeld verwenden.
 
-Die Verbindungseinstellungen werden mit `STATICHUB_SECRETS_KEY` verschlüsselt. Revisionen und Jobs enthalten nur die Provider-ID. Zur Rotation alle Angaben unter demselben Namen erneut speichern. Das aktiviert den Provider sofort, auch für wartende Aufträge und alte Revisionen. Ein YAML-Import behält die Providerzuordnung bestehender Profile bei. Für einen Wechsel erst ab dem nächsten Upload einen neuen Namen vergeben. Deaktivieren sperrt den Versand sofort für künftige Verbindungsversuche. Bei einem gesperrten oder unlesbaren Provider scheitert die Zustellung ohne Ausweichen auf den Standardserver. In der Vorschau bleibt der Versand simuliert.
+Die Verbindungseinstellungen werden mit `STATICHUB_SECRETS_KEY` verschlüsselt. Revisionen und Jobs enthalten nur die Provider-ID. Zur Rotation alle Angaben unter demselben Namen erneut speichern. Das aktiviert den Provider sofort, auch für wartende Aufträge und alte Revisionen. Ein YAML-Import behält die Providerzuordnung bestehender Profile bei. Für einen Wechsel mit der nächsten Revision einen neuen Namen vergeben und diesen im Zustellprofil auswählen. Deaktivieren sperrt den Versand sofort für künftige Verbindungsversuche. Bei einem gesperrten oder unlesbaren Provider scheitert die Zustellung ohne Ausweichen auf den Standardserver. In der Vorschau bleibt der Versand simuliert.
 
 ## E-Mail (`send_mail.v1`)
 

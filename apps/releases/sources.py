@@ -219,6 +219,14 @@ def prepare(domain: Domain, root: Path) -> tuple[Config, Config]:
 
 
 def activate(domain: Domain, revision: Revision, *, rollback: bool) -> None:
+    if (
+        not rollback
+        and revision.configured_from_id
+        and revision.configured_from_id == domain.live_revision_id
+    ):
+        # Der Webroot bleibt identisch. Nur laufende Jobs entwerten, neuere Abrufe erhalten.
+        DataSchedule.objects.filter(domain=domain).update(generation=uuid.uuid4(), lease_until=None)
+        return
     domain.data_sources.filter(active=True).update(active=False)
     if not revision.source_ids:
         return

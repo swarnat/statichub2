@@ -13,7 +13,9 @@ from django.utils import timezone
 from apps.domains.models import DeployToken, Domain, DomainMembership
 from apps.editor.review import _render
 from apps.functions import ssrf
+from apps.functions.services import save_profile
 from apps.releases import refresh, services, sources, storage, templates
+from apps.releases.configuration import apply_configuration, plan
 from apps.releases.errors import ReleaseError
 from apps.releases.models import DataSource, Revision
 from apps.releases.provenance import original_matches
@@ -310,3 +312,27 @@ def test_redirect_requires_https(target, domain, monkeypatch):
         sources.fetch(source)
     first.assert_called_once()
     assert first.call_args.args[1] == {"Authorization": "Bearer local-fixture"}
+
+
+def test_apply_configuration_without_rendering(live, domain, api, admin_user, monkeypatch):
+
+    api.reset_mock()
+    domain.refresh_from_db()
+    source = domain.data_sources.get()
+    source.values = [{"cached": "newer"}]
+    source.save(update_fields=["values"])
+    save_profile(
+        admin_user, domain, name="kontakt", sender="from@example.org", recipients=["to@example.org"]
+    )
+    change = plan(domain)
+    assert change is not None
+    monkeypatch.setattr(templates, "install", Mock(side_effect=AssertionError))
+    new = apply_configuration(admin_user, domain, change.stamp)
+    assert new.configured_from == live
+    assert new.renderer_version == live.renderer_version
+    assert new.source_ids == live.source_ids
+    assert new.source_data == live.source_data
+    assert original_matches(new)
+    source.refresh_from_db()
+    assert source.values == [{"cached": "newer"}]
+    api.assert_not_called()

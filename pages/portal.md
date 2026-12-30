@@ -13,6 +13,7 @@ Jeder Benutzer sieht nur Domains, an denen er Mitglied ist. Plattform-Admins (Su
 | Bereich | Wer darf das |
 |---|---|
 | Domainliste und Revisionshistorie | jedes Mitglied der Domain |
+| [Funktionskonfiguration ohne Upload übernehmen](funktionen.md#konfiguration-ohne-upload-ubernehmen) | Funktionsrecht, im Direktmodus zusätzlich Freigaberecht, oder Plattform-Admins |
 | Revision live schalten (Rollback) | Mitglieder mit Recht „Release-Prüfung und Freigabe“ und Plattform-Admins |
 | Domain anlegen, Einstellungen, Mitglieder, Deploy-Tokens | nur Plattform-Admins |
 

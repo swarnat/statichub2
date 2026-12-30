@@ -10,11 +10,14 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
+from apps.domains.models import Domain
 from apps.functions import routes, services
 from apps.functions.errors import FunctionError
 from apps.functions.models import DeliveryProfile, FunctionAudit, FunctionEndpoint, Secret
 from apps.functions.registry import get_type
 from apps.functions.secrets import delete_secret, set_secret, set_secret_enabled
+from apps.releases.configuration import apply_configuration
+from apps.releases.errors import ReleaseError
 
 from .function_forms import EndpointForm, ProviderForm
 from .views import _domain_for, _done, _render_tab, portal_view
@@ -212,4 +215,31 @@ def provider_toggle(request: HttpRequest, domain_uuid: uuid.UUID, pk: int) -> Ht
     messages.success(
         request, "SMTP-Provider aktiviert." if provider.enabled else "SMTP-Provider deaktiviert."
     )
+    return _done(request, domain, "functions")
+
+
+@portal_view
+@require_POST
+def configuration_apply(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
+    domain = _domain_for(request, domain_uuid)
+    try:
+        revision = apply_configuration(
+            cast(User, request.user), domain, request.POST.get("stamp", "")
+        )
+    except ReleaseError as exc:
+        messages.error(request, str(exc))
+    except OSError:
+        messages.error(
+            request, "Fehler beim Zugriff auf den Release-Speicher. Bitte den Stand prüfen."
+        )
+    else:
+        if revision.domain.mode == Domain.Mode.DIRECT:
+            messages.success(
+                request, f"Konfiguration übernommen. Revision {revision.number} ist live."
+            )
+        else:
+            messages.success(
+                request,
+                f"Konfiguration übernommen. Entwurf {revision.number} steht zur Prüfung bereit.",
+            )
     return _done(request, domain, "functions")

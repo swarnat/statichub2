@@ -178,6 +178,7 @@ Qualitätsvorgaben für jede Etappe:
 - [x] Kurze Datenbanktransaktionen
 - [x] Secrets pro Domain und Umgebung verschlüsselt, Schlüssel getrennt von DB und Repo
 - [x] Klare Fehler bei fehlenden, fehlerhaften oder deaktivierten Secret-Referenzen, ohne Wertausgabe
+- [x] Funktionskonfiguration ohne Upload mit denselben Dateien als neue Live-Revision oder neuen Entwurf übernehmen
 - [x] Konfigurationsstand wird pro Revision gespeichert, ältere Revisionen behalten ihren Stand
 - [x] Rollback meldet fehlende Laufzeitvoraussetzungen klar
 - [x] Optionale `routes.yaml`: Import validiert und autorisiert, CI-Identität darf nichts davon ändern

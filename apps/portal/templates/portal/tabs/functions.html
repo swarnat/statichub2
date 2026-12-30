@@ -43,6 +43,38 @@
       </form>
     </section>
   {% else %}
+    {% if config_plan.changed %}
+      <section class="fn-panel" aria-labelledby="config-changes">
+        <h3 id="config-changes">Änderungen übernehmen</h3>
+        <p>Alle gespeicherten Änderungen an Endpunkten und Zustellprofilen werden zusammen übernommen. Die Dateien bleiben unverändert.</p>
+        <ul>
+          {% for item in config_plan.changes %}<li>{{ item }}</li>{% endfor %}
+        </ul>
+        {% if config_plan.direct %}
+          <p>Aus Live-Revision {{ config_plan.base.number }} entsteht eine neue Revision, die <strong>sofort live</strong> geht.</p>
+        {% elif config_plan.from_draft %}
+          <p>Ein neuer Entwurf ersetzt Entwurf {{ config_plan.base.number }} mit denselben Dateien. Vorschauzugänge und Prüfung starten neu. Die Live-Website bleibt unverändert.</p>
+        {% else %}
+          <p>Aus Live-Revision {{ config_plan.base.number }} entsteht ein neuer Entwurf. Die Live-Website bleibt bis zur Freigabe unverändert.</p>
+        {% endif %}
+        {% if not config_plan.direct or can_review %}
+          <form method="post"
+                action="{% url 'portal:fn_configuration_apply' domain.uuid %}"
+                hx-post="{% url 'portal:fn_configuration_apply' domain.uuid %}"
+                hx-target="#domain-content">
+            {% csrf_token %}
+            <input type="hidden" name="stamp" value="{{ config_plan.stamp }}">
+            <button type="submit">Konfiguration übernehmen</button>
+          </form>
+        {% else %}
+          <p class="muted">Für die sofortige Live-Schaltung ist zusätzlich das Freigaberecht erforderlich.</p>
+        {% endif %}
+      </section>
+    {% elif not config_plan %}
+      <p class="muted">Beim ersten Upload wird die gespeicherte Konfiguration automatisch übernommen.</p>
+    {% else %}
+      <p class="muted">Die Konfiguration entspricht {% if config_plan.from_draft %}Entwurf{% else %}Live-Revision{% endif %} {{ config_plan.base.number }}.</p>
+    {% endif %}
     <h3>Neue Funktion · Schritt 1 von 2</h3>
     {% if not profiles %}<p class="muted">Für E-Mails zuerst unter „Einrichtung“ ein Zustellprofil anlegen.</p>{% endif %}
     <div class="fn-grid">
@@ -57,7 +89,6 @@
       {% endfor %}
     </div>
     <h3>Endpunkte</h3>
-    <p class="muted">Änderungen an Endpunkten und Profilen gelten ab dem nächsten Upload. Beim Rollback gilt der damalige Stand.</p>
     <p>Live · {% if live_paths %}<code>{{ live_paths|join:", " }}</code>{% else %}keine Endpunkte{% endif %}</p>
     <div class="fn-scroll">
       <table>

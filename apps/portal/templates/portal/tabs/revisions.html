@@ -19,6 +19,7 @@
           <tr>
             <th scope="row">
               {{ rev.number }}
+              {% if rev.configured_from_id %}· Funktionskonfiguration{% endif %}
               {% if rev.refreshed_from_id %}· Datenaktualisierung{% endif %}
             </th>
             <td><span class="badge badge-{% if state == 'live' %}live{% elif state == 'draft' %}draft{% else %}old{% endif %}">{{ state }}</span></td>

@@ -116,6 +116,10 @@ StaticHub speichert identische Dateien als Hardlinks im selben Release-Volume. N
 
 Dateien im Release-Volume niemals von Hand bearbeiten. Eine Änderung am gemeinsamen Inode würde mehrere historische Stände derselben Domain betreffen. Für Änderungen immer ein neues Archiv hochladen. Der Platz für Upload und Entpacken wird weiterhin benötigt. Das Volume muss Hardlinks und atomare Umbenennungen unterstützen.
 
+## Änderungen ohne neue Dateien
+
+Unter [Funktionen → Konfiguration übernehmen](funktionen.md#konfiguration-ohne-upload-ubernehmen) kannst du Endpunkte und Zustellprofile ohne erneuten Upload aktualisieren. Die Historie kennzeichnet diese Revisionen als **Funktionskonfiguration**. Sie verweisen auf dieselben Dateien wie ihre Ausgangsrevision. Templates werden dabei nicht neu gerendert und Datenquellen nicht erneut abgerufen.
+
 ## Rollback
 
 ```bash

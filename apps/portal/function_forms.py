@@ -91,7 +91,7 @@ class EndpointForm(forms.Form):
         label="Maximale Anfragegröße in Byte", initial=65536, min_value=100, max_value=1048576
     )
     enabled = forms.BooleanField(
-        label="Beim nächsten Upload aktivieren", required=False, initial=True
+        label="In der nächsten Revision aktivieren", required=False, initial=True
     )
 
     def __init__(

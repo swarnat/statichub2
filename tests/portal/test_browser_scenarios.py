@@ -4,6 +4,7 @@ Die Datenbank wird vor dem Browserstart vorbereitet und erst nach dessen Ende ge
 die synchrone Playwright-API in einem Event-Loop läuft, in dem Django keine DB-Zugriffe erlaubt.
 """
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,6 +12,7 @@ from django.contrib.auth import get_user_model
 from playwright.sync_api import Dialog, Page, expect, sync_playwright
 
 from apps.domains.models import Domain, DomainMembership
+from tests.functions.conftest import deploy, mail_endpoint
 
 pytestmark = pytest.mark.browser
 
@@ -108,3 +110,31 @@ def test_portal_interactions_in_a_real_browser(scenario: dict[str, Any], live_se
 
     assert violations == []  # die strikte CSP wurde nie verletzt
     assert not DomainMembership.objects.filter(domain=domain).exists()
+
+
+@pytest.mark.parametrize("javascript", [True, False])
+def test_configuration_without_upload(
+    scenario: dict[str, Any], live_server: Any, settings: Any, tmp_path: Path, javascript: bool
+) -> None:
+    settings.RELEASE_ROOT = tmp_path / "releases"
+    settings.MIN_FREE_BYTES = 0
+    domain = scenario["domain"]
+    mail_endpoint(scenario["admin"], domain)
+    original = deploy(domain)
+    base = f"http://{HOST}:{live_server.thread.port}"
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(args=[f"--host-resolver-rules=MAP {HOST} 127.0.0.1"])
+        page = browser.new_page(java_script_enabled=javascript)
+        _login(page, base)
+        page.goto(f"{base}/domains/{domain.uuid}/functions/")
+        page.get_by_role("link", name="Bearbeiten", exact=True).click()
+        page.get_by_label("Betreff").fill("Korrigiert")
+        page.get_by_role("button", name="Endpunkt speichern").click()
+        expect(page.get_by_text("Geändert · POST /api/contact")).to_be_visible()
+        page.get_by_role("button", name="Konfiguration übernehmen").click()
+        expect(page.locator(".messages")).to_contain_text("Revision 2 ist live")
+        expect(page.get_by_role("button", name="Konfiguration übernehmen")).to_have_count(0)
+        browser.close()
+    domain.refresh_from_db()
+    assert domain.live_revision.configured_from == original
+    assert domain.live_revision.config_snapshot["endpoints"][0]["config"]["subject"] == "Korrigiert"

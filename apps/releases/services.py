@@ -39,7 +39,11 @@ from .inventory import analyze_site
 from .models import DeploymentJob, ReleaseEvent, Revision, RevisionReport
 
 logger = logging.getLogger(__name__)
-PUBLICATIONS = (ReleaseEvent.Action.UPLOAD_LIVE, ReleaseEvent.Action.APPROVED)
+PUBLICATIONS = (
+    ReleaseEvent.Action.UPLOAD_LIVE,
+    ReleaseEvent.Action.CONFIG_LIVE,
+    ReleaseEvent.Action.APPROVED,
+)
 _CHUNK = 1024 * 1024
 
 
@@ -232,13 +236,22 @@ def enqueue_review(domain_id: int, revision_id: int) -> None:
     enqueue(Domain.objects.get(pk=domain_id), Revision.objects.get(pk=revision_id))
 
 
-def set_draft(domain: Domain, revision: Revision, actor_token: DeployToken | None) -> None:
+def set_draft(
+    domain: Domain,
+    revision: Revision,
+    actor_token: DeployToken | None,
+    *,
+    actor_user: User | None = None,
+) -> None:
     previous = domain.draft_revision
     domain.draft_revision = revision
     domain.save(update_fields=["draft_revision"])
     ReleaseEvent.objects.create(
         domain=domain,
-        action=ReleaseEvent.Action.UPLOAD_DRAFT,
+        action=ReleaseEvent.Action.CONFIG_DRAFT
+        if revision.configured_from_id
+        else ReleaseEvent.Action.UPLOAD_DRAFT,
+        actor_user=actor_user,
         revision=revision,
         previous_revision=previous,
         actor_token=actor_token,
@@ -386,7 +399,10 @@ def review_blockers(domain: Domain, draft: Revision, baseline: Revision | None) 
     """Gründe, die eine Freigabe sperren. Der visuelle Review ergänzt hier seine Prüfungen."""
     blockers: list[str] = []
     if draft.config_snapshot != current_config_snapshot(domain):
-        blockers.append("Die Funktionskonfiguration hat sich seit dem Upload geändert.")
+        blockers.append(
+            "Die Funktionskonfiguration hat sich geändert. Unter „Funktionen“ "
+            "die Konfiguration übernehmen und den neuen Entwurf prüfen."
+        )
     blockers.extend(_extra_blockers(domain, draft, baseline))
     return blockers
 
