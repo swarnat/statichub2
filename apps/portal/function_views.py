@@ -19,6 +19,7 @@ from apps.functions.secrets import delete_secret, set_secret, set_secret_enabled
 from apps.releases.configuration import apply_configuration
 from apps.releases.errors import ReleaseError
 
+from .feedback import log_action, report
 from .function_forms import EndpointForm, ProviderForm
 from .views import _domain_for, _done, _render_tab, portal_view
 
@@ -59,6 +60,7 @@ def endpoint_save(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
                 enabled=values["enabled"],
             )
         except FunctionError as exc:
+            log_action(request, exc)
             form.add_error(None, _problem(exc))
         else:
             messages.success(
@@ -102,7 +104,7 @@ def profile_save(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
             enabled=request.POST.get("enabled") == "on",
         )
     except FunctionError as exc:
-        messages.error(request, _problem(exc))
+        report(request, exc, _problem(exc))
     else:
         messages.success(request, "Zustellprofil gespeichert.")
     return _done(request, domain, "functions")
@@ -134,7 +136,7 @@ def secret_set(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
             request.POST.get("value", ""),
         )
     except FunctionError as exc:
-        messages.error(request, _problem(exc))
+        report(request, exc, _problem(exc))
     else:
         messages.success(request, "Secret gespeichert. Der Wert wird nicht mehr angezeigt.")
     response = _done(request, domain, "functions")
@@ -168,7 +170,7 @@ def routes_import(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     try:
         result = routes.import_routes(request.user, domain, request.POST.get("routes", ""))  # type: ignore[arg-type]
     except FunctionError as exc:
-        messages.error(request, _problem(exc))
+        report(request, exc, _problem(exc))
     else:
         messages.success(
             request,
@@ -190,6 +192,7 @@ def provider_save(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
         try:
             services.save_provider(user, domain, values.pop("name"), values)
         except FunctionError as exc:
+            log_action(request, exc)
             form.add_error(None, _problem(exc))
         else:
             messages.success(request, "SMTP-Provider gespeichert und aktiviert.")
@@ -227,10 +230,10 @@ def configuration_apply(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpRes
             cast(User, request.user), domain, request.POST.get("stamp", "")
         )
     except ReleaseError as exc:
-        messages.error(request, str(exc))
-    except OSError:
-        messages.error(
-            request, "Fehler beim Zugriff auf den Release-Speicher. Bitte den Stand prüfen."
+        report(request, exc)
+    except OSError as exc:
+        report(
+            request, exc, "Fehler beim Zugriff auf den Release-Speicher. Bitte den Stand prüfen."
         )
     else:
         if revision.domain.mode == Domain.Mode.DIRECT:

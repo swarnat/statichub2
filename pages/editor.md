@@ -87,7 +87,17 @@ Mit **KI-Analyse bei Strukturänderungen** prüft der Worker bei jeder Git-Lesep
 
 ### Hugo-Projekte
 
-Der Dienst `editor-hugo` nutzt Hugo Extended 0.152.2 ohne Netzwerk. Er braucht ein eigenständig baubares Projekt mit lokalen Layouts und optional einem Theme. Das Theme kann eingecheckt oder als [Git-Submodul](#theme-als-git-submodul) unter `themes/` eingebunden sein. Hugo-Module und npm-Builds werden nicht nachgeladen. Je Stand sind höchstens 90 MiB und 20.000 Dateien vorgesehen. Sowohl die Seitenliste als auch der Build haben jeweils 60 Sekunden Zeit.
+Der Dienst `editor-hugo` nutzt Hugo Extended 0.152.2 ohne Netzwerk. Er braucht ein eigenständig baubares Projekt mit lokalen Layouts und optional einem Theme. Das Theme kann eingecheckt oder als [Git-Submodul](#theme-als-git-submodul) unter `themes/` eingebunden sein. Hugo-Module und npm-Builds werden nicht nachgeladen. Je Stand sind höchstens 90 MiB und 20.000 Dateien vorgesehen. Sowohl die Seitenliste als auch der Build haben jeweils 120 Sekunden Zeit. Viele Bildgrößen verlängern den Build.
+
+Scheitert ein Build, nennt die Leseprüfung die Ursache:
+
+| Meldung | Vorgehen |
+|---|---|
+| Nach 120 Sekunden abgebrochen | Bei `editor-hugo` in der Compose-Datei `cpus` auf `2.0` erhöhen, sofern der Server genug Kerne hat, oder weniger Bilder verarbeiten lassen |
+| Abgelehnt | Hugo-Ausgabe mit `docker compose logs --tail 100 editor-hugo` ansehen |
+| Vom System beendet | `mem_limit` von `editor-hugo` erhöhen |
+| Überschreitet das Limit | Ausgabe auf höchstens 90 MiB und 20.000 Dateien verkleinern |
+| Dienst nicht erreichbar | `docker compose ps editor-hugo` prüfen, alle Editor-Dienste auf dieselbe Image-Version bringen |
 
 Die Seitenauswahl entsteht aus dem Abgleich von `hugo list all` mit der HTML-Ausgabe. Wähle eine veröffentlichte Inhaltsseite mit Quelldatei in `content/`. Auch eine im Frontmatter festgelegte URL wird berücksichtigt. Automatisch erzeugte Übersichtsseiten ohne eigene Inhaltsdatei werden im Browservergleich berücksichtigt. Die Bearbeitung gemeinsamer Vorlagen gelingt über **Keine Einschränkung**. Neben Inhalten sind passende Quellen in `layouts/`, `assets/`, `static/`, `data/` und `i18n/` bearbeitbar. Die Build-Konfiguration bleibt schreibgeschützt.
 

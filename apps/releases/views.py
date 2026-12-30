@@ -11,6 +11,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.domains.models import DeployToken
+from config.errorlog import log_failure
 
 from .errors import ReleaseError
 from .jobs import enqueue
@@ -62,6 +63,7 @@ def create_deployment(request: HttpRequest) -> JsonResponse:
             )
         result = accept_upload(token, stream, meta, content_length)
     except ReleaseError as exc:
+        log_failure(logger, exc, "Upload für %s abgelehnt", token.domain, level=logging.WARNING)
         return _error(exc.status, exc.code, str(exc))
     return JsonResponse(result_data(result), status=201 if result.created else 200)
 

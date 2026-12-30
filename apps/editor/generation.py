@@ -1,6 +1,7 @@
 """Kontingent und Übernahme generierter Bilder außerhalb des HTTP-Requests."""
 
 # Nur Fehlerklasse des begrenzten Medienprüfers.
+import logging
 from datetime import timedelta
 from subprocess import SubprocessError  # nosec B404
 from uuid import UUID
@@ -14,6 +15,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from apps.domains.permissions import DomainPermission, has_domain_permission
+from config.errorlog import log_failure
 
 from .image_api import ImageError, UncertainImageError, request_image
 from .media import inspect_payload, make_upload
@@ -26,6 +28,8 @@ from .models import (
     RepositoryCheck,
     SourceRepository,
 )
+
+logger = logging.getLogger(__name__)
 
 MAX_PROMPT = 8000
 
@@ -185,6 +189,7 @@ def run_next_image() -> bool:
         try:
             generate_image(job.draft, job.call_id, prompt=job.prompt, filename="image")
         except ImageError as exc:
+            log_failure(logger, exc, "Bildanfrage %s", job.pk)
             error = str(exc)
     ImageRequest.objects.filter(pk=job.pk, started=job.started).update(
         finished=timezone.now(), prompt="", error=error

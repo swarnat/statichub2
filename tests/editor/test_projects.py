@@ -242,6 +242,65 @@ def test_removed_taxonomy_blocks_review(hugo_socket):
         review.hugo_sites(EditRun(), base, {ROOM: HOTEL[ROOM]})
 
 
+@pytest.fixture
+def fake_hugo(tmp_path, monkeypatch):
+    def install(script):
+        binary = tmp_path / "fake-hugo"
+        binary.write_text(f"#!/bin/sh\n{script}\n")
+        binary.chmod(0o700)
+        monkeypatch.setattr(hugo, "BINARY", str(binary))
+
+    return install
+
+
+@pytest.mark.parametrize(
+    ("script", "message", "logged"),
+    [
+        ("echo 'langsames Bild' >&2; exec /bin/sleep 20", "120 Sekunden", "langsames Bild"),
+        ("kill -9 $$", "zu wenig Speicher", "Exit-Code -9"),
+        ("echo 'ERROR im Theme' >&2; exit 1", "Hugo-Build abgelehnt", "hugo: ERROR im Theme"),
+        ("echo zu viel", "überschreitet das Limit", "OutputLimitError"),
+        ("echo path; echo x", "logs editor-hugo", "KeyError"),
+    ],
+)
+def test_hugo_failures_are_specific_and_logged(
+    hugo_socket, fake_hugo, monkeypatch, caplog, script, message, logged
+):
+    fake_hugo(script)
+    monkeypatch.setattr(hugo, "TIMEOUT", 1)
+    if "viel" in script:
+        monkeypatch.setattr(hugo, "MAX_LIST", 3)
+    with pytest.raises(HarnessError, match=message):
+        hugo.build(HOTEL)
+    assert logged in caplog.text
+
+
+def test_hugo_service_unavailable(settings, tmp_path):
+    settings.HUGO_SOCKET = str(tmp_path / "fehlt.sock")
+    with pytest.raises(HarnessError, match="nicht erreichbar"):
+        hugo.build(HOTEL)
+
+
+def test_hugo_error_text_is_logged(hugo_socket, caplog):
+    files = HOTEL | {"layouts/index.html": b'{{ partial "fehlt.html" . }}'}
+    with pytest.raises(hugo.InvalidBuildError, match="abgelehnt"):
+        hugo.build(files)
+    assert 'partial "fehlt.html" not found' in caplog.text
+    # Der temporäre Projektpfad entfällt
+    assert '"src/layouts/index.html' in caplog.text
+
+
+def test_failed_check_is_logged(site, project, monkeypatch, caplog):
+    monkeypatch.setattr(
+        worker, "inspect_site", Mock(side_effect=HarnessError(hugo.REASONS["timeout"]))
+    )
+    worker.enqueue_checks(SourceRepository.objects.all())
+    assert worker.run_next_job()
+    error = RepositoryCheck.objects.get().error
+    assert "120 Sekunden" in error
+    assert error in caplog.text
+
+
 def test_invalid_hugo(hugo_socket, monkeypatch):
     with pytest.raises(HarnessError, match="Hugo-Build"):
         hugo.build(HOTEL | {"hugo.toml": b"[]["})

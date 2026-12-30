@@ -322,6 +322,8 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Hugo-Test mit echtem Textmodell nach Wiederherstellung des KI-Servers erfolgreich wiederholen.
 - [x] Projektanalyse mit AGENTS.md und README.md starten und weitere Quellen über begrenzte Lesewerkzeuge erkunden. Erkennung eines eigenen Generators mit Qwen getestet.
 - [x] Hugo-Themes als Git-Submodul am festgehaltenen Commit laden. Token nur für den eigenen Git-Server, Archivinhalt gegen Objekt-IDs geprüft.
+- [x] Hugo-Zeitlimit auf 120 Sekunden erhöhen, Ursachen einzeln melden und Hugo-Ausgabe im Docker-Log zeigen.
+- [x] Abgefangene Fehler aller Dienste und Serverfehler des Portals ins Docker-Log schreiben.
 - [ ] Praktische Abnahme mit einem Hugo-Repository samt Theme-Submodul, auch mit privatem Theme.
 - [ ] Abnahme am tatsächlichen Hotel-Repository inklusive CI-Ausgabe und Vergleich der Hugo-Version.
 - [x] PR #33 · Auch entfallene generierte Hugo-Seiten sperren, Git-Dateiauswahl und Textprüfung auslagern und HTML-Endungen zentral halten.

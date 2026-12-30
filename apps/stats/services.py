@@ -1,5 +1,6 @@
 """Statistik pro Domain: Rechteprüfung zuerst, dann Cache, dann LogLynx."""
 
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -11,9 +12,12 @@ from django.core.exceptions import PermissionDenied
 
 from apps.domains.models import Domain
 from apps.domains.permissions import DomainPermission, has_domain_permission
+from config.errorlog import log_failure
 
 from . import client
 from .chart import Chart, build_chart
+
+logger = logging.getLogger(__name__)
 
 _MAX_PATHS = 10
 _MAX_BUCKETS = 31
@@ -174,7 +178,8 @@ def domain_stats(user: User, domain: Domain, period: str) -> StatsResult:
         summary = _clean_summary(client.summary(domain.hostname, hours))
         rows = _bucket(client.timeline(domain.hostname, hours), hours)
         paths = _paths(domain.hostname, hours)
-    except client.StatsUnavailableError:
+    except client.StatsUnavailableError as exc:
+        log_failure(logger, exc, "Statistik nicht verfügbar")
         return StatsResult("unavailable", period)
     result = StatsResult(
         "ok",

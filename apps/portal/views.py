@@ -49,6 +49,7 @@ from apps.releases.services import PUBLICATIONS, approve_draft, discard_draft, r
 from apps.reviews import services as review_services
 from apps.reviews.models import ReviewJob, ReviewPage, ReviewShot
 
+from .feedback import report
 from .forms import (
     DomainCreateForm,
     DomainSettingsForm,
@@ -232,13 +233,14 @@ def rollback(
             allow_missing=request.POST.get("allow_missing") == "1",
         )
     except MissingPrerequisitesError as exc:
-        messages.error(
+        report(
             request,
+            exc,
             f"{exc} Zum Aktivieren trotzdem die Option „Fehlende Voraussetzungen ignorieren“ "
             "setzen und erneut ausführen.",
         )
     except ReleaseError as exc:
-        messages.error(request, str(exc))
+        report(request, exc)
     else:
         messages.success(request, f"Revision {revision.number} ist jetzt live.")
     return _done(request, domain, "revisions")
@@ -447,7 +449,7 @@ def draft_approve(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     try:
         approve_draft(request.user, domain, draft, baseline)  # type: ignore[arg-type]
     except ReleaseError as exc:
-        messages.error(request, str(exc))
+        report(request, exc)
     else:
         messages.success(request, f"Revision {draft.number} wurde freigegeben und ist jetzt live.")
     return _done(request, domain, "preview")
@@ -465,7 +467,7 @@ def draft_discard(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     try:
         discard_draft(request.user, domain, draft)  # type: ignore[arg-type]
     except ReleaseError as exc:
-        messages.error(request, str(exc))
+        report(request, exc)
     else:
         messages.success(request, f"Revision {draft.number} wurde verworfen.")
     return _done(request, domain, "preview")
@@ -597,7 +599,7 @@ def review_confirm(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse
     try:
         urls = review_services.confirm_unexpected(request.user, job)  # type: ignore[arg-type]
     except ReleaseError as exc:
-        messages.error(request, str(exc))
+        report(request, exc)
     else:
         messages.success(request, f"{len(urls)} unerwartete Änderung(en) bestätigt.")
     return _done(request, domain, "review")
@@ -611,7 +613,7 @@ def review_rerun(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     try:
         review_services.rerun(request.user, job)  # type: ignore[arg-type]
     except ReleaseError as exc:
-        messages.error(request, str(exc))
+        report(request, exc)
     else:
         messages.success(request, "Der Review wurde neu eingereiht.")
     return _done(request, domain, "review")

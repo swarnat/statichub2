@@ -2,6 +2,7 @@
 
 import difflib
 import json
+import logging
 import uuid
 from datetime import timedelta
 
@@ -14,6 +15,7 @@ from django.utils import timezone
 from apps.domains.permissions import DomainPermission, has_domain_permission
 from apps.functions.crypto import decrypt, encrypt
 from apps.functions.errors import FunctionError
+from config.errorlog import log_failure
 
 from . import runner, text_api
 from .budget import DEFAULT_FACTOR
@@ -38,6 +40,8 @@ from .models import (
 from .runs import allowance, configuration
 from .trace import Trace
 from .workspace import MANIFEST, source_path
+
+logger = logging.getLogger(__name__)
 
 MAX_DIFF = 2 * 1024 * 1024
 
@@ -177,7 +181,10 @@ class Gateway:
             )
         except UncertainImageError as exc:
             raise HarnessError(str(exc)) from exc
-        except ImageError:
+        except ImageError as exc:
+            log_failure(
+                logger, exc, "Bilderzeugung in Bearbeitung %s", self.run.pk, level=logging.WARNING
+            )
             self.images = False
             return {"error": "Image generation unavailable. Do not retry. Ask the user if needed."}
         return {"url": item.path, "width": item.width, "height": item.height, "type": item.mime}
@@ -342,9 +349,10 @@ def _execute(run: EditRun) -> None:
 @transaction.atomic
 def _claim_run() -> EditRun | None:
     now = timezone.now()
-    EditRun.objects.filter(
+    if stale := EditRun.objects.filter(
         state=EditRun.State.RUNNING, heartbeat__lt=now - timedelta(minutes=20)
-    ).update(state=EditRun.State.FAILED, error="Bearbeitung unterbrochen. Bitte neu starten.")
+    ).update(state=EditRun.State.FAILED, error="Bearbeitung unterbrochen. Bitte neu starten."):
+        logger.error("%s KI-Bearbeitung(en) nach 20 Minuten ohne Lebenszeichen beendet", stale)
     run = (
         EditRun.objects.select_related("draft", "draft__author", "draft__domain")
         .select_for_update(skip_locked=True, of=("self",))
@@ -364,17 +372,19 @@ def run_next_edit() -> bool:
     run = _claim_run()
     if not run:
         return False
+    failure: Exception
     try:
         _execute(run)
     except (GitError, HarnessError) as exc:
-        error = str(exc)
-    except FunctionError:
-        error = "Zwischenstand nicht verfügbar. Secret-Schlüssel prüfen."
-    except ValidationError:
-        error = "Medien oder Bearbeitungsbereich prüfen."
-    except (OSError, ValueError, TypeError, KeyError, RecursionError):
-        error = "Editor nicht erreichbar oder ungültiger Vorschlag."
+        failure, error = exc, str(exc)
+    except FunctionError as exc:
+        failure, error = exc, "Zwischenstand nicht verfügbar. Secret-Schlüssel prüfen."
+    except ValidationError as exc:
+        failure, error = exc, "Medien oder Bearbeitungsbereich prüfen."
+    except (OSError, ValueError, TypeError, KeyError, RecursionError) as exc:
+        failure, error = exc, "Editor nicht erreichbar oder ungültiger Vorschlag."
     else:
         return True
+    log_failure(logger, failure, "KI-Bearbeitung %s", run.pk)
     _active(run).update(state=EditRun.State.FAILED, error=error)
     return True

@@ -7,6 +7,7 @@
 """
 
 import json
+import logging
 import smtplib
 import socket
 from dataclasses import dataclass
@@ -15,11 +16,15 @@ from typing import Any
 
 from django.conf import settings
 
+from config.errorlog import log_failure
+
 from . import crypto
 from .errors import FunctionError, UpstreamError
 from .models import SMTPProvider
 from .ssrf import resolve_public
 from .tls import strict_context
+
+logger = logging.getLogger(__name__)
 
 SENT = "sent"
 FAILED = "failed"  # eindeutig, endgültig
@@ -83,8 +88,10 @@ def deliver(message: dict[str, Any], execution_id: str, domain_id: int) -> Deliv
                 timeout=settings.FUNCTIONS_SMTP_TIMEOUT,
             )
     except (OSError, UpstreamError) as exc:
+        log_failure(logger, exc, "Mailversand")
         return DeliveryResult(RETRY, f"Keine Verbindung zum Mailserver ({type(exc).__name__}).")
-    except (SMTPProvider.DoesNotExist, FunctionError):
+    except (SMTPProvider.DoesNotExist, FunctionError) as exc:
+        log_failure(logger, exc, "Mailversand")
         return DeliveryResult(FAILED, "SMTP-Provider nicht verfügbar.")
     result = None
     try:
@@ -103,6 +110,7 @@ def deliver(message: dict[str, Any], execution_id: str, domain_id: int) -> Deliv
         state = FAILED if exc.smtp_code >= _PERMANENT else RETRY
         return DeliveryResult(state, f"Mailserver meldet Code {exc.smtp_code}.")
     except (smtplib.SMTPException, OSError) as exc:
+        log_failure(logger, exc, "Mailversand")
         return result or DeliveryResult(RETRY, f"Mailserver nicht nutzbar ({type(exc).__name__}).")
     return result
 
@@ -130,6 +138,7 @@ def _send_data(client: smtplib.SMTP, mail: EmailMessage) -> DeliveryResult:
         state = FAILED if exc.smtp_code >= _PERMANENT else RETRY
         return DeliveryResult(state, f"Nachricht abgelehnt (Code {exc.smtp_code}).")
     except (smtplib.SMTPException, OSError) as exc:
+        log_failure(logger, exc, "Mailversand")
         return DeliveryResult(
             UNKNOWN, f"Verbindung während der Übergabe abgebrochen ({type(exc).__name__})."
         )

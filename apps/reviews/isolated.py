@@ -130,6 +130,9 @@ class Handler(socketserver.StreamRequestHandler):
 if __name__ == "__main__":
     import os
 
+    from config.errorlog import configure
+
+    configure()
     settings.configure(
         REVIEW_ALLOWED_EXTERNAL_HOSTS=[],
         REVIEW_PAGE_TIMEOUT_MS=int(os.environ.get("STATICHUB_REVIEW_PAGE_TIMEOUT_MS", "20000")),

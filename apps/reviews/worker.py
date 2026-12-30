@@ -321,6 +321,7 @@ def _shoot(ctx: _PageContext, device: str) -> ReviewShot:
     if errors:
         shot.status = ReviewShot.ShotStatus.FAILED
         shot.error = "; ".join(errors)
+        logger.error("Review-Job %s, %s (%s): %s", job.pk, page.url, device, shot.error)
     elif base_png and draft_png:
         diff = compare_images(base_png, draft_png, settings.REVIEW_PIXEL_TOLERANCE)
         shot.diff_pixels, shot.diff_ratio = diff.pixels, diff.ratio

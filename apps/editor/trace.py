@@ -1,6 +1,7 @@
 """Auftragsgebundene Diagnose ohne HTTP-Header und ohne Bilddaten."""
 
 import json
+import logging
 import re
 from datetime import timedelta
 from time import monotonic
@@ -11,10 +12,13 @@ from django.utils import timezone
 
 from apps.functions.crypto import decrypt, encrypt
 from apps.functions.errors import FunctionError
+from config.errorlog import log_failure
 
 from .budget import DEFAULT_FACTOR
 from .harness import HarnessError, Json
 from .models import EditRun, EditTrace, InferenceProfile
+
+logger = logging.getLogger(__name__)
 
 MAX_DETAIL = 512 * 1024
 REDACT = "[redacted]"
@@ -49,7 +53,8 @@ def export(entry: EditTrace, *, debug: bool) -> Json:
     if debug and entry.encrypted:
         try:
             result["details"] = json.loads(decrypt(entry.encrypted))
-        except FunctionError:
+        except FunctionError as exc:
+            log_failure(logger, exc, "KI-Protokoll")
             result["details"] = "Entschlüsselung fehlgeschlagen."
     return result
 
@@ -118,7 +123,8 @@ class Trace:
             return ""
         try:
             return encrypt(raw)
-        except FunctionError:
+        except FunctionError as exc:
+            log_failure(logger, exc, "KI-Protokoll")
             self.info["notice"] = "Verschlüsselung nicht verfügbar."
             return ""
 
