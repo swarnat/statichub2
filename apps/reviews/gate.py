@@ -10,7 +10,7 @@ from .services import pending_unexpected
 
 
 def review_gate(domain: Domain, draft: Revision, baseline: Revision | None) -> list[str]:
-    if not settings.REVIEW_GATE_ENABLED:
+    if not settings.FEATURES.review or not settings.REVIEW_GATE_ENABLED:
         return []
     job = ReviewJob.objects.filter(domain=domain, draft=draft, baseline=baseline).first()
     if job is None:

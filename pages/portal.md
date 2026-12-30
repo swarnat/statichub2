@@ -1,5 +1,7 @@
 # Benutzerportal
 
+Die [Dienstauswahl](setup.md#dienste-auswahlen) bestimmt, welche Tabs und Rechte verfügbar sind. Ausgeblendete Rechte bleiben beim Speichern erhalten. Auch Plattform-Admins können deaktivierte Bereiche nicht über direkte Links aufrufen.
+
 Unter **Datenquellen** verwaltest du mit dem Recht „Funktionen konfigurieren“ die [zeitgesteuerten Abrufe](datenquellen.md). Die automatische Live-Schaltung im Freigabemodus erfordert zusätzlich das Freigaberecht.
 
 Das Portal ist die Oberfläche für Benutzer und Admins und funktioniert auch ohne Zugang zum Django-Admin. Es läuft auf dem Admin-Host unter `/`. Die Oberfläche arbeitet mit HTMX: Teilbereiche werden ohne Seitenwechsel aktualisiert, alle Aktionen funktionieren aber auch ohne JavaScript.

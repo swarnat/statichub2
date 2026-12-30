@@ -2,6 +2,7 @@
 
 from enum import StrEnum
 
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser, User
 from django.db.models import QuerySet
 
@@ -22,6 +23,8 @@ def has_domain_permission(
     user: User | AnonymousUser, domain: Domain, permission: DomainPermission
 ) -> bool:
     """Plattform-Admins (Superuser) dürfen alles, andere nur mit Mitgliedschaft."""
+    if permission.value in settings.FEATURES.hidden_permissions:
+        return False
     if not user.is_authenticated or not user.is_active:
         return False
     if user.is_superuser:

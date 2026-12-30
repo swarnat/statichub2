@@ -10,6 +10,8 @@ x-app: &app
     DATABASE_URL: postgres://statichub_app:${STATICHUB_DB_PASSWORD}@postgres:5432/statichub
     STATICHUB_RELEASE_ROOT: /data/releases
     STATICHUB_REVIEW_ROOT: /data/reviews
+    STATICHUB_PROFILES: "${COMPOSE_PROFILES?Bitte COMPOSE_PROFILES in .env setzen, z.B. review,funktionen}"
+    STATICHUB_SLIM: "false"
     STATICHUB_DEPLOY_UPSTREAM: deploy-api:8000
     STATICHUB_ASYNC_DEPLOYMENTS: "true"
     STATICHUB_UPSTREAM: django:8000
@@ -96,6 +98,7 @@ services:
       - releases:/data/releases
 
   browser:
+    profiles: [review, editor]
     image: swarnat/statichub:latest
     command: ["python", "-m", "apps.reviews.isolated"]
     restart: unless-stopped
@@ -126,6 +129,7 @@ services:
       retries: 12
 
   review-worker:
+    profiles: [review]
     image: swarnat/statichub:latest
     restart: unless-stopped
     environment:
@@ -137,6 +141,7 @@ services:
       STATICHUB_REVIEW_MIN_DIFF_PIXELS: ${STATICHUB_REVIEW_MIN_DIFF_PIXELS:-50}
       STATICHUB_REVIEW_PIXEL_TOLERANCE: ${STATICHUB_REVIEW_PIXEL_TOLERANCE:-8}
       STATICHUB_REVIEW_STALE_SECONDS: ${STATICHUB_REVIEW_STALE_SECONDS:-600}
+      STATICHUB_PROFILES: "${COMPOSE_PROFILES:-}"
       STATICHUB_RENDER_SOCKET: /ipc/render.sock
       STATICHUB_REVIEW_CACHE_VERSION: ${STATICHUB_REVIEW_CACHE_VERSION:-1}
       STATICHUB_REVIEW_MAX_SHOT_HEIGHT: ${STATICHUB_REVIEW_MAX_SHOT_HEIGHT:-16000}
@@ -221,6 +226,7 @@ services:
         condition: service_healthy
 
   function-worker:
+    profiles: [funktionen]
     <<: *app
     command: ["python", "manage.py", "run_function_worker"]
     depends_on:
@@ -228,6 +234,7 @@ services:
         condition: service_healthy
 
   purge:
+    profiles: [funktionen]
     <<: *app
     command:
       - sh
@@ -257,7 +264,7 @@ services:
       - accesslog:/var/log/statichub
       - caddy-data:/data
 
-  # Optional: Zugriffsstatistik. Start mit `--profile statistik`.
+  # Optional: Zugriffsstatistik. In COMPOSE_PROFILES mit „statistik“ aktivieren.
   loglynx:
     # Eigenes Image mit Statusfilter für die Pfadlisten (siehe pages/statistik.md).
     image: ${STATICHUB_LOGLYNX_IMAGE:-swarnat/loglynx:latest}

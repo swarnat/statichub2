@@ -231,6 +231,8 @@ def finish(job: DeploymentJob | None, result: UploadResult) -> UploadResult:
 
 def enqueue_review(domain_id: int, revision_id: int) -> None:
     """Reiht nach dem Commit den Review-Job für den neuen Draft ein."""
+    if not settings.FEATURES.review:
+        return
     from apps.reviews.services import enqueue_review as enqueue  # noqa: PLC0415
 
     enqueue(Domain.objects.get(pk=domain_id), Revision.objects.get(pk=revision_id))
@@ -392,13 +394,18 @@ def current_config_snapshot(domain: Domain) -> dict[str, object]:
     """Aktueller Stand der Funktionskonfiguration der Domain (ohne Secret-Werte)."""
     from apps.functions.snapshot import build_snapshot  # noqa: PLC0415 (vermeidet Importzyklus)
 
-    return build_snapshot(domain)
+    return build_snapshot(domain) if settings.FEATURES.functions else {}
 
 
 def review_blockers(domain: Domain, draft: Revision, baseline: Revision | None) -> list[str]:
     """Gründe, die eine Freigabe sperren. Der visuelle Review ergänzt hier seine Prüfungen."""
     blockers: list[str] = []
-    if draft.config_snapshot != current_config_snapshot(domain):
+    if draft.config_snapshot and not settings.FEATURES.functions:
+        blockers.append(
+            "Der Entwurf enthält deaktivierte Funktionen. Das Profil wieder aktivieren "
+            "oder einen neuen Entwurf ohne Funktionen hochladen."
+        )
+    elif draft.config_snapshot != current_config_snapshot(domain):
         blockers.append(
             "Die Funktionskonfiguration hat sich geändert. Unter „Funktionen“ "
             "die Konfiguration übernehmen und den neuen Entwurf prüfen."

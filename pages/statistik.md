@@ -1,5 +1,7 @@
 # Statistik (LogLynx)
 
+Aktiviere in beiden Varianten zuerst das [Profil](setup.md#dienste-auswahlen) `statistik`. Ohne dieses Profil entfallen der Tab, die Einstellung und die Aufzeichnung für LogLynx. Die bisherige Auswahl pro Domain bleibt gespeichert.
+
 Für jede Domain lässt sich eine Besucherstatistik einschalten. Dafür schreibt Caddy die Zugriffe der Domain in ein gemeinsames JSON-Access-Log, das [LogLynx](https://github.com/K0lin/loglynx) einliest. StaticHub zeigt die Zahlen im Portal unter **Statistik**. Die LogLynx-API selbst bleibt intern.
 
 ## Einschalten
@@ -48,7 +50,7 @@ Verwendete LogLynx-Abfragen: `stats/summary`, `stats/timeline`, `stats/top/paths
 
 ## Betrieb von LogLynx
 
-LogLynx läuft als optionaler Container (`loglynx`, Compose-Profil `statistik`) und liest das Access-Log aus dem Volume `accesslog` (`CADDY_LOG_PATH`). Der Container veröffentlicht keinen Port, StaticHub erreicht ihn im internen Docker-Netz über `STATICHUB_LOGLYNX_URL` (`http://loglynx:8080/api/v1`). Start im Installationsverzeichnis mit `docker compose --profile statistik up -d`.
+LogLynx läuft als optionaler Container (`loglynx`, Compose-Profil `statistik`) und liest das Access-Log aus dem Volume `accesslog` (`CADDY_LOG_PATH`). Der Container veröffentlicht keinen Port, StaticHub erreicht ihn im internen Docker-Netz über `STATICHUB_LOGLYNX_URL` (`http://loglynx:8080/api/v1`). Start im Installationsverzeichnis mit `docker compose up -d`.
 
 Caddy schreibt das Log in das Volume `accesslog`, LogLynx bindet es nur lesend ein. Eine Rotation (logrotate oder Caddy-eigene `roll_size`) ist nötig, damit das Log nicht unbegrenzt wächst. LogLynx beschreibt in seiner Dokumentation den Umgang mit Log-Rotation.
 
@@ -72,5 +74,5 @@ Der Test prüft, dass die Zahlen genau zum angefragten Hostnamen gehören und ei
 | Tab zeigt „abgeschaltet“ | Erfassung in den Einstellungen der Domain einschalten |
 | Tab zeigt „nicht erreichbar“ | LogLynx läuft nicht oder `STATICHUB_LOGLYNX_URL` stimmt nicht: `docker compose ... ps loglynx` und `docker compose ... logs loglynx` |
 | Keine neuen Zahlen | Log-Datei prüfen (`tail /var/log/statichub/access.log`), Leserechte von LogLynx, Caddy-Konfiguration mit `manage.py sync_caddy --print` ansehen |
-| Hinweis „brauchen eine LogLynx-Version mit Statusfilter“ | Das laufende Image kennt `status` nicht: `docker compose ... ps loglynx` zeigt das Image. `STATICHUB_LOGLYNX_IMAGE` prüfen, dann `docker compose --profile statistik pull loglynx` und `docker compose --profile statistik up -d loglynx` |
+| Hinweis „brauchen eine LogLynx-Version mit Statusfilter“ | Das laufende Image kennt `status` nicht: `docker compose ... ps loglynx` zeigt das Image. `STATICHUB_LOGLYNX_IMAGE` prüfen, dann `docker compose pull loglynx` und `docker compose up -d loglynx` |
 | Zahlen erscheinen verzögert | LogLynx importiert zeitversetzt, dazu kommt der Cache von StaticHub (Standard 60 Sekunden) |

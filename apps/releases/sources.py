@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from django.conf import settings
 from django.utils import timezone
 
 from apps.domains.models import Domain
@@ -190,14 +191,22 @@ def record(source: DataSource, rows: Rows | None, error: str = "") -> None:
     source.save(update_fields=["values", "history", "success", "next_run", "failures"])
 
 
-def prepare(domain: Domain, root: Path) -> tuple[Config, Config]:
+def _approved_sources(domain: Domain, root: Path) -> dict[str, DataSource]:
     sources = {}
-    for name, config in definitions(root).items():
+    configs = definitions(root)
+    if configs and not settings.FEATURES.functions:
+        raise InvalidArchiveError("Datenquellen sind in dieser Installation deaktiviert.")
+    for name, config in configs.items():
         sources[name], _ = DataSource.objects.get_or_create(
             domain=domain, name=name, digest=digest(config), defaults={"config": config}
         )
     if any(not s.approved for s in sources.values()):
         raise InvalidArchiveError("Datenquellen im Portal freigeben und Upload wiederholen.")
+    return sources
+
+
+def prepare(domain: Domain, root: Path) -> tuple[Config, Config]:
+    sources = _approved_sources(domain, root)
     values = {}
     for name, source in sources.items():
         if source.paused:

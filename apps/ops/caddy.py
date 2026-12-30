@@ -145,8 +145,22 @@ def _preview_block(opts: RenderOptions) -> str:
 
 
 def _production_block(domain: Domain, opts: RenderOptions) -> str:
+    functions = """	handle /api/* {
+		respond 404
+	}
+"""
+    if settings.FEATURES.functions:
+        functions = f"""	handle /api/* {{
+		rewrite * /internal/functions{{uri}}
+		reverse_proxy {settings.DJANGO_UPSTREAM} {{
+			header_up X-StaticHub-Domain {domain.uuid}
+			header_up X-StaticHub-Internal {{$STATICHUB_INTERNAL_TOKEN}}
+			header_up Host {settings.ADMIN_HOST}
+		}}
+	}}
+"""
     log = ""
-    if domain.loglynx_enabled:
+    if settings.FEATURES.statistics and domain.loglynx_enabled:
         # Zugangsdaten und Cookies gehören nicht ins Statistik-Log (LogLynx speichert Header 1:1).
         log = (
             f"\tlog {{\n\t\toutput file {settings.CADDY_ACCESS_LOG}\n"
@@ -177,15 +191,7 @@ def _production_block(domain: Domain, opts: RenderOptions) -> str:
 		header X-Robots-Tag noindex
 		file_server
 	}}
-	handle /api/* {{
-		rewrite * /internal/functions{{uri}}
-		reverse_proxy {settings.DJANGO_UPSTREAM} {{
-			header_up X-StaticHub-Domain {domain.uuid}
-			header_up X-StaticHub-Internal {{$STATICHUB_INTERNAL_TOKEN}}
-			header_up Host {settings.ADMIN_HOST}
-		}}
-	}}
-	handle {{
+{functions}	handle {{
 		file_server
 	}}
 {log}}}"""

@@ -67,7 +67,7 @@ Die Pipeline-ID genügt bei einem Upload pro Domain und Pipeline. Für mehrere U
 
 ## Antworten
 
-Die Produktionskonfiguration nutzt eine eigene Upload-API und einen Hintergrundprozess. HTTP 202 bestätigt nur den Empfang. Übernimm den relativen Pfad aus dem JSON-Feld `status_url` in die Shell-Variable `status_url`. Frage ihn am selben API-Host mit einem gültigen Token derselben Domain ab.
+Die Upload-API und der Hintergrundprozess laufen im Standard in separaten Containern und bei Slim gemeinsam im Django-Container. HTTP 202 bestätigt nur den Empfang. Übernimm den relativen Pfad aus dem JSON-Feld `status_url` in die Shell-Variable `status_url`. Frage ihn am selben API-Host mit einem gültigen Token derselben Domain ab.
 
 ```bash
 set +x

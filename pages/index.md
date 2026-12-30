@@ -6,7 +6,7 @@ Diese Dokumentation richtet sich an Plattform-Admins.
 
 ## Einstieg
 
-- **Neue Installation:** [Setup](setup.md)
+- **Neue Installation:** [Standard oder Slim mit drei Containern einrichten](setup.md)
 - **Entwicklung:** [Lokales Setup](lokales-setup.md)
 - **Laufender Betrieb:** [Betrieb](betrieb.md), [Caddy, TLS und DNS](caddy.md)
 

@@ -1,5 +1,7 @@
 # Dynamische Funktionen
 
+Aktiviere im [Setup](setup.md#dienste-auswahlen) das Profil `funktionen` oder in Slim den Worker `functions`. Bei deaktivierten Funktionen bleiben die Einstellungen gespeichert. Neue Uploads enthalten dann keine Endpunkte. Entwürfe mit Endpunkten benötigen zur Freigabe eine erneute Aktivierung oder einen neuen Upload. Nach dem Einschalten die Konfiguration der Live-Revision prüfen und bei Bedarf übernehmen.
+
 Für regelmäßige Abrufe mit statischer HTML-Ausgabe verwende [Datenquellen](datenquellen.md). Sie nutzen dieselbe Host-Freigabe und denselben Secret-Speicher.
 
 Statische Websites brauchen manchmal ein Kontaktformular oder einen Preis aus einer fremden Quelle. StaticHub stellt dafür **Endpunkte unter `/api/`** bereit. Jeder Endpunkt gehört zu einem **Funktionstyp** mit fester Version.

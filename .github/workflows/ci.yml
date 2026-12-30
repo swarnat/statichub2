@@ -93,6 +93,10 @@ jobs:
             "SELECT rolsuper FROM pg_roles WHERE rolname = current_user" | grep -qx f
       - name: Image bauen
         run: docker build -t statichub:ci .
+      - name: Slim mit drei Containern und echtem Upload prüfen
+        run: |
+          docker build --target slim -t statichub:slim-local .
+          bash scripts/test-slim.sh
       - name: Template-Beispiel unter der Produktions-UID rendern
         run: |
           docker run --rm --network none statichub:ci sh -ec '

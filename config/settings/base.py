@@ -6,12 +6,19 @@ from pathlib import Path
 import django_stubs_ext
 from environs import Env
 
+from config.features import features
 from config.platform_hosts import platform_hosts, upstream_host
 
 django_stubs_ext.monkeypatch()
 
 env = Env()
 env.read_env()
+
+FEATURES = features(
+    slim=env.bool("STATICHUB_SLIM", default=False),
+    profiles=os.environ.get("STATICHUB_PROFILES"),
+    workers=env.str("STATICHUB_WORKERS", default="deployment,purge"),
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -43,6 +50,7 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "apps.previews.middleware.HostRoutingMiddleware",
+    "apps.portal.middleware.FeatureGate",
     "apps.portal.middleware.EditorUploadLimit",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",

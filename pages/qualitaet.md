@@ -63,6 +63,6 @@ Stand: 194 von 199 Mutanten werden erkannt, alle Mutanten der Rechteprüfung. Di
 
 ## Docker-Image veröffentlichen
 
-Die GitHub Action `Docker Image veröffentlichen` lädt nach einem Merge in `main` das Image `swarnat/statichub:latest` auf Docker Hub. Für einen Release setzt du auf dem gewünschten Stand von `main` einen Git-Tag, etwa mit `git tag v1.2.0 && git push origin v1.2.0`. Das Image erhält denselben Tag. Pull Requests veröffentlichen keine Images.
+Die GitHub Action `Docker Image veröffentlichen` lädt nach einem Merge in `main` die Tags `swarnat/statichub:latest` und `swarnat/statichub:slim` auf Docker Hub. Für einen Release setzt du auf dem gewünschten Stand von `main` einen Git-Tag, etwa mit `git tag v1.2.0 && git push origin v1.2.0`. Docker Hub erhält dann `v1.2.0` und `v1.2.0-slim`. Die CI prüft Slim mit einem Upload durch Caddy bis zur Auslieferung der Website. Pull Requests veröffentlichen keine Images.
 
-Die Action benötigt die Repository-Secrets `DOCKERHUB_USERNAME` und `DOCKERHUB_TOKEN`. Beschränke das Token auf Schreibrechte für `swarnat/statichub`. Für einen manuellen Build im Repository steht `make build` bereit. Mit Veröffentlichungsrechten und nach `docker login` baut und veröffentlicht `make push` das Image mit dem Tag `latest`.
+Die Action benötigt die Repository-Secrets `DOCKERHUB_USERNAME` und `DOCKERHUB_TOKEN`. Beschränke das Token auf Schreibrechte für `swarnat/statichub`. Für einen manuellen Build im Repository stehen `make build` und `make build-slim` bereit. Mit Veröffentlichungsrechten und nach `docker login` baut und veröffentlicht `make push` das Image mit dem Tag `latest`.

@@ -1,5 +1,7 @@
 # Zeitgesteuerte Datenquellen
 
+Datenquellen erfordern das [Profil](setup.md#dienste-auswahlen) `funktionen` oder in Slim den Worker `functions`. Andernfalls pausieren geplante Abrufe und Uploads mit Datenquellen werden abgelehnt.
+
 StaticHub kann etwa die nächsten Gottesdienste aus einer Kalender-API in HTML einfügen. Die fertigen Seiten liefert Caddy auch bei einem Ausfall der API aus. Die Seite braucht dafür kein JavaScript. Bei jedem Abruf liefert die API die kommenden Termine in der gewünschten Reihenfolge. Das Verstreichen der Uhrzeit allein löst keine Änderung aus.
 
 ## Eine Quelle einrichten

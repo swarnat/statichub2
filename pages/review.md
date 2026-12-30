@@ -1,5 +1,7 @@
 # Visueller Review
 
+Der visuelle Vergleich benötigt das [Standardprofil](setup.md#dienste-auswahlen) `review`. Ohne dieses Profil entstehen keine Review-Aufträge. Die manuelle Freigabe bleibt verfügbar. Bei einem Ausfall des aktivierten Workers bleibt die Prüfung wirksam.
+
 Im Freigabemodus erzeugt jeder Upload einen Draft. Bevor er live geht, vergleicht StaticHub ihn mit dem aktuellen Live-Stand: Ein Browser rendert alle HTML-Seiten beider Revisionen, und das Portal zeigt die Unterschiede. Die Freigabe bleibt gesperrt, bis der Review vollständig ist.
 
 Bei [Deployment-Templates](templates.md) sieht der Review nur die veröffentlichten Dateien. Ändert sich eine gemeinsame Kopfzeile, prüfe alle betroffenen URLs. Private Vorlagen und JSON-Dateien gehören nicht zum Seiteninventar.

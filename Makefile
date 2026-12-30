@@ -1,13 +1,16 @@
-# Hilfsbefehle für das Docker-Image. Es gibt nur den Tag "latest".
+# Hilfsbefehle für die beiden Tags desselben Docker-Images.
 IMAGE ?= swarnat/statichub
 
-.PHONY: help build push
+.PHONY: help build build-slim push
 
 help: ## Zeigt die verfügbaren Befehle
-	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
 
 build: ## Baut das Image $(IMAGE):latest
 	docker build -t $(IMAGE):latest .
+
+build-slim: ## Baut das Image $(IMAGE):slim
+	docker build --target slim -t $(IMAGE):slim .
 
 push: build ## Baut das Image und lädt $(IMAGE):latest auf Docker Hub (vorher: docker login)
 	docker push $(IMAGE):latest

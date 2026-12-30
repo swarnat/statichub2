@@ -1,16 +1,17 @@
-# StaticHub-Image für Django, Review-Worker, Funktions-Worker und Aufräumjob.
-# Alle vier laufen aus demselben Image und unterscheiden sich nur im Startbefehl.
+# Zwei Ziele im selben Repository: slim und full (Standard).
 FROM caddy:2 AS caddy
 FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
-FROM golang:1.26.12-bookworm AS renderer
-WORKDIR /src
+FROM golang:1.26.12-bookworm AS hugo
 COPY deploy/install-hugo.sh /install-hugo.sh
 RUN sh /install-hugo.sh /
+
+FROM golang:1.26.12-bookworm AS renderer
+WORKDIR /src
 COPY renderer/ ./
 RUN GOTOOLCHAIN=local go build -trimpath -buildvcs=false -o /statichub-render .
 
-FROM python:3.15-slim-bookworm
+FROM python:3.15-slim-bookworm AS base
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -27,6 +28,24 @@ COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
+# Feste UID für gemeinsam nutzbare Volumes beider Varianten.
+RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin statichub \
+    && mkdir -p /ipc /data/releases /data/reviews /caddy-config /var/log/statichub /app/var/static \
+    && chown -R statichub:statichub /ipc /data /caddy-config /var/log/statichub /app/var
+
+FROM base AS slim
+ENV STATICHUB_SLIM=true
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project --no-install-package playwright \
+    --no-install-package greenlet --no-install-package pyee --no-install-package pillow --no-install-package pypdf
+COPY --from=renderer /statichub-render /opt/venv/bin/statichub-render
+COPY . .
+USER 10001
+EXPOSE 8000
+CMD ["/app/deploy/slim.sh"]
+
+FROM base AS full
 # libatomic1 braucht der Node-Treiber von Playwright, bevor er die übrigen Pakete nachinstalliert.
 # hadolint ignore=DL3008
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
@@ -40,15 +59,10 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
 # Das Renderprofil ändert sich auch bei neuen Schriften oder Browserdateien.
 RUN find /opt/browsers /usr/share/fonts -type f -exec sha256sum {} + > /opt/render-profile
 
-COPY --from=renderer /hugo /usr/local/bin/hugo
+COPY --from=hugo /hugo /usr/local/bin/hugo
 RUN hugo version
 COPY --from=renderer /statichub-render /opt/venv/bin/statichub-render
 COPY . .
-
-# Feste Benutzerkennung, damit Volumes mit den richtigen Rechten angelegt werden.
-RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin statichub \
-    && mkdir -p /ipc /data/releases /data/reviews /caddy-config /var/log/statichub /app/var/static \
-    && chown -R statichub:statichub /ipc /data /caddy-config /var/log/statichub /app/var
 
 USER 10001
 EXPOSE 8000
