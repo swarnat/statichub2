@@ -107,8 +107,9 @@ def test_manual_approval(settings, domain, admin_user, django_capture_on_commit_
 def test_no_sources(settings, domain):
     settings.FEATURES = MINIMAL
     assert not refresh.run_due()
+    root = Path("examples/gottesdienste")
     with pytest.raises(InvalidArchiveError, match="deaktiviert"):
-        sources.prepare(domain, Path("examples/gottesdienste"))
+        sources.prepare(domain, root)
 
 
 def test_daily_purge(settings, monkeypatch):
@@ -117,6 +118,7 @@ def test_daily_purge(settings, monkeypatch):
     monkeypatch.setattr(worker, "purge", purge)
     monkeypatch.setattr(worker, "close_old_connections", Mock())
     monkeypatch.setattr(worker, "run_next", Mock(side_effect=[True, StopIteration]))
+    command = worker.Command()
     with pytest.raises(StopIteration):
-        worker.Command().handle()
+        command.handle()
     purge.assert_called_once_with(30)

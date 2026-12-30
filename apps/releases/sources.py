@@ -191,7 +191,7 @@ def record(source: DataSource, rows: Rows | None, error: str = "") -> None:
     source.save(update_fields=["values", "history", "success", "next_run", "failures"])
 
 
-def prepare(domain: Domain, root: Path) -> tuple[Config, Config]:
+def _approved_sources(domain: Domain, root: Path) -> dict[str, DataSource]:
     sources = {}
     configs = definitions(root)
     if configs and not settings.FEATURES.functions:
@@ -202,6 +202,11 @@ def prepare(domain: Domain, root: Path) -> tuple[Config, Config]:
         )
     if any(not s.approved for s in sources.values()):
         raise InvalidArchiveError("Datenquellen im Portal freigeben und Upload wiederholen.")
+    return sources
+
+
+def prepare(domain: Domain, root: Path) -> tuple[Config, Config]:
+    sources = _approved_sources(domain, root)
     values = {}
     for name, source in sources.items():
         if source.paused:
