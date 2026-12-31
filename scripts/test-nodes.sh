@@ -36,6 +36,8 @@ sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=statistik/' deploy/env.example > "$
 {
     echo STATICHUB_ACME_DIRECTORY=https://pebble:14000/dir
     echo STATICHUB_WORKERS=deployment,purge,functions
+    # Das Standardimage ist nicht öffentlich. Der Statusfilter spielt hier keine Rolle.
+    echo "STATICHUB_LOGLYNX_IMAGE=${STATICHUB_TEST_LOGLYNX_IMAGE:-k0lin/loglynx:latest}"
 } >> "$tmp/.env"
 sed -i "s@^STATICHUB_SECRETS_KEY=.*@STATICHUB_SECRETS_KEY=$(openssl rand -base64 32 | tr '+/' '-_')@" "$tmp/.env"
 cat > "$tmp/pebble.json" <<'JSON'

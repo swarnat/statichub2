@@ -405,4 +405,5 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [x] Dieselbe Prüfadresse auf Master und Knoten für DNS mit Health-Check
 - [x] Containertest mit echtem LogLynx: jeder Zugriff genau einmal, auch nach Ausfall des Masters
 - [ ] LogLynx überspringt beim Einlesen die erste neue Zeile, im Fork `swarnat/loglynx` beheben (betrifft das Log des Masters)
+- [ ] Standardimage `swarnat/loglynx:latest` veröffentlichen, ohne Anmeldung lässt es sich nicht laden. Der Containertest nutzt deshalb `k0lin/loglynx`
 - [ ] Praktische Abnahme mit echtem Knoten und DNS-Health-Check
