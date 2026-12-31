@@ -4,7 +4,6 @@ __pycache__/
 .env
 .coverage
 coverage.xml
-portal.lcov
 htmlcov/
 .mypy_cache/
 .ruff_cache/
@@ -16,3 +15,4 @@ node_modules/
 mutants/
 caddy-dns.token
 renderer.coverage
+/js-coverage/

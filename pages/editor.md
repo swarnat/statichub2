@@ -190,7 +190,8 @@ PDF-Dateien auswählen. Wähle vorher bei mehreren
 nach der Auswahl und läuft im Hintergrund, während du weiterschreibst. Die Dateien landen im
 privaten Auftragsentwurf, ein Speichern ist dafür nicht nötig. Nach der Inhaltsprüfung im
 Editor-Worker erscheint automatisch eine Bildvorschau oder ein Link zum PDF. Ergänze bei
-Bedarf eine Beschreibung. Sie wird beim Start oder beim Speichern übernommen. **Entfernen**
+Bedarf eine Beschreibung. Beim Upload einer weiteren Datei kannst du die Beschreibung
+bearbeiten; neue Eingaben bleiben bis zum Start oder Speichern im Formular. **Entfernen**
 löscht eine Datei sofort. Das Verwerfen des Entwurfs löscht seine Medien.
 Hast du den Entwurf in einem zweiten Fenster geändert, lade die Seite vor dem nächsten Upload neu.
 Während einer laufenden Bildanfrage sind Uploads gesperrt.

@@ -39,6 +39,14 @@ Die Container starten nach einem Neustart der VM von selbst (`restart: unless-st
 
 Bei einem Merge in `main` veröffentlicht GitHub Actions `swarnat/statichub:latest` auf Docker Hub. Für Git-Tags gibt es gleichnamige Image-Tags. Wenn du eine feste Version verwenden möchtest, ersetze `latest` unter `x-app` in `docker-compose.yml` durch den veröffentlichten Tag.
 
+Der Wechsel von Django 5.2 auf 6.1 ist ein Hauptversionsupdate. Das mitgelieferte
+PostgreSQL 16 kann unverändert bleiben (Django 6.1 benötigt mindestens PostgreSQL 15).
+Vor dem Update ein [Backup](#backup-und-restore) erstellen und die bisherige
+Image-Version für eine Rückkehr bereithalten. Prüfe danach zuerst die
+Migrationen, Anmeldung, ein Deployment im Freigabemodus und den KI-Editor
+auf einer Testinstanz. Die Projektversion 6.1 hat einen kürzeren Supportzeitraum
+als 5.2 LTS; plane daher rechtzeitig den nächsten unterstützten Django-Stand.
+
 ## Backup und Restore
 
 Für Backup und Restore benötigst du zusätzlich die beiden Hilfsskripte. Lade sie einmalig im Installationsverzeichnis herunter, auch auf einem neuen Server vor einem Restore.

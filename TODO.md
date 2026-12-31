@@ -330,6 +330,10 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Hugo-Zeitlimit auf 120 Sekunden erhöhen, Ursachen einzeln melden und Hugo-Ausgabe im Docker-Log zeigen.
 - [x] Abgefangene Fehler aller Dienste und Serverfehler des Portals ins Docker-Log schreiben.
 - [x] Uploads im Editor asynchron übertragen, Formularfelder nach Bearbeitungsbereich zeigen, Start und Speichern klar trennen.
+- [x] Während eines Medien-Uploads geänderte Beschreibungen beim Austausch des HTMX-Fragments erhalten. 37 Upload-Tests inklusive Browser-Regressionen lokal grün.
+- [x] Vollständige Prüfsuite zum Upload-Fix in CI bestätigt (1.006 Tests).
+- [x] JavaScript-Coverage des Upload-Fixes aus dem echten Chromium-Test erheben und als LCOV-Bericht in Sonar einlesen.
+- [x] Browser-Coverage für den Bildvergleich mit Slider, Nebeneinander- und Differenzansicht über dieselbe LCOV-Pipeline wie Uploads erfassen (keine getrennten Berichte).
 - [x] Uploadordner mit Titel und Pfad über `.statichub/uploads.yaml` festlegen, bei Hugo auch unter `assets/`.
 - [x] Projektanalyse: Theme-Submodule lesen und Ordner ohne Textdateien vollständig auflisten.
 - [x] Skills per URL laden, je Quellrepository auswählen und der KI als schreibgeschützte Anleitung anbieten.
@@ -368,3 +372,10 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [ ] Seitenabhängigkeiten ermitteln und nur betroffene Seiten neu rendern.
 - [ ] Zeitabhängige Templates, Datumsformatierung, Zeitzonen und Vergleiche mit einem reproduzierbaren Zeitpunkt ergänzen.
 - [ ] Listen sortieren, gruppieren, begrenzen und filtern.
+
+## Gebündelte Abhängigkeitsaktualisierung
+
+- [x] Offene Updates für Django 6.1.4, django-stubs-ext 6.1.4, djlint 1.54.21 und Go 1.27.5 zusammenführen; Go-Version im Container, Dev Container und Renderer sowie Doku angleichen.
+- [x] Upgrade einer lokalen PostgreSQL-Datenbank von Django 5.2.20 auf 6.1.4 erproben: vorhandene Benutzer und Domains erhalten, keine zusätzlichen Migrationen nötig.
+- [x] Lokale Prüfungen: 855 nicht-browserbasierte Tests bestanden, zwei Unix-Socket-Tests durch die Umgebung blockiert; 103 gezielte Tests inklusive Upload-Browser-Regressionen bestanden.
+- [ ] Vollständige Prüfsuite und Docker-Build in CI prüfen; die lokale Testumgebung verweigert Unix-Sockets.

@@ -2,12 +2,12 @@
 
 Für die lokalen Prüfungen und GitHub Actions gilt der folgende Umfang. Nach Änderungen in `renderer/` prüft und baut `make verify-renderer` das Programm vor den Python-Integrationstests neu.
 
-- Go 1.26.12 mit gofmt, go vet, Tests und Coverage-Bericht für SonarQube
+- Go 1.27.5 mit gofmt, go vet, Tests und Coverage-Bericht für SonarQube
 - Ruff (Lint und Format, inklusive Sicherheitsregeln), mypy im strict-Modus
 - bandit, pip-audit, gitleaks
 - Django-Check und Migrationsprüfung
 - pytest mit Branch-Coverage, Schwelle 80 %
-- Zeilenabdeckung des Bildvergleichs (`compare.js`) aus dem Browsertest für SonarQube
+- JavaScript-Coverage aus den Chromium-Tests für Portal-Uploads und Bildvergleich als LCOV-Bericht für SonarQube
 - SonarQube mit Quality Gate. Prüfe am Pull Request auch bei grünem Gate die neuen Issues.
 - Doku-Build mit `mkdocs build --strict`
 - hadolint für das `Dockerfile`, Compose-Prüfung und PostgreSQL-Erststart mit drei Dateien inklusive Prüfung der Anwendungsrolle sowie Template-Beispiel unter UID 10001, Desktop- und Mobil-Screenshots im gebauten Produktionsimage ohne Netzwerkzugriff (CI-Job `docker`)

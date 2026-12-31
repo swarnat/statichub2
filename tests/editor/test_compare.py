@@ -10,11 +10,12 @@ from django.contrib.staticfiles import finders
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image, ImageDraw
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Page, expect, sync_playwright
 
+from apps.editor.models import EditReview, EditSuggestion
 from apps.editor.runs import PARTIAL
-from tests import js_coverage
-from tests.editor.test_harness import proposal, setup_run, url  # noqa: F401 - gemeinsame Fixtures
+from tests.editor.browser_coverage import portal_coverage
+from tests.editor.test_harness import proposal, setup_run, start, url  # noqa: F401 - gemeinsame Fixtures
 
 
 def png(color: str, height: int = 600) -> bytes:
@@ -25,13 +26,12 @@ def png(color: str, height: int = 600) -> bytes:
     return out.getvalue()
 
 
-@pytest.fixture
-def report(proposal):  # noqa: F811 - pytest-Fixture
-    proposal.finished = timezone.now()
-    proposal.pages = 2
-    proposal.save()
+def add_shots(review: EditReview) -> EditReview:
+    review.finished = timezone.now()
+    review.pages = 2
+    review.save()
     for device in ("desktop", "mobile"):
-        proposal.shots.create(
+        review.shots.create(
             url="/",
             device=device,
             unexpected=False,
@@ -40,7 +40,25 @@ def report(proposal):  # noqa: F811 - pytest-Fixture
             after=png("orange"),
             difference=png("red"),
         )
-    return proposal
+    return review
+
+
+@pytest.fixture
+def report(proposal):  # noqa: F811 - pytest-Fixture
+    return add_shots(proposal)
+
+
+@pytest.fixture
+def browser_report(client, url, data):  # noqa: F811
+    """Der Browser prüft die gerenderte Oberfläche; der KI-Worker ist dafür nicht nötig."""
+    run = start(client, url, data)
+    run.state = run.State.READY
+    run.dialog = [{"role": "assistant", "content": "Erledigt"}]
+    run.save(update_fields=["state", "dialog"])
+    suggestion = EditSuggestion.objects.create(
+        run=run, turn=run.turn, changes={}, diff="", summary="Erledigt"
+    )
+    return add_shots(EditReview.objects.create(suggestion=suggestion))
 
 
 def test_images_are_embedded(report, client, url, site):  # noqa: F811
@@ -92,7 +110,6 @@ def test_done_message_only_for_finished_work(proposal, client, url):  # noqa: F8
 
 
 BASE = "http://localhost"
-SCRIPT = js_coverage.ROOT / "apps/portal/static/portal/compare.js"
 
 
 def serve(context: Any, pages: dict[str, Any]) -> None:
@@ -107,6 +124,48 @@ def serve(context: Any, pages: dict[str, Any]) -> None:
         route.fulfill(body=body, headers=headers)
 
     context.route("**/*", fulfill)
+
+
+def _exercise_slider(page: Page) -> None:
+    compare = page.locator(".compare").first
+    expect(compare.locator(".compare-before img")).to_be_visible()
+    view = compare.locator(".compare-view")
+    after = compare.locator(".compare-after")
+    view.scroll_into_view_if_needed()
+
+    def clip() -> str:
+        return str(after.evaluate("e => getComputedStyle(e).clipPath"))
+
+    assert "50%" in clip()
+    box = view.bounding_box()
+    assert box
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 80)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 4, box["y"] + 80)
+    page.mouse.up()
+    assert "25%" in clip()
+    compare.get_by_role("slider").press("End")
+    assert "100%" in clip()
+    compare.get_by_role("slider").press("Home")
+    assert "0%" in clip()
+
+    compare.get_by_role("button", name="Nebeneinander").click()
+    assert clip() == "none"
+    left = compare.locator(".compare-before").bounding_box()
+    right = after.bounding_box()
+    assert left
+    assert right
+    assert left["x"] + left["width"] <= right["x"]
+
+    compare.get_by_role("button", name="Unterschiede").click()
+    expect(compare.locator(".compare-difference img")).to_be_visible()
+    expect(after).to_be_hidden()
+    compare.get_by_role("button", name="Slider").click()
+    expect(compare.get_by_role("button", name="Slider")).to_have_attribute("aria-pressed", "true")
+    expect(compare.get_by_role("button", name="Unterschiede")).to_have_attribute(
+        "aria-pressed", "false"
+    )
+    assert "0%" in clip()
 
 
 def responses(client: Any, address: str) -> dict[str, Any]:
@@ -124,7 +183,7 @@ def responses(client: Any, address: str) -> dict[str, Any]:
 
 
 @pytest.mark.browser
-def test_slider(report, client, url):  # noqa: F811
+def test_slider(browser_report, client, url):  # noqa: F811
     pages = responses(client, url)
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -133,41 +192,10 @@ def test_slider(report, client, url):  # noqa: F811
         page = context.new_page()
         errors: list[str] = []
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-        session = js_coverage.start(page)
-        page.goto(BASE + url)
-        compare = page.locator(".compare").first
-        expect(compare.locator(".compare-before img")).to_be_visible()
-        view = compare.locator(".compare-view")
-        after = compare.locator(".compare-after")
-        view.scroll_into_view_if_needed()
-
-        def clip() -> str:
-            return str(after.evaluate("e => getComputedStyle(e).clipPath"))
-
-        assert "50%" in clip()
-        box = view.bounding_box()
-        assert box
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 80)
-        page.mouse.down()
-        page.mouse.move(box["x"] + box["width"] / 4, box["y"] + 80)
-        page.mouse.up()
-        assert "25%" in clip()
-        compare.get_by_role("slider").press("End")
-        assert "100%" in clip()
-
-        compare.get_by_role("button", name="Nebeneinander").click()
-        assert clip() == "none"
-        left = compare.locator(".compare-before").bounding_box()
-        right = after.bounding_box()
-        assert left
-        assert right
-        assert left["x"] + left["width"] <= right["x"]
-
-        compare.get_by_role("button", name="Unterschiede").click()
-        expect(compare.locator(".compare-difference img")).to_be_visible()
-        expect(after).to_be_hidden()
-        assert not errors
-        js_coverage.write(session, SCRIPT)
+        with portal_coverage(page, "compare-slider", "compare.js"):
+            page.goto(BASE + url)
+            _exercise_slider(page)
+            assert not errors
 
         plain = browser.new_context(java_script_enabled=False)
         serve(plain, pages)
@@ -176,13 +204,3 @@ def test_slider(report, client, url):  # noqa: F811
         for kind in ("before", "after", "difference"):
             expect(page.locator(f".compare-{kind} img").first).to_be_visible()
         browser.close()
-
-
-def test_line_hits_ignore_comments_and_unused_blocks():
-    source = "// Hinweis\nrun();\nif (x) {\n  skip();\n}\n"
-    start = source.index("skip")
-    ranges = [
-        {"startOffset": 0, "endOffset": len(source), "count": 1},
-        {"startOffset": start, "endOffset": start + 7, "count": 0},
-    ]
-    assert js_coverage.line_hits(source, [{"ranges": ranges}]) == {2: 1, 3: 1, 4: 0}
