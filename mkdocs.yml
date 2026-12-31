@@ -24,6 +24,7 @@ nav:
   - Statistik: statistik.md
   - Betrieb: betrieb.md
   - Caddy, TLS und DNS: caddy.md
+  - Auslieferungsknoten: knoten.md
   - Qualitätssicherung: qualitaet.md
 markdown_extensions:
   - admonition

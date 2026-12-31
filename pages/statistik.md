@@ -1,5 +1,8 @@
 # Statistik (LogLynx)
 
+!!! note "Mit Auslieferungsknoten"
+    Zugriffe über [Auslieferungsknoten](knoten.md) erscheinen noch nicht in der Statistik. Gezählt werden nur Zugriffe direkt auf den Master.
+
 Aktiviere in beiden Varianten zuerst das [Profil](setup.md#dienste-auswahlen) `statistik`. Ohne dieses Profil entfallen der Tab, die Einstellung und die Aufzeichnung für LogLynx. Die bisherige Auswahl pro Domain bleibt gespeichert.
 
 Für jede Domain lässt sich eine Besucherstatistik einschalten. Dafür schreibt Caddy die Zugriffe der Domain in ein gemeinsames JSON-Access-Log, das [LogLynx](https://github.com/K0lin/loglynx) einliest. StaticHub zeigt die Zahlen im Portal unter **Statistik**. Die LogLynx-API selbst bleibt intern.

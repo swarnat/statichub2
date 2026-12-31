@@ -1,0 +1,45 @@
+# Zusatz für den Master, wenn Auslieferungsknoten Websites ausliefern. Siehe pages/knoten.md.
+# In .env: COMPOSE_FILE=docker-compose.yml:compose.nodes.yaml und STATICHUB_NODE_BIND=<VPN-Adresse>
+services:
+  django:
+    environment:
+      STATICHUB_NODES_ENABLED: "true"
+
+  # Eigener Dienst, weil nur er die privaten Schlüssel der Zertifikate lesen darf.
+  node-sync:
+    image: swarnat/statichub:slim
+    command:
+      - gunicorn
+      - config.wsgi:application
+      - --bind=0.0.0.0:8000
+      - --workers=2
+      - --threads=4
+      - --no-control-socket
+      - --timeout=120
+    restart: unless-stopped
+    init: true
+    # Caddy legt Schlüssel nur für root lesbar an. Ohne Capabilities bleibt es beim Lesen.
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.nodes
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DJANGO_SSL_REDIRECT: "false"
+      DATABASE_URL: postgres://statichub_app:${STATICHUB_DB_PASSWORD}@postgres:5432/statichub
+      STATICHUB_RELEASE_ROOT: /data/releases
+      STATICHUB_CADDY_DATA: /caddy-data
+    depends_on:
+      django:
+        condition: service_healthy
+    volumes:
+      - releases:/data/releases:ro
+      - caddy-data:/caddy-data:ro
+
+  caddy:
+    ports:
+      - "${STATICHUB_NODE_BIND:?VPN-Adresse des Masters fehlt}:8090:8090"

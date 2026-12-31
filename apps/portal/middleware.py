@@ -53,6 +53,25 @@ class EditorUploadLimit:
         return self.get_response(request)
 
 
+def _disabled(namespace: str, name: str) -> bool:
+    """Gehört die Route zu einem abgeschalteten Dienst?"""
+    features = settings.FEATURES
+    if name in {"preview_api", "functions_production", "functions_node"}:
+        return not features.functions
+    if namespace != "portal":
+        return False
+    if name in {"functions", "sources"}:
+        return not features.functions
+    prefixes = (
+        ("review", features.review),
+        ("editor", features.editor),
+        ("node", settings.NODES_ENABLED),
+        ("stats", features.statistics),
+        ("fn_", features.functions),
+    )
+    return any(name.startswith(prefix) and not enabled for prefix, enabled in prefixes)
+
+
 class FeatureGate(MiddlewareMixin):
     """Prüft die aufgelöste Route vor CSRF und vor allen optionalen Views."""
 
@@ -64,19 +83,5 @@ class FeatureGate(MiddlewareMixin):
         _kwargs: dict[str, Any],
     ) -> None:
         match = request.resolver_match
-        if not match:
-            return
-        name = match.url_name or ""
-        features = settings.FEATURES
-        if name in {"preview_api", "functions_production"} and not features.functions:
-            raise Http404
-        if match.namespace != "portal":
-            return
-        if name.startswith("review") and not features.review:
-            raise Http404
-        if name.startswith("editor") and not features.editor:
-            raise Http404
-        if name == "stats" and not features.statistics:
-            raise Http404
-        if (name.startswith("fn_") or name in {"functions", "sources"}) and not features.functions:
+        if match and _disabled(match.namespace, match.url_name or ""):
             raise Http404

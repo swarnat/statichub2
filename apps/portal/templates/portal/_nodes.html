@@ -1,0 +1,74 @@
+<div id="nodes-content">
+  {% include "portal/_messages.html" %}
+  <div class="row">
+    <h1>Auslieferungsknoten</h1>
+    <a href="{% url 'portal:nodes' %}"
+       hx-get="{% url 'portal:nodes' %}"
+       hx-target="#nodes-content">Status aktualisieren</a>
+  </div>
+  <p class="muted">Knoten liefern alle veröffentlichten Websites aus und gleichen sich über das VPN mit diesem Server ab.</p>
+  {% if new_token %}
+    <div class="secret" role="alert">
+      <p><strong>Neues Token – jetzt kopieren, es wird nicht noch einmal angezeigt:</strong></p>
+      <p><code class="token">{{ new_token }}</code></p>
+    </div>
+  {% endif %}
+  <table>
+    <caption class="sr">Auslieferungsknoten</caption>
+    <thead>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Kennung</th>
+        <th scope="col">Status</th>
+        <th scope="col">Letzter Kontakt</th>
+        <th scope="col">Stand übernommen</th>
+        <th scope="col">Aktion</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for node, label, badge in rows %}
+        <tr>
+          <th scope="row">{{ node.name }}</th>
+          <td><code>{{ node.lookup_prefix }}…</code></td>
+          <td>
+            <span class="badge badge-{{ badge }}">{{ label }}</span>
+            {% if node.problem and node.is_active %}<br>{{ node.problem }}{% endif %}
+          </td>
+          <td>{{ node.last_seen_at|date:"d.m.Y H:i:s"|default:"–" }}</td>
+          <td>{{ node.applied_at|date:"d.m.Y H:i:s"|default:"–" }}</td>
+          <td>
+            {% if node.is_active %}
+              <form method="post"
+                    class="inline"
+                    action="{% url 'portal:node_revoke' node.pk %}"
+                    hx-post="{% url 'portal:node_revoke' node.pk %}"
+                    hx-target="#nodes-content"
+                    hx-confirm="Zugang von „{{ node.name }}“ widerrufen? Der Knoten erhält keine Änderungen mehr, liefert seinen letzten Stand aber weiter aus.">
+                {% csrf_token %}<button type="submit" class="danger">Widerrufen</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr>
+          <td colspan="6" class="muted">Noch kein Knoten.</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <h2>Neuen Knoten anlegen</h2>
+  <form method="post"
+        class="stack narrow"
+        action="{% url 'portal:nodes' %}"
+        hx-post="{% url 'portal:nodes' %}"
+        hx-target="#nodes-content">
+    {% csrf_token %}
+    {% for field in form %}
+      <p>
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }} {{ field.errors }}
+      </p>
+    {% endfor %}
+    <button type="submit">Token erzeugen</button>
+  </form>
+</div>

@@ -218,6 +218,10 @@ Alle Daten liegen in benannten Docker-Volumes (Projektname `statichub-prod`). Ei
 | `statichub-prod_accesslog` | Access-Log von Caddy |
 | `statichub-prod_loglynx-data` | Statistik-Datenbank (nur mit Statistik) |
 
+## Optional: Auslieferungsknoten
+
+Weitere Server können die veröffentlichten Websites ausliefern, damit sie bei einem Ausfall erreichbar bleiben. Einrichtung unter [Auslieferungsknoten](knoten.md).
+
 ## Optional: Statistik
 
 Die Zugriffsstatistik läuft als zusätzlicher Container mit dem Image `swarnat/loglynx:latest` (LogLynx mit Statusfilter). Ein anderes Image setzt optional `STATICHUB_LOGLYNX_IMAGE` in `.env`. Siehe [Statistik](statistik.md).

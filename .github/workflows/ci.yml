@@ -104,6 +104,8 @@ jobs:
         run: |
           docker build --target slim -t statichub:slim-local .
           bash scripts/test-slim.sh
+      - name: Auslieferungsknoten mit ACME-Testserver und Ausfall des Masters prüfen
+        run: bash scripts/test-nodes.sh
       - name: Template-Beispiel unter der Produktions-UID rendern
         run: |
           docker run --rm --network none statichub:ci sh -ec '

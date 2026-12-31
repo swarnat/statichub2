@@ -4,6 +4,7 @@
   {% include "portal/_messages.html" %}
   <div class="row">
     <h1>Domains</h1>
+    {% if is_admin and nodes_enabled %}<a href="{% url 'portal:nodes' %}">Knoten</a>{% endif %}
     {% if is_admin %}<a class="button" href="{% url 'portal:domain_create' %}">Domain anlegen</a>{% endif %}
   </div>
   {% if domains %}

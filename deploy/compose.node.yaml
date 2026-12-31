@@ -1,0 +1,52 @@
+# Auslieferungsknoten auf einem eigenen Host. Siehe pages/knoten.md.
+name: statichub-node
+
+services:
+  agent:
+    image: swarnat/statichub:slim
+    command: ["python", "-m", "apps.nodes.agent"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    environment:
+      HOME: /tmp
+      STATICHUB_MASTER: ${STATICHUB_MASTER:?VPN-Adresse des Masters fehlt}
+      STATICHUB_NODE_TOKEN: ${STATICHUB_NODE_TOKEN:?Token des Knotens fehlt}
+    volumes:
+      - node-data:/node
+      - caddy-config:/caddy-config
+    # Gesund, sobald der erste Abgleich eine Konfiguration geschrieben hat.
+    healthcheck:
+      test: ["CMD", "test", "-f", "/caddy-config/Caddyfile"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 600s
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: ["caddy", "run", "--config", "/caddy-config/Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      STATICHUB_NODE_TOKEN: ${STATICHUB_NODE_TOKEN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    depends_on:
+      agent:
+        condition: service_healthy
+    volumes:
+      - node-data:/node:ro
+      - caddy-config:/caddy-config:ro
+      - caddy-data:/data
+
+volumes:
+  node-data:
+  caddy-config:
+  caddy-data:

@@ -42,6 +42,7 @@ Neue Produktionsdomains müssen vor der Auslieferung im Portal registriert sein,
 ## Zertifikate
 
 - **Produktionsdomains:** Caddy holt die Zertifikate automatisch (ACME), sobald die Domain in der Konfiguration steht. Dafür müssen Port 80 und 443 erreichbar und der DNS-Eintrag gesetzt sein.
+- **Mit Auslieferungsknoten:** Der Master bestellt die Zertifikate der Produktionsdomains ausschließlich über HTTP-01 und verteilt sie. Siehe [Auslieferungsknoten](knoten.md#zertifikate).
 - **Preview-Hosts:** Standardmäßig nutzt Caddy On-Demand-TLS. Vor jeder Zertifikatsanfrage fragt Caddy den internen Endpunkt `/internal/tls/ask`. Django antwortet nur für registrierte Hosts mit 200, für alles andere mit 404. Der Endpunkt verlangt zusätzlich das Token aus `STATICHUB_INTERNAL_TOKEN` und ist öffentlich über Caddy nicht erreichbar. Caddy fragt direkt bei `STATICHUB_UPSTREAM` (im Compose-Betrieb `django:8000`) per HTTP an. Django erlaubt diesen Host deshalb automatisch und leitet diese eine Abfrage nicht auf HTTPS um.
 - **Wildcard für Vorschauen:** Mit dem optionalen DNS-Modus verwaltet Caddy ein Zertifikat für alle direkten Subdomains der Vorschau. Die Konfiguration der anderen Websites bleibt unverändert. Unbekannte Draft-Adressen werden weiterhin von Django abgewiesen.
 
@@ -125,6 +126,7 @@ Die Zugangsdaten separat sichern. Es ist nicht Teil von `backup.sh`. Nach einem 
 | `STATICHUB_CADDY_CONFIG` | Zieldatei der erzeugten Caddyfile |
 | `STATICHUB_CADDY_AUTO_SYNC` | Konfiguration bei Domain-Änderungen automatisch übernehmen |
 | `STATICHUB_RELEASE_ROOT`, `STATICHUB_CADDY_RELEASE_ROOT` | Release-Speicher aus Sicht von Django und von Caddy |
+| `STATICHUB_ACME_DIRECTORY` | Optional ein anderes ACME-Verzeichnis, zum Beispiel für Tests `https://acme-staging-v02.api.letsencrypt.org/directory`. Leer gilt der Standard von Caddy |
 | `STATICHUB_UPSTREAM` | Adresse des Django-Dienstes im Docker-Netz (`django:8000`), nie öffentlich |
 
 Der Release-Speicher (Volume `releases`) ist im Caddy-Container nur lesbar eingebunden. Schreibzugriffe liegen allein bei Django. Die internen Adressen und Pfade sind in der Compose-Datei voreingestellt. Trage die Hostnamen und Geheimnisse in `.env` ein.
