@@ -2,7 +2,7 @@
 
 Für die lokalen Prüfungen und GitHub Actions gilt der folgende Umfang. Nach Änderungen in `renderer/` prüft und baut `make verify-renderer` das Programm vor den Python-Integrationstests neu.
 
-- Go 1.26.12 mit gofmt, go vet, Tests und Coverage-Bericht für SonarQube
+- Go 1.27.5 mit gofmt, go vet, Tests und Coverage-Bericht für SonarQube
 - Ruff (Lint und Format, inklusive Sicherheitsregeln), mypy im strict-Modus
 - bandit, pip-audit, gitleaks
 - Django-Check und Migrationsprüfung

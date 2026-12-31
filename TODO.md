@@ -369,3 +369,10 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [ ] Seitenabhängigkeiten ermitteln und nur betroffene Seiten neu rendern.
 - [ ] Zeitabhängige Templates, Datumsformatierung, Zeitzonen und Vergleiche mit einem reproduzierbaren Zeitpunkt ergänzen.
 - [ ] Listen sortieren, gruppieren, begrenzen und filtern.
+
+## Gebündelte Abhängigkeitsaktualisierung
+
+- [x] Offene Updates für Django 6.1.4, django-stubs-ext 6.1.4, djlint 1.54.21 und Go 1.27.5 zusammenführen; Go-Version im Container, Dev Container und Renderer sowie Doku angleichen.
+- [x] Upgrade einer lokalen PostgreSQL-Datenbank von Django 5.2.20 auf 6.1.4 erproben: vorhandene Benutzer und Domains erhalten, keine zusätzlichen Migrationen nötig.
+- [x] Lokale Prüfungen: 855 nicht-browserbasierte Tests bestanden, zwei Unix-Socket-Tests durch die Umgebung blockiert; 103 gezielte Tests inklusive Upload-Browser-Regressionen bestanden.
+- [ ] Vollständige Prüfsuite und Docker-Build in CI prüfen; die lokale Testumgebung verweigert Unix-Sockets.
