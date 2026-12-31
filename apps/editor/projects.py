@@ -15,7 +15,8 @@ HUGO_CONFIGS = {
 }
 HTML = {".html", ".htm"}
 CONTENT = HTML | {".md", ".markdown"}
-DATA = {".toml", ".yaml", ".yml", ".json", ".csv"}
+CONFIG_TYPES = {".toml", ".yaml", ".yml", ".json"}
+DATA = CONFIG_TYPES | {".csv"}
 ASSETS = {".css", ".scss", ".sass", ".js", ".ts"}
 FOLDERS = {
     "content": CONTENT,
@@ -87,7 +88,7 @@ def hugo_config(name: str) -> bool:
     path = PurePosixPath(name)
     return name in HUGO_CONFIGS or (
         path.parts[0] == "config"
-        and path.suffix.lower() in {".toml", ".yaml", ".yml", ".json"}
+        and path.suffix.lower() in CONFIG_TYPES
         and path.stem.lower().split(".")[0] not in PROTECTED
     )
 

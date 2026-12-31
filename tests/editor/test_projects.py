@@ -618,5 +618,6 @@ def test_hugo_config_keeps_protected_settings(name, new):
 def test_hugo_config_rejects_alias_bomb():
     lines = ["a0: &a0 [x, x]"]
     lines += [f"a{n}: &a{n} [*a{n - 1}, *a{n - 1}, *a{n - 1}, *a{n - 1}]" for n in range(1, 15)]
+    changed = {"hugo.yaml": "\n".join(lines)}
     with pytest.raises(ValueError, match="umfangreich"):
-        restore({}, {"hugo.yaml": "\n".join(lines)}, "hugo")
+        restore({}, changed, "hugo")

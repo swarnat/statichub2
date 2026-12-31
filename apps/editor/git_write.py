@@ -152,36 +152,29 @@ class Publisher(GitReader):
                 return method
         return "rebase"
 
+    def _ready(self, info: dict[str, Any]) -> bool:
+        if self.github:
+            return bool(info["mergeable"] is True and info["mergeable_state"] == "clean")
+        return bool(info["state"] == "opened" and info["detailed_merge_status"] == "mergeable")
+
     def merge(self) -> str:
         path = f"{self.requests}/{self.job.number}"
         info = json.loads(self._request("GET", path))
         if self.github:
-            valid = (
-                info["head"]["sha"] == self.job.head
-                and info["head"]["ref"] == self.source
-                and info["base"]["ref"] == self.target
-            )
+            found = (info["head"]["sha"], info["head"]["ref"], info["base"]["ref"])
             merged = info["merged"] is True
-            closed = info["state"] == "closed"
-            ready = info["mergeable"] is True and info["mergeable_state"] == "clean"
         else:
-            valid = (
-                info["sha"] == self.job.head
-                and info["source_branch"] == self.source
-                and info["target_branch"] == self.target
-            )
+            found = (info["sha"], info["source_branch"], info["target_branch"])
             merged = info["state"] == "merged"
-            closed = info["state"] == "closed"
-            ready = info["state"] == "opened" and info["detailed_merge_status"] == "mergeable"
-        if not valid:
+        if found != (self.job.head, self.source, self.target):
             raise OutdatedError(OUTDATED)
         if merged:
             return _oid(info["merge_commit_sha"] or info.get("squash_commit_sha"))
-        if closed:
+        if info["state"] == "closed":
             raise FinalError(CLOSED)
         # Vor dem Warten auf Prüfungen, denn einen fremden Commit lösen sie nicht auf.
         self.check_base()
-        if not ready:
+        if not self._ready(info):
             raise GitError(BLOCKED)
         data = {"sha": self.job.head}
         if self.github:
