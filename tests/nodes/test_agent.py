@@ -332,6 +332,9 @@ def test_build_checks_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     agent, _ = _build({**ok, "STATICHUB_FORMS_UPSTREAM": "forms:8000"}, tmp_path)
     assert agent.layout.forms == "forms:8000"
     assert agent.courier is not None
+    # Eine hängende Zustellung hält den Abgleich der Websites nur kurz auf.
+    assert agent.courier.master is not agent.master
+    assert agent.courier.master._connection.timeout == 10
     for change in (
         {"STATICHUB_MASTER": ""},
         {"STATICHUB_MASTER": "http://x"},

@@ -14,6 +14,8 @@ MAX_AGE = 14 * 24 * 3600
 _KEY_INTERVAL = 60.0
 # Eine lange Warteschlange soll den Abgleich der Websites nicht aufhalten.
 _TIME_BUDGET = 20.0
+# Gilt je Anfrage, auch wenn nur Django hängt und der Sync-Dienst weiter antwortet.
+REQUEST_TIMEOUT = 10.0
 
 
 @dataclass

@@ -1,6 +1,7 @@
 """Formular-Warteschlange: Formulardienst und Zusteller gegen den echten Master."""
 
 import json
+import socket
 import time
 import uuid
 from collections.abc import Iterator
@@ -386,6 +387,18 @@ def test_unreachable_master_and_disk_errors_keep_entries(
     monkeypatch.setattr(Path, "read_bytes", broken)
     node.courier.run()
     assert "Warteschlange nicht lesbar" in caplog.text
+
+
+def test_stalled_master_ends_the_pass_quickly(node: Setup) -> None:
+    node.offline()
+    node.post()
+    node.post()
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        master = Master("127.0.0.1", silent.getsockname()[1], "x", timeout=0.3)
+        started = time.monotonic()
+        Courier(master, node.queue).run()
+        assert time.monotonic() - started < 2
+    assert len(node.waiting()) == 2
 
 
 def test_unreadable_rules_do_not_stop_forwarding(node: Setup, settings: Any) -> None:

@@ -27,7 +27,7 @@ from config.errorlog import configure, log_failure
 
 from .caddyfile import Layout, render
 from .client import Master, MasterError
-from .courier import Courier
+from .courier import REQUEST_TIMEOUT, Courier
 from .files import write
 from .protocol import ProtocolError, Site, decode, digest
 from .queue import Queue
@@ -294,7 +294,9 @@ def _build(env: dict[str, str], root: Path) -> tuple[Agent, float]:
         raise NodeError("STATICHUB_FORMS_UPSTREAM muss aus Name und Port bestehen.")
     layout = replace(layout, forms=forms)
     master = Master(host, port, token)
-    courier = Courier(master, Queue(_QUEUE)) if forms else None
+    courier = None
+    if forms:
+        courier = Courier(Master(host, port, token, timeout=REQUEST_TIMEOUT), Queue(_QUEUE))
     config = Path(env.get("STATICHUB_CADDY_CONFIG") or "/caddy-config/Caddyfile")
     return Agent(master, layout, root / "certificates", config, courier=courier), interval
 
