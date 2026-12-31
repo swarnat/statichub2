@@ -1,12 +1,15 @@
 """Uploadordner aus dem Repository und asynchroner Upload im Portal."""
 
 from collections.abc import Iterator
+from threading import Event
 from unittest.mock import Mock
 
 import pytest
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils import timezone
+from playwright.sync_api import Page, expect, sync_playwright
 
 from apps.domains.models import DomainMembership
 from apps.editor import agent, folders, git, media, memory, submodules, worker
@@ -18,6 +21,7 @@ from apps.editor.models import (
     RepositoryCheck,
     SourceRepository,
 )
+from apps.portal import editor_views
 from tests.editor.test_media import pdf, picture
 
 HX = {"HTTP_HX_REQUEST": "true"}
@@ -289,3 +293,80 @@ def test_run_waits_for_media_check(client, site, data):
     assert agent._claim_run() is None
     EditMedia.objects.update(finished="2026-01-01T00:00:00Z")
     assert agent._claim_run()
+
+
+def _edit_during_upload(
+    page: Page, first: int, second: int, posted: Event, release: Event, new_description: str
+) -> None:
+    description = page.locator(f"#desc-{first}")
+    untouched = page.locator(f"#desc-{second}")
+    instruction = page.get_by_label("Was möchtest du ändern?")
+    expect(description).to_have_value("Vorher")
+    # Der Server normalisiert bereits abgeschickte Werte.
+    untouched.fill("  Normalisiert  ")
+    old_version = page.locator("#id_version").input_value()
+    try:
+        page.locator("#editor-files").set_input_files(
+            {"name": "drittes.png", "mimeType": "image/png", "buffer": picture()}
+        )
+        assert posted.wait(10)
+        instruction.fill("Auftrag ergänzt")
+        description.fill(new_description)
+        description.press("Home")
+    finally:
+        release.set()
+    expect(page.get_by_text("drittes.png", exact=True)).to_be_visible()
+    expect(page.locator("#id_version")).not_to_have_value(old_version)
+    expect(description).to_have_value(new_description)
+    expect(description).to_be_focused()
+    assert description.evaluate("input => input.selectionStart") == 0
+    expect(untouched).to_have_value("Normalisiert")
+    expect(instruction).to_have_value("Auftrag ergänzt")
+    expect(page.locator("#editor-media:not(.htmx-added)")).to_be_visible()
+    page.get_by_role("button", name="Für später speichern").click()
+    expect(page.locator(".messages")).to_contain_text("Entwurf gespeichert")
+    page.reload()
+    expect(description).to_have_value(new_description)
+    expect(page.get_by_text("drittes.png", exact=True)).to_be_visible()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("new_description", ["Vorher Nachtrag", ""])
+def test_description_changed_during_upload(
+    live_server, client, site, data, monkeypatch, settings, new_description
+):
+    """Eingaben nach dem POST bleiben beim HTMX-Fragmentwechsel bis zum Speichern erhalten."""
+    editor = reverse("portal:editor", args=[site.domain.uuid])
+    uploads = [SimpleUploadedFile(name, picture()) for name in ("vorher.png", "zweites.png")]
+    assert client.post(editor, {**data, "media": uploads}).status_code == 302
+    draft = EditDraft.objects.get()
+    first, second = draft.media.order_by("pk")
+    draft.media.update(description="Vorher", finished=timezone.now(), width=32, height=24)
+
+    posted, release = Event(), Event()
+    store = editor_views._store
+
+    def delayed_store(request, domain):
+        version = store(request, domain)
+        posted.set()
+        assert release.wait(15)
+        return version
+
+    monkeypatch.setattr(editor_views, "_store", delayed_store)
+    settings.ADMIN_HOST = "localhost"
+    base = live_server.url
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        page.context.add_cookies(
+            [{"name": "sessionid", "value": client.cookies["sessionid"].value, "url": base}]
+        )
+        page.goto(f"{base}{editor}")
+        _edit_during_upload(page, first.pk, second.pk, posted, release, new_description)
+        browser.close()
+
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert first.description == new_description
+    assert second.description == "Normalisiert"
+    assert draft.media.count() == 3

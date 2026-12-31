@@ -330,6 +330,8 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Hugo-Zeitlimit auf 120 Sekunden erhöhen, Ursachen einzeln melden und Hugo-Ausgabe im Docker-Log zeigen.
 - [x] Abgefangene Fehler aller Dienste und Serverfehler des Portals ins Docker-Log schreiben.
 - [x] Uploads im Editor asynchron übertragen, Formularfelder nach Bearbeitungsbereich zeigen, Start und Speichern klar trennen.
+- [x] Während eines Medien-Uploads geänderte Beschreibungen beim Austausch des HTMX-Fragments erhalten. 37 Upload-Tests inklusive Browser-Regressionen lokal grün.
+- [ ] Vollständigen Testlauf zum Upload-Fix in der CI bestätigen; die lokale Testumgebung verweigert Unix-Sockets.
 - [x] Uploadordner mit Titel und Pfad über `.statichub/uploads.yaml` festlegen, bei Hugo auch unter `assets/`.
 - [x] Projektanalyse: Theme-Submodule lesen und Ordner ohne Textdateien vollständig auflisten.
 - [x] Skills per URL laden, je Quellrepository auswählen und der KI als schreibgeschützte Anleitung anbieten.
