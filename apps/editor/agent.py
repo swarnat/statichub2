@@ -38,7 +38,7 @@ from .models import (
     RepositoryCheck,
     SourceRepository,
 )
-from .runs import allowance, configuration
+from .runs import PARTIAL, allowance, configuration
 from .skills import bundle
 from .trace import Trace
 from .workspace import MANIFEST, source_path
@@ -329,7 +329,7 @@ def _continue(run: EditRun, job: Json, *, images: bool) -> Json:
             return {
                 "action": "finish",
                 "changes": data["changes"],
-                "message": "Zwischenstand zur Prüfung eingereicht.",
+                "message": PARTIAL,
             }
         job.update(changes=data["changes"], history=data["history"], seen=data["seen"])
         job["task"].update(

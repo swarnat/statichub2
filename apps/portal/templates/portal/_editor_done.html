@@ -1,0 +1,18 @@
+<div id="editor-done" class="done">
+  <p>
+    <strong>{% if partial %}Zwischenstand übernommen{% else %}Ich bin fertig{% endif %}</strong>
+  </p>
+  <p>
+    {% if partial %}Die Bearbeitung wurde vorzeitig beendet. Der Vorschlag kann unvollständig sein.{% endif %}
+    {% if not review.finished %}
+      Die Browserprüfung läuft noch. Danach erscheint hier der Vergleich.
+    {% elif review.error %}
+      Die <a href="#editor-review">Browserprüfung</a> ist fehlgeschlagen.
+    {% elif issues %}
+      Die <a href="#editor-review">Browserprüfung</a> hat neue Fehler gefunden. Beauftrage unten eine Korrektur.
+    {% else %}
+      Die Browserprüfung ist abgeschlossen. <a href="#editor-review">Vorher und Nachher vergleichen</a>
+    {% endif %}
+  </p>
+  <p>Du kannst unten jederzeit weitere Änderungen beauftragen.</p>
+</div>

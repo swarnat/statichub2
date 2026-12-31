@@ -9,6 +9,7 @@ in `STATICHUB_REVIEW_ALLOWED_HOSTS`.
 
 import contextlib
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -40,6 +41,20 @@ _STABILIZE_CSS = (
     "*,*::before,*::after{animation:none!important;transition:none!important;"
     "caret-color:transparent!important;scroll-behavior:auto!important}"
 )
+# Scrollt einen Schritt und wartet zwei Frames, damit Seitenskripte sichtbare Bereiche erkennen.
+_SCROLL = """y => new Promise(done => {
+  window.scrollTo(0, y);
+  requestAnimationFrame(() => requestAnimationFrame(() => done()));
+})"""
+# Nennt Bilder ohne Ergebnis. Lazy-Bilder lädt der Browser sonst erst in Sichtweite.
+_OPEN_IMAGES = """() => {
+  for (const image of document.images) if (image.loading === "lazy") image.loading = "eager";
+  return [...document.images].filter(image => !image.complete)
+    .map(image => image.currentSrc || image.src);
+}"""
+_DECODE = """() => Promise.all([...document.images].filter(image => image.complete)
+  .map(image => image.decode().catch(() => undefined))).then(() => undefined)"""
+_IDLE_SECONDS = 3
 _LAUNCH_ARGS = [
     "--disable-gpu",
     "--font-render-hinting=none",
@@ -55,6 +70,22 @@ class RenderResult:
     status: int | None = None
     error: str = ""
     issues: list[str] = field(default_factory=list)
+
+
+def _wait_for_images(page: Any, pending: set[Any], timeout_ms: int) -> None:
+    """Wartet auf alle Bilder. Fehlende Bilder würden als Änderung der Seite erscheinen."""
+    start = time.monotonic()
+    while True:
+        waiting = page.evaluate(_OPEN_IMAGES)
+        elapsed = time.monotonic() - start
+        # Hintergrundbilder und Schriften: Seiten mit Dauerabrufen halten die Aufnahme nicht auf.
+        if not waiting and (not pending or elapsed > _IDLE_SECONDS):
+            break
+        if elapsed * 1000 > timeout_ms:
+            path = urlsplit(waiting[0]).path[:120] if waiting else ""
+            raise TimeoutError(f"{len(waiting)} Bild(er) nicht rechtzeitig geladen, z. B. {path}")
+        page.wait_for_timeout(50)
+    page.evaluate(_DECODE)
 
 
 class Renderer(Protocol):
@@ -187,6 +218,15 @@ class PlaywrightRenderer:
 
             page.on("pageerror", lambda error: issues.add(f"JavaScript: {str(error)[:120]}"))
             page.on("response", resource)
+            pending: set[Any] = set()
+
+            def requested(request: Any) -> None:
+                if request.resource_type in {"image", "font"}:
+                    pending.add(request)
+
+            page.on("request", requested)
+            page.on("requestfinished", pending.discard)
+            page.on("requestfailed", pending.discard)
             page.route("**/*", self._allow)
             page.set_default_timeout(timeout)
             response = page.goto(
@@ -202,9 +242,12 @@ class PlaywrightRenderer:
             page.evaluate("document.fonts && document.fonts.ready")
             height = page.evaluate("document.documentElement.scrollHeight")
             for y in range(0, min(int(height), settings.REVIEW_MAX_SHOT_HEIGHT), 600):
-                page.evaluate(f"window.scrollTo(0, {y})")
-            page.evaluate("window.scrollTo(0, 0)")
+                page.evaluate(_SCROLL, y)
+            _wait_for_images(page, pending, timeout)
+            page.evaluate(_SCROLL, 0)
             page.wait_for_timeout(150)
+            # Nachgeladene Bilder ohne feste Maße verändern die Seitenhöhe.
+            height = page.evaluate("document.documentElement.scrollHeight")
             options: dict[str, Any] = {"full_page": True, "animations": "disabled", "caret": "hide"}
             if height > settings.REVIEW_MAX_SHOT_HEIGHT:
                 width = DEVICES[device]["viewport"]["width"]

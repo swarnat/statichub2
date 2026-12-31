@@ -11,6 +11,7 @@ tests
 .ruff_cache
 .pytest_cache
 coverage.xml
+js-coverage/
 .devcontainer
 .github
 **/caddy-dns.token

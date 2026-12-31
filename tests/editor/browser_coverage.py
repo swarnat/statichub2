@@ -9,11 +9,11 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Page
 
-UPLOAD_SCRIPT = "apps/portal/static/portal/upload.js"
+PORTAL_SCRIPTS = "apps/portal/static/portal"
 
 
 @contextmanager
-def upload_coverage(page: Page, name: str) -> Iterator[None]:
+def portal_coverage(page: Page, name: str, script_name: str) -> Iterator[None]:
     directory = os.environ.get("STATICHUB_JS_COVERAGE_DIR")
     if not directory:
         yield
@@ -28,15 +28,15 @@ def upload_coverage(page: Page, name: str) -> Iterator[None]:
         result = session.send("Profiler.takePreciseCoverage")["result"]
         session.send("Profiler.stopPreciseCoverage")
         session.detach()
-        # c8 benötigt den lokalen Quellpfad, nicht die URL des Testservers.
-        source = (Path(__file__).resolve().parents[2] / UPLOAD_SCRIPT).as_uri()
+        # Istanbul benötigt den lokalen Quellpfad, nicht die URL des Testservers.
+        source = (Path(__file__).resolve().parents[2] / PORTAL_SCRIPTS / script_name).as_uri()
         scripts = [
             {**script, "url": source}
             for script in result
-            if urlsplit(script["url"]).path == "/static/portal/upload.js"
+            if urlsplit(script["url"]).path == f"/static/portal/{script_name}"
         ]
         if not scripts:
-            raise RuntimeError("Keine Browser-Coverage für upload.js erfasst.")
+            raise RuntimeError(f"Keine Browser-Coverage für {script_name} erfasst.")
         output = Path(directory)
         output.mkdir(parents=True, exist_ok=True)
         (output / f"coverage-{name}.json").write_text(

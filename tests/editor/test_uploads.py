@@ -22,7 +22,7 @@ from apps.editor.models import (
     SourceRepository,
 )
 from apps.portal import editor_views
-from tests.editor.browser_coverage import upload_coverage
+from tests.editor.browser_coverage import portal_coverage
 from tests.editor.test_media import pdf, picture
 
 HX = {"HTTP_HX_REQUEST": "true"}
@@ -365,7 +365,9 @@ def test_description_changed_during_upload(
         page.context.add_cookies(
             [{"name": "sessionid", "value": client.cookies["sessionid"].value, "url": base}]
         )
-        with upload_coverage(page, "edit" if new_description else "clear"):
+        with portal_coverage(
+            page, "upload-edit" if new_description else "upload-clear", "upload.js"
+        ):
             page.goto(f"{base}{editor}")
             _edit_during_upload(page, first.pk, second.pk, posted, release, new_description)
         page.reload()

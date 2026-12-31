@@ -333,11 +333,14 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Während eines Medien-Uploads geänderte Beschreibungen beim Austausch des HTMX-Fragments erhalten. 37 Upload-Tests inklusive Browser-Regressionen lokal grün.
 - [x] Vollständige Prüfsuite zum Upload-Fix in CI bestätigt (1.006 Tests).
 - [x] JavaScript-Coverage des Upload-Fixes aus dem echten Chromium-Test erheben und als LCOV-Bericht in Sonar einlesen.
+- [x] Browser-Coverage für den Bildvergleich mit Slider, Nebeneinander- und Differenzansicht über dieselbe LCOV-Pipeline wie Uploads erfassen (keine getrennten Berichte).
 - [x] Uploadordner mit Titel und Pfad über `.statichub/uploads.yaml` festlegen, bei Hugo auch unter `assets/`.
 - [x] Projektanalyse: Theme-Submodule lesen und Ordner ohne Textdateien vollständig auflisten.
 - [x] Skills per URL laden, je Quellrepository auswählen und der KI als schreibgeschützte Anleitung anbieten.
 - [x] Theme und Hugo-Konfiguration beim Bearbeiten lesen und durchsuchen, Dialog als Sprechblasen zeigen.
 - [x] KI-Antworten im Dialog als Markdown anfordern und ohne HTML und Bilder sicher darstellen.
+- [x] Vorher und Nachher im KI-Editor als Slider, nebeneinander oder als Differenz zeigen. Aufnahmen warten auf alle Bilder, auch auf `loading="lazy"`.
+- [x] Abschluss der KI im Dialog deutlich anzeigen, samt Stand der Browserprüfung und Eingabefeld für weitere Änderungen.
 - [ ] Praktische Abnahme der Skills mit dem echten Textmodell am Hotel-Repository.
 - [ ] Praktische Abnahme der Uploadordner und des neuen Editorformulars am Hotel-Repository.
 - [ ] Praktische Abnahme mit einem Hugo-Repository samt Theme-Submodul, auch mit privatem Theme.
