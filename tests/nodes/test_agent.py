@@ -1,5 +1,7 @@
 """Agent gegen die echte Schnittstelle des Masters, Caddy wird aufgezeichnet."""
 
+import errno
+import os
 import shutil
 import subprocess
 import threading
@@ -219,6 +221,24 @@ def test_damaged_local_copy_is_replaced(rig: Rig, domain: Domain) -> None:
     publish(domain, {**SITE, "index.html": b"zwei"})
     assert rig.sync()
     assert rig.read(domain, "gleich.txt") == b"gleich"
+
+
+def test_failed_hardlink_is_logged_and_copied(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    domain, checksum = uuid.uuid4(), digest(b"x")
+    monkeypatch.setattr(storage, "root", lambda: tmp_path)
+    blob = tmp_path / "blobs" / domain.hex / checksum[:2] / checksum
+    blob.parent.mkdir(parents=True)
+    blob.write_bytes(b"x")
+
+    def refuse(*_: object) -> None:
+        raise OSError(errno.EMLINK, "Too many links")
+
+    monkeypatch.setattr(os, "link", refuse)
+    assert Agent._reuse(domain, checksum, tmp_path / "kopie")
+    assert (tmp_path / "kopie").read_bytes() == b"x"
+    assert "Too many links" in caplog.text
 
 
 def test_invalid_or_unloaded_config_is_retried(rig: Rig, domain: Domain) -> None:

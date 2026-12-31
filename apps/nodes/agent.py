@@ -162,7 +162,8 @@ class Agent:
             return False
         try:
             os.link(blob, target)
-        except OSError:  # zum Beispiel die Höchstzahl an Hardlinks
+        except OSError as exc:  # zum Beispiel die Höchstzahl an Hardlinks
+            log_failure(logger, exc, "Hardlink nicht möglich, Datei wird kopiert")
             shutil.copyfile(blob, target)
         return True
 
