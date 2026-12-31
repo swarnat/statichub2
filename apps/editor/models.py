@@ -358,6 +358,9 @@ class RepositoryCheck(models.Model):
     media_paths = models.JSONField(default=list)
     # Titel und Ziel aus .statichub/uploads.yaml. Leer bedeutet Standardordner.
     upload_folders = models.JSONField(default=list)
+    # Darf das Token übernehmen? None, solange das nicht feststeht.
+    can_write = models.BooleanField(null=True)
+    access_note = models.CharField(max_length=250, blank=True)
 
     def __str__(self) -> str:
         if self.finished:
@@ -506,7 +509,6 @@ class EditRun(models.Model):
         RUNNING = "running", "In Bearbeitung"
         PAUSED = "paused", "Pausiert · Aufruflimit erreicht"
         QUESTION = "question", "Rückfrage"
-        SCOPE = "scope", "Zusätzliche Datei angefordert"
         READY = "ready", "Vorschlag verfügbar"
         FAILED = "failed", "Fehlgeschlagen"
 
@@ -519,8 +521,6 @@ class EditRun(models.Model):
     profile = models.JSONField()
     prompts = models.JSONField()
     target = models.CharField(max_length=1024, blank=True)
-    extra_paths = models.JSONField(default=list)
-    pending_path = models.CharField(max_length=1024, blank=True)
     dialog = models.JSONField(default=list)
     calls = models.PositiveIntegerField(default=0)
     turn_calls = models.PositiveIntegerField(default=0)
@@ -559,6 +559,8 @@ class EditTrace(models.Model):
     expires = models.DateTimeField(db_index=True)
     info = models.JSONField()
     encrypted = models.TextField(blank=True, editable=False)
+    # Nur für die Anzeige, siehe trace.steps().
+    steps: list[dict[str, str]]
 
     def __str__(self) -> str:
         return f"KI-Aufruf {self.number}"
@@ -613,11 +615,11 @@ class Publication(models.Model):
     """Freigabeprotokoll bleibt nach dem Verwerfen des Dialogs erhalten."""
 
     class State(models.TextChoices):
-        QUEUED = "queued", "Git-Auftrag eingereiht"
-        RUNNING = "running", "Git-Auftrag läuft"
-        OPEN = "open", "Externe Prüfungen und Freigabe ausstehend"
-        FAILED = "failed", "Git-Stand beim Anbieter prüfen"
-        MERGED = "merged", "Ins Repository übernommen"
+        QUEUED = "queued", "Übernahme eingereiht"
+        RUNNING = "running", "Wird übernommen"
+        OPEN = "open", "Wartet auf automatische Prüfungen"
+        FAILED = "failed", "Nicht übernommen"
+        MERGED = "merged", "Übernommen"
 
     review = models.OneToOneField(EditReview, null=True, on_delete=models.SET_NULL)
     domain = models.ForeignKey(Domain, on_delete=models.CASCADE)
@@ -632,9 +634,29 @@ class Publication(models.Model):
     number = models.PositiveIntegerField(default=0)
     merged = models.CharField(max_length=40, blank=True)
     error = models.CharField(max_length=300, blank=True)
+    # Nächster Übernahmeversuch und Ende des automatischen Wartens.
+    next_try = models.DateTimeField(null=True)
+    until = models.DateTimeField(null=True)
+    # Nach einem Fehler beim Einreichen kann der alte Branch schon bestehen.
+    attempt = models.PositiveSmallIntegerField(default=1)
 
     def __str__(self) -> str:
         return f"{self.domain} · {self.get_state_display()}"
+
+    @property
+    def waiting(self) -> bool:
+        return self.state == self.State.OPEN and self.next_try is not None
+
+    @property
+    def branch(self) -> str:
+        return f"statichub/edit-{self.turn}" + (f"-{self.attempt}" if self.attempt > 1 else "")
+
+    @property
+    def retry(self) -> str:
+        """Aktion, mit der sich die Übernahme von Hand wiederholen lässt."""
+        if self.state == self.State.OPEN and not self.waiting:
+            return "merge"
+        return "publish" if self.state == self.State.FAILED and not self.number else ""
 
     @property
     def busy(self) -> bool:

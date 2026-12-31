@@ -37,7 +37,7 @@ from apps.editor.models import (
     SourceRepository,
 )
 from apps.editor.runs import PARTIAL, allowance, reply, require_budget, retry_run, start_run
-from apps.editor.trace import available, export
+from apps.editor.trace import available, export, steps
 from apps.functions.registry import get_type
 from apps.previews import access
 from apps.previews.models import ShareLink
@@ -735,8 +735,8 @@ def _dialog_action(request: HttpRequest, draft: EditDraft | None, repo: SourceRe
     run = get_object_or_404(EditRun.objects.select_for_update(), draft=draft)
     action = request.POST.get("action")
     publication = Publication.objects.filter(turn=run.turn).first()
-    if publication and (publication.busy or action not in {"merge", "reset"}):
-        messages.error(request, "Dieser Stand ist bereits zur Übernahme eingereicht.")
+    if publication and (publication.busy or action not in {publication.retry, "reset"}):
+        messages.error(request, "Diese Änderungen sind bereits zur Übernahme eingereicht.")
         return
     if action in {"publish", "merge"}:
         from apps.editor.publish import enqueue as enqueue_publication  # noqa: PLC0415 (Vollimage)
@@ -751,7 +751,7 @@ def _dialog_action(request: HttpRequest, draft: EditDraft | None, repo: SourceRe
         except ValidationError as exc:
             messages.error(request, exc.messages[0])
         else:
-            messages.success(request, "Git-Auftrag eingereiht.")
+            messages.success(request, "Die Änderungen werden jetzt übernommen.")
         return
     if request.POST.get("action") == "retry_review":
         review = get_object_or_404(
@@ -770,14 +770,27 @@ def _dialog_action(request: HttpRequest, draft: EditDraft | None, repo: SourceRe
         if str(run.turn) != request.POST.get("turn"):
             messages.error(request, "Dieser Dialog ist veraltet.")
             return
-        run.draft.save(update_fields=["updated"])
-        run.delete()
-        messages.success(request, "Dialog und Vorschläge verworfen. Der Entwurf bleibt erhalten.")
+        _reset_dialog(request, run, publication)
         return
     try:
         _continue_editor(request, run, repo)
     except ValidationError as exc:
         messages.error(request, exc.messages[0])
+
+
+def _reset_dialog(request: HttpRequest, run: EditRun, publication: Publication | None) -> None:
+    if publication and publication.merged:
+        # Der Auftrag ist erledigt. Der Nachweis der Übernahme bleibt bestehen.
+        run.draft.delete()
+        messages.success(request, "Bereit für die nächste Änderung.")
+        return
+    if publication and publication.waiting:
+        from apps.editor.publish import cancel  # noqa: PLC0415 (Vollimage)
+
+        cancel(publication)
+    run.draft.save(update_fields=["updated"])
+    run.delete()
+    messages.success(request, "Dialog und Vorschläge verworfen. Der Entwurf bleibt erhalten.")
 
 
 @transaction.atomic
@@ -844,8 +857,6 @@ def _draft_context(request: HttpRequest, domain: Domain, *, submit: bool = False
     run = EditRun.objects.filter(draft=draft).first() if draft else None
     if submit and request.POST.get("action") in {
         "answer",
-        "approve",
-        "decline",
         "reset",
         "retry",
         "resume",
@@ -896,7 +907,6 @@ def _add_run_context(
     next_calls = allowance(profile, run.calls)
     context.update(
         publication=publication,
-        target=repo.branch,
         revision=Revision.objects.filter(domain=domain, git_commit=publication.merged).first()
         if publication and publication.merged
         else None,
@@ -909,7 +919,7 @@ def _add_run_context(
         if review and review.finished and not review.error
         else [],
         run=run,
-        traces=available(run).defer("encrypted"),
+        traces=steps(list(available(run).defer("encrypted"))),
         checkpoint_files=EditCheckpoint.objects.filter(run=run)
         .values_list("files", flat=True)
         .first()

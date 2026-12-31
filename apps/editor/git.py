@@ -65,6 +65,20 @@ class GitError(Exception):
     """Nur feste, für die Anzeige geeignete Meldungen."""
 
 
+class FinalError(GitError):
+    """Erneutes Versuchen kann daran nichts ändern."""
+
+
+class OutdatedError(FinalError):
+    """Das Repository hat einen neueren Stand. Der Hub liest ihn danach selbst neu ein."""
+
+
+OUTDATED = (
+    "Die Website wurde inzwischen an anderer Stelle geändert. Der neue Stand wird gerade "
+    "eingelesen. Bitte verwirf diesen Dialog und starte die Bearbeitung in einer Minute neu."
+)
+
+
 def _oid(value: object) -> str:
     if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{40}", value):
         raise GitError(INVALID)
@@ -349,6 +363,16 @@ class GitReader:
         if status != HTTPStatus.OK and not (method == "POST" and status == HTTPStatus.CREATED):
             raise GitError(f"Git-Abfrage fehlgeschlagen (HTTP {status}).")
         return data
+
+    def exchange(self, method: str, path: str, body: bytes | None = None) -> tuple[int, str, bytes]:
+        """Anfrage an den eingestellten Dienst, deren Status der Aufrufer bewertet."""
+        return self._exchange(
+            method,
+            f"https://{self.endpoint.netloc}{path}",
+            MAX_METADATA,
+            {**self._auth, "Accept": JSON_MIME, "Content-Type": JSON_MIME},
+            body,
+        )
 
     def _exchange(
         self,

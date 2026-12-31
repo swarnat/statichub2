@@ -5,13 +5,14 @@ from collections.abc import Callable
 from typing import Any
 
 from .reading import MIN_BUDGET, Reader, directory, matches, page
-from .workspace import ReadOnlyError, Workspace, source_path
+from .workspace import ReadOnlyError, Workspace
 
 Json = dict[str, Any]
 Gateway = Callable[[Json], Json]
 Action = tuple[str, dict[str, str]]
 MAX_CALLS_PER_REPLY = 8
 WRITES = {"replace_text", "replace_file", "create_file"}
+STOPS = {"ask_user", "finish"}
 READ_ONLY = {"read_file", "list_files", "search_text", "list_media"}
 MAX_TURNS = 1000
 MAX_MESSAGE = 8000
@@ -40,14 +41,14 @@ TOOLS = {
         ("text",),
     ),
     "replace_text": (
-        "After reading, replace one unique occurrence in an authorized file.",
+        "After reading, replace one unique occurrence in a source file.",
         ("path", "old", "new"),
     ),
     "replace_file": (
         "Replace a previously read file only with its current hash.",
         ("path", "expected_sha256", "content"),
     ),
-    "create_file": ("Create a new source file in the authorized scope.", ("path", "content")),
+    "create_file": ("Create a new source file.", ("path", "content")),
     "list_media": ("List draft media metadata. Paginate with next_offset.", ()),
     "generate_image": (
         "Generate one image. Use an English prompt and a descriptive filename stem.",
@@ -56,10 +57,6 @@ TOOLS = {
     "ask_user": (
         "Pause for clarification. Ask one concrete question in German Markdown.",
         ("question",),
-    ),
-    "request_scope_extension": (
-        "Ask in German Markdown for permission to edit one additional source file.",
-        ("path", "question"),
     ),
     "finish": (
         "Return a German Markdown summary of completed edits for human review.",
@@ -70,7 +67,8 @@ TOOLS = {
 
 READ_ONLY_PATH = (
     "This file is read-only and permission cannot be granted. Override a Hugo theme file by "
-    "creating the same path without the themes/<name>/ prefix, for example in layouts/."
+    "creating the same path without the themes/<name>/ prefix, for example in layouts/. "
+    "If that cannot solve the request, use ask_user to explain that the theme needs an admin."
 )
 
 
@@ -131,18 +129,12 @@ def parse_call(call: Json, *, images: bool) -> tuple[str, dict[str, str]]:
 
 def restore(
     sources: dict[str, str],
-    allowed: list[str] | None,
     changes: dict[str, str],
     kind: str = "",
     references: dict[str, str] | None = None,
 ) -> Workspace:
     """Prüft auch gespeicherte oder vom Runner gelieferte Änderungen erneut."""
-    workspace = Workspace(
-        sources,
-        writable=None if allowed is None else frozenset(allowed),
-        kind=kind,
-        references=references,
-    )
+    workspace = Workspace(sources, writable=None, kind=kind, references=references)
     for path, content in changes.items():
         if path in sources:
             workspace.replace_file(path, workspace.read_file(path).sha256, content)
@@ -155,7 +147,6 @@ class Harness:
     def __init__(self, job: Json, gateway: Gateway) -> None:
         self.workspace = restore(
             job["sources"],
-            job["allowed"],
             job["changes"],
             job.get("project_type", ""),
             job.get("references"),
@@ -217,19 +208,10 @@ class Harness:
         result = actions[name](**args)
         return {"ok": True} if result is None else result
 
-    def _stops(self, name: str, args: dict[str, str]) -> bool:
-        if name == "request_scope_extension":
-            # Eine Freigabe für schreibgeschützte Dateien kann niemand erteilen.
-            return not self.workspace.is_reference(args["path"])
-        return name in {"ask_user", "finish"}
-
     def _stop(self, name: str, args: dict[str, str]) -> Json:
         message = args.get("summary", args.get("question", "")).strip()
         if not message or len(message) > MAX_MESSAGE:
             raise HarnessError("Ungültige Rückfrage oder Zusammenfassung.")
-        path = args.get("path", "")
-        if name == "request_scope_extension":
-            source_path(path, self.workspace.kind)
         changes = self.workspace.changes()
         if name == "finish" and not changes:
             raise HarnessError("Kein geänderter Quelltext im Vorschlag.")
@@ -237,7 +219,6 @@ class Harness:
             "kind": "result",
             "action": name,
             "message": message,
-            "path": path,
             "changes": changes,
         }
 
@@ -246,14 +227,10 @@ class Harness:
             return self._invoke(name, args)
         except ReadOnlyError:
             return {"error": READ_ONLY_PATH}
-        except PermissionError:
-            return {"error": "Outside authorized scope. Request permission first."}
         except (KeyError, ValueError, FileExistsError):
             return {"error": "Invalid path, content or match. Read the file again before editing."}
 
     def _outputs(self, actions: list[Action]) -> list[object]:
-        if actions[0][0] == "request_scope_extension" and len(actions) == 1:
-            return [{"error": READ_ONLY_PATH}]
         if len(actions) == 1 or all(name in READ_ONLY for name, _ in actions):
             return [self._output(*action) for action in actions]
         paths = {args["path"] for name, args in actions if name in WRITES}
@@ -265,8 +242,6 @@ class Harness:
                 return [self._invoke(*action) for action in actions]
         except ReadOnlyError:
             error = "Batch rolled back. " + READ_ONLY_PATH
-        except PermissionError:
-            error = "Batch rolled back. Outside authorized scope. Request permission first."
         except (KeyError, ValueError, FileExistsError):
             error = "Batch rolled back. Read the files again and retry one edit at a time."
         return [{"error": error}] * len(actions)
@@ -284,7 +259,7 @@ class Harness:
                 min(self.job.get("tool_tokens", 4000), reply.get("available", 32000) // len(calls)),
             )
             actions = [parse_call(call, images=self.job["images"]) for call in calls]
-            if len(actions) == 1 and self._stops(*actions[0]):
+            if len(actions) == 1 and actions[0][0] in STOPS:
                 return self._stop(*actions[0])
             self.history.append({"role": "assistant", "content": None, "tool_calls": calls})
             for call, output in zip(calls, self._outputs(actions), strict=True):

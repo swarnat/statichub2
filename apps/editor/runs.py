@@ -1,4 +1,4 @@
-"""Auftrag, Dialog und Freigabe weiterer Dateien am privaten Entwurf."""
+"""Auftrag und Dialog am privaten Entwurf."""
 
 import uuid
 
@@ -17,7 +17,6 @@ from .models import (
     prompt_versions,
 )
 from .skills import versions
-from .workspace import source_path
 
 # Nachricht im Dialog, wenn der Benutzer die Bearbeitung am Aufruflimit beendet hat.
 PARTIAL = "Zwischenstand zur Prüfung eingereicht."
@@ -143,16 +142,7 @@ def retry_run(repo: SourceRepository, run: EditRun, turn: str, action: str = "re
 
 def reply(run: EditRun, turn: str, action: str, answer: str) -> None:
     _check_turn(run, turn)
-    if run.state == EditRun.State.SCOPE and action in {"approve", "decline"}:
-        path = run.pending_path
-        if action == "approve":
-            source_path(path, run.profile.get("project_type", ""))
-            run.extra_paths = [*run.extra_paths, path]
-            answer = f"Bearbeitung von {path} erlaubt."
-        else:
-            answer = f"Bearbeitung von {path} abgelehnt."
-        run.pending_path = ""
-    elif run.state in {EditRun.State.QUESTION, EditRun.State.READY} and action == "answer":
+    if run.state in {EditRun.State.QUESTION, EditRun.State.READY} and action == "answer":
         if not answer.strip() or len(answer) > MAX_MESSAGE:
             raise ValidationError("Bitte eine Antwort mit höchstens 8.000 Zeichen eingeben.")
     else:
@@ -161,4 +151,4 @@ def reply(run: EditRun, turn: str, action: str, answer: str) -> None:
     run.state = EditRun.State.QUEUED
     run.turn_calls = 0
     run.turn = uuid.uuid4()
-    run.save(update_fields=["dialog", "state", "turn", "turn_calls", "pending_path", "extra_paths"])
+    run.save(update_fields=["dialog", "state", "turn", "turn_calls"])

@@ -117,7 +117,7 @@ Scheitert ein Build, nennt die Leseprüfung die Ursache:
 | Überschreitet das Limit | Ausgabe auf höchstens 90 MiB und 20.000 Dateien verkleinern |
 | Dienst nicht erreichbar | `docker compose ps editor-hugo` prüfen, alle Editor-Dienste auf dieselbe Image-Version bringen |
 
-Die Seitenauswahl entsteht aus dem Abgleich von `hugo list all` mit der HTML-Ausgabe. Wähle eine veröffentlichte Inhaltsseite mit Quelldatei in `content/`. Auch eine im Frontmatter festgelegte URL wird berücksichtigt. Automatisch erzeugte Übersichtsseiten ohne eigene Inhaltsdatei werden im Browservergleich berücksichtigt. Die Bearbeitung gemeinsamer Vorlagen gelingt über **Keine Einschränkung**. Neben Inhalten sind passende Quellen in `layouts/`, `assets/`, `static/`, `data/` und `i18n/` bearbeitbar. Die Build-Konfiguration bleibt schreibgeschützt.
+Die Seitenauswahl entsteht aus dem Abgleich von `hugo list all` mit der HTML-Ausgabe. Wähle eine veröffentlichte Inhaltsseite mit Quelldatei in `content/`. Auch eine im Frontmatter festgelegte URL wird berücksichtigt. Automatisch erzeugte Übersichtsseiten ohne eigene Inhaltsdatei werden im Browservergleich berücksichtigt. Für gemeinsame Vorlagen eignet sich **Keine Einschränkung**. Neben Inhalten sind passende Quellen in `layouts/`, `assets/`, `static/`, `data/` und `i18n/` sowie die Hugo-Konfiguration [mit Ausnahmen](#was-die-ki-bearbeiten-darf) bearbeitbar.
 
 Für eine neue Seite wie `/team/` ist `content/team/index.md` vorgesehen. Medien landen ohne eigene [Uploadordner](#uploadordner-festlegen) im Git-Projekt unter `static/media/` und sind als `/media/…` verfügbar. Der Editor baut den Ausgangsstand und den Vorschlag getrennt und prüft beide im vorhandenen Browser. Bei einem fehlerhaften Vorschlag oder fehlenden erwarteten URLs gibt es maximal einen automatischen Korrekturversuch im Aufruflimit. Ein fehlerhafter Vergleich blockiert die Übernahme. Das gilt auch, wenn eine bisher erzeugte HTML-Seite wie eine Schlagwortübersicht verschwinden würde.
 
@@ -125,7 +125,7 @@ Die Website-CI baut nach dem Merge weiterhin selbst die auszuliefernde Website. 
 
 #### Theme als Git-Submodul
 
-Der Worker lädt Submodule unter `themes/` automatisch, sobald er ein Hugo-Projekt baut. Maßgeblich ist der im Website-Repository festgehaltene Commit des Themes. Die Adresse liest er aus `.gitmodules` im Stammverzeichnis des Repositorys, auch wenn ein Projektverzeichnis eingestellt ist. Eine Einstellung im Admin ist nicht nötig. Das Theme bleibt schreibgeschützt. Bei der Projektanalyse kann die KI seine Textdateien lesen, um Shortcodes und Parameter im Memory festzuhalten. Auszüge gehen dabei an den Textdienst. Auch bei der Bearbeitung kann sie Layouts, Shortcodes und Dokumentation des Themes sowie die Hugo-Konfiguration lesen und durchsuchen. Ändern kann sie diese Dateien nie. Um eine Theme-Vorlage anzupassen, legt sie im Website-Repository denselben Pfad an, etwa `layouts/shortcodes/card.html`. Der Worker ruft das Theme dafür bei jedem Durchgang ab.
+Der Worker lädt Submodule unter `themes/` automatisch, sobald er ein Hugo-Projekt baut. Maßgeblich ist der im Website-Repository festgehaltene Commit des Themes. Die Adresse liest er aus `.gitmodules` im Stammverzeichnis des Repositorys, auch wenn ein Projektverzeichnis eingestellt ist. Eine Einstellung im Admin ist nicht nötig. Das Theme bleibt schreibgeschützt. Bei der Projektanalyse kann die KI seine Textdateien lesen, um Shortcodes und Parameter im Memory festzuhalten. Auszüge gehen dabei an den Textdienst. Auch bei der Bearbeitung kann sie Layouts, Shortcodes und Dokumentation des Themes lesen und durchsuchen. Ändern kann sie diese Dateien nie. Um eine Theme-Vorlage anzupassen, legt sie im Website-Repository denselben Pfad an, etwa `layouts/shortcodes/card.html`. Der Worker ruft das Theme dafür bei jedem Durchgang ab.
 
 | Ort des Themes | Zugriff |
 |---|---|
@@ -146,24 +146,30 @@ Beginnt ein Prüffehler mit **Theme-Submodul**, nennt er den betroffenen Pfad. B
 
 Starte den optionalen [Editor-Worker](setup.md#ki-editor).
 
-| Anbieter | API-Basisadresse | Zugang für die Leseprüfung |
+| Anbieter | API-Basisadresse | Nötige Rechte des Tokens |
 |---|---|---|
-| GitHub.com | automatisch `https://api.github.com` | Auf das Zielrepository begrenztes Token mit Leserecht für Inhalte |
-| GitLab.com | automatisch `https://gitlab.com/api/v4` | Projekttoken mit Zugriff auf das Repository und lesendem API-Zugriff |
-| Eigene Instanz | z. B. `https://git.example.org/api/v4` oder `https://github.example.org/api/v3` | Token der jeweiligen Instanz mit Leserecht für das Projekt |
+| GitHub.com | automatisch `https://api.github.com` | Auf das Zielrepository begrenztes Token mit **Contents: Read and write** und **Pull requests: Read and write** |
+| GitLab.com | automatisch `https://gitlab.com/api/v4` | Projekttoken mit Scope `api` und Rolle Developer. Dürfen im geschützten Zielbranch nur Maintainer mergen, Rolle Maintainer |
+| Eigene Instanz | z. B. `https://git.example.org/api/v4` oder `https://github.example.org/api/v3` | Wie beim jeweiligen Anbieter |
 
-1. Speichere das Quellrepository mit Token. Die Prüfung funktioniert auch vor Aktivierung des Editors.
-2. Markiere es im Django-Admin unter **KI-Editor → Quellrepositorys**. Wähle die Aktion **Git-Lesezugriff und Website-Verzeichnis prüfen** und klicke auf **Ausführen**.
-3. Lade die Liste neu. Nach Abschluss siehst du die Zahl der HTML-Seiten und die Commit-ID oder einen Fehler. Öffne den Eintrag für die vollständige Seitenliste.
-4. Zum Freischalten im Portal aktiviere **Editor aktivieren** und speichere. Jede Speicherung setzt das Prüfergebnis zurück. Starte die Prüfung anschließend erneut.
+1. Speichere das Quellrepository mit Token. Die Prüfung startet nach jedem Speichern von selbst, auch vor Aktivierung des Editors.
+2. Lade die Liste unter **KI-Editor → Quellrepositorys** neu. Nach Abschluss siehst du die Zahl der Seiten und die Commit-ID oder einen Fehler. Öffne den Eintrag für die vollständige Seitenliste.
+3. Kontrolliere die Spalte **Token-Rechte**. Fehlende Rechte stehen dort einzeln, zum Beispiel „Dem Token fehlt: Pull requests: Read and write“. Ergänze sie beim Git-Anbieter.
+4. Aktiviere **Editor aktivieren** und speichere.
 
-Die Aktion liest den Branch, die Dateiliste und bei Template-Projekten das Manifest. Sie überprüft weder Schreibrechte
-noch die spätere CI. Nach neuen Git-Commits musst du die Liste erneut einlesen.
+Nach einer Änderung beim Git-Anbieter startest du die Prüfung von Hand: Eintrag markieren, Aktion **Git-Zugriff, Token-Rechte und Seiten prüfen** wählen und auf **Ausführen** klicken. Mache das auch einmal nach dem Update auf diese Version. Vorher steht bei bestehenden Repositorys **Ungeprüft**.
+
+Die Prüfung liest den Branch, die Dateiliste und bei Template-Projekten das Manifest. Die spätere CI prüft sie nicht.
+
+Für die Token-Rechte ändert der Hub nichts im Repository. GitHub nennt die Rechte eines Tokens nicht. Der Hub sendet deshalb zwei absichtlich ungültige Anfragen, die GitHub nur mit passendem Recht als fehlerhaft statt als verboten ablehnt. Bei GitLab liest er Scope, Rolle und Branchschutz. Fehlt ein Recht, sperrt das Portal die Übernahme mit einem Hinweis. Lässt sich ein Recht nicht feststellen, bleibt die Übernahme möglich und die Ursache steht im Log. Eigene Regeln beim Anbieter, etwa Rulesets, zeigen sich erst bei der Übernahme.
+
+Nach einer Übernahme aus dem Portal liest der Hub den neuen Stand selbst ein. Dasselbe passiert, sobald eine Bearbeitung einen fremden Commit bemerkt. Von Hand ist das nur nötig, wenn die Seitenauswahl nach einem eigenen Commit sofort aktuell sein soll. Ist **KI-Analyse bei Strukturänderungen** aktiv, kann jedes Einlesen eine kostenpflichtige Analyse auslösen.
+
 Der Worker verwendet für die gesamte Prüfung denselben Commit. Der Website-Ordner
-darf keine Symlinks enthalten. Submodule sind nur bei Hugo als [Theme](#theme-als-git-submodul) möglich. Versteckte Dateien, sonstige Konfigurationsdateien
+darf keine Symlinks enthalten. Submodule sind nur bei Hugo als [Theme](#theme-als-git-submodul) möglich. Versteckte Dateien, CI-Dateien
 und Quellen im Medienordner stehen dem Editor nicht zur Bearbeitung zur Verfügung.
 Für den Browser lädt der Worker auch schreibgeschützte Dateien wie CSV oder JSON
-aus dem Website-Ordner. Versteckte Dateien bleiben ausgeschlossen. Bei statischen und individuellen Websites muss der gesamte Website-Ordner öffentlich auslieferbar sein. Bei Hugo- und Template-Projekten erhält der Browser nur die gerenderte Ausgabe. Die KI erhält Zugriff auf die bearbeitbaren Quellen, die ausgewählten [Skills](#skills-hinterlegen) und die Metadaten der Entwurfsmedien. Bei Hugo kommen Theme und Konfiguration zum Nachschlagen hinzu. Halte auch die Template-Daten frei von Zugangsdaten.
+aus dem Website-Ordner. Versteckte Dateien bleiben ausgeschlossen. Bei statischen und individuellen Websites muss der gesamte Website-Ordner öffentlich auslieferbar sein. Bei Hugo- und Template-Projekten erhält der Browser nur die gerenderte Ausgabe. Die KI erhält Zugriff auf die bearbeitbaren Quellen, die ausgewählten [Skills](#skills-hinterlegen) und die Metadaten der Entwurfsmedien. Bei Hugo kommt das Theme zum Nachschlagen hinzu. Halte auch die Template-Daten frei von Zugangsdaten.
 Die Leseprüfung ist auf 20.000 Einträge begrenzt. Gib bei größeren Repositories
 das Unterverzeichnis der Website an. Eine gekürzte GitHub-Antwort gilt als Fehler.
 
@@ -282,9 +288,19 @@ Bild anforderst. Der Worker wiederholt einen reservierten Aufruf nicht automatis
 
 1. Richte eine HTTPS-Basisadresse für den Textdienst ein. Der Worker verwendet `POST /chat/completions` mit `max_tokens`, `tool_choice=required` und `parallel_tool_calls=true`. Der Endpunkt muss strukturierte Werkzeugaufrufe unterstützen. Ein einzelner Aufruf je Antwort genügt. Wähle das Kontextlimit passend zum Modell. Der Hub [schätzt die Eingabe](#kontextverwaltung) und reserviert das Ausgabelimit.
 2. Wähle im [Portal](portal.md#ki-editor) eine Seite aus und starte **Änderung mit KI vorbereiten**. Der Textdienst erhält die englischen Vorlagen, den Auftrag, die Dialoghistorie, Medienangaben und angeforderte Quelltexte. Stelle sicher, dass der Betreiber des Dienstes diese Daten verarbeiten darf. Halte vertrauliche Inhalte aus dem Website-Verzeichnis heraus.
-3. Beantworte Rückfragen. Bei der Freigabe einer weiteren Datei gilt die Erlaubnis für genau den angezeigten Pfad im laufenden Dialog. Die Promptversionen bleiben für diesen Auftrag fest. Im Portal siehst du die [Aufruflimits für Durchgang und Sitzung](#pausieren-und-fortsetzen). Wenn du die Bildgenerierung aktivierst, kann die KI sie im Rahmen der Kontingente eigenständig nutzen.
+3. Beantworte Rückfragen. Die KI darf [alle Projektdateien](#was-die-ki-bearbeiten-darf) ändern und fragt dafür nicht um Erlaubnis. Die Promptversionen bleiben für diesen Auftrag fest. Im Portal siehst du die [Aufruflimits für Durchgang und Sitzung](#pausieren-und-fortsetzen). Wenn du die Bildgenerierung aktivierst, kann die KI sie im Rahmen der Kontingente eigenständig nutzen.
 4. Kontrolliere die Quelländerungen und den Playwright-Vergleich. Klappe dazu eine Seite pro Gerät auf. **Slider** legt beide Stände übereinander, die Trennlinie verschiebst du mit der Maus, dem Finger oder dem Regler. **Nebeneinander** zeigt beide Aufnahmen, **Unterschiede** markiert geänderte Stellen rot. Die Links **Vorher**, **Nachher** und **Unterschiede** öffnen die Aufnahme in voller Größe. Bei neuen Seiten gibt es nur **Nachher**. Bleibt ein Bild der Website innerhalb des [Zeitlimits](review.md) ungeladen, meldet die Prüfung einen Fehler statt einer unvollständigen Aufnahme. Bei relativen Links berücksichtigt die Prüfung das erste `<base href>` der jeweiligen Seite. Neue Fehler wie fehlende lokale Links und JavaScript-Ausnahmen sperren die Übernahme. Fordere im Dialog eine Korrektur an. Du kannst weitere Bilder und PDF-Dateien mitsenden. Der Textdienst erhält bei der nächsten Antwort bis zu 20 Befunde zu neuen Fehlern und unerwarteten Änderungen. Scheitert der Browserdienst, kannst du die Prüfung nach der Fehlerbehebung erneut starten.
 5. Die Git-Arbeitskopie ist auf 100 MiB begrenzt. Für den Vergleich gelten die Seiten- und Pixelgrenzen des [visuellen Reviews](review.md). Pro Vorschlag werden höchstens 100 MiB Aufnahmen gespeichert. PostgreSQL enthält auch private Entwürfe, Medien, Dialoge und Diffs. Berücksichtige das bei Speicherplanung und Sicherungen.
+
+### Was die KI bearbeiten darf
+
+Die ausgewählte Seite sagt der KI, wo du die Änderung erwartest. Bearbeiten darf sie alle Quellen im Projektverzeichnis, auch gemeinsame Vorlagen, Styles, Daten und die Hugo-Konfiguration. Ändert sich dadurch eine andere Seite, markiert die Browserprüfung sie mit **Außerhalb der Zielseite** und verlangt vor der Übernahme eine Bestätigung.
+
+Rückfragen stellt sie, wenn eine nötige Angabe fehlt oder nur eine Änderung am Theme hilft. Gesperrt bleiben:
+
+- Themes unter `themes/` und Submodule. Einzelne Theme-Dateien überschreibt die KI im Projekt, zum Beispiel in `layouts/`.
+- Versteckte Dateien und Ordner, darunter `.github/`, sowie Dateien mit Namen wie `secrets` oder `token`.
+- In der Hugo-Konfiguration `security`, `module` und alle Verzeichnisangaben wie `publishDir`. Damit ließen sich in der CI Programme oder fremde Dateien einbinden.
 
 ## Kontextverwaltung
 
@@ -299,13 +315,13 @@ Im **Textprofil** sind folgende Werte voreingestellt.
 | Geschätzte Token je Werkzeugergebnis | 4.000 | Begrenzt Leseergebnisse. Parallele Abrufe teilen sich den verfügbaren Platz. |
 | Zeilen je Lesevorgang | 200 | Längere Dateien und sehr lange Einzelzeilen kann das Modell abschnittsweise lesen. |
 
-Die Zusammenfassung kostet keinen Modellaufruf. Sie enthält eine begrenzte Liste von Arbeitsschritten mit Pfaden und Status. Auftrag, Dialog, Projekt-Memory, erlaubte Dateien, Referenzbilder und die Arbeitskopie bleiben erhalten. Bei der Suche erhält das Modell Treffer mit Zeilennummern und Ausschnitten. Die vollständige Ersetzung einer Datei setzt voraus, dass das Modell sie zuvor vollständig und zusammenhängend gelesen hat.
+Die Zusammenfassung kostet keinen Modellaufruf. Sie enthält eine begrenzte Liste von Arbeitsschritten mit Pfaden und Status. Auftrag, Dialog, Projekt-Memory, Referenzbilder und die Arbeitskopie bleiben erhalten. Bei der Suche erhält das Modell Treffer mit Zeilennummern und Ausschnitten. Die vollständige Ersetzung einer Datei setzt voraus, dass das Modell sie zuvor vollständig und zusammenhängend gelesen hat.
 
 Prüfe bei einer Fehlermeldung im **KI-Protokoll** zuerst den Grundbedarf. Belegen bereits Auftrag, Anweisungen, Dialog, Werkzeugdefinitionen und Bilder den verfügbaren Kontext, hilft die Zusammenfassung der Werkzeugaufrufe nicht weiter. Dann kleinere Aufträge, weniger Referenzbilder oder ein Modell mit größerem Kontext wählen. Die Einstellungen gelten für die Bearbeitung, die Projektanalyse hat eigene Grenzen.
 
 ## KI-Protokoll
 
-Im Textprofil speichert **KI-Protokoll** standardmäßig Metadaten. Im Editor sieht der Autor für jeden abgeschlossenen Modellversuch Zeitpunkt, Modell, Laufzeit, Kontextbedarf, Größe der letzten Werkzeugergebnisse, aufgerufene Werkzeuge und Fehler. Die angezeigte Schätzung gilt jeweils für eine Anfrage. Die gemeldeten Token oben im Dialog summieren mehrere Aufrufe. Ein Dienst kann die Nutzungsdaten weglassen. Vom Hub wegen des Kontextlimits abgewiesene Anfragen erscheinen im Protokoll und verbrauchen keinen Modellaufruf. Über **Aus** deaktivierst du neue Einträge.
+Im Textprofil speichert **KI-Protokoll** standardmäßig Metadaten. Im Editor sieht der Autor für jeden abgeschlossenen Modellversuch Zeitpunkt, Modell, Laufzeit, Kontextbedarf, Größe der letzten Werkzeugergebnisse und Fehler. Jeder Schritt steht in Worten da, etwa „Liest content/kontakt.md, Zeilen 1 bis 50“, darunter die gekürzte Antwort (höchstens 400 Zeichen). Das Protokoll ist zugeklappt und bleibt nach dem Öffnen auch beim Aktualisieren offen. Die angezeigte Schätzung gilt jeweils für eine Anfrage. Die gemeldeten Token oben im Dialog summieren mehrere Aufrufe. Ein Dienst kann die Nutzungsdaten weglassen. Vom Hub wegen des Kontextlimits abgewiesene Anfragen erscheinen im Protokoll und verbrauchen keinen Modellaufruf. Die gekürzten Angaben enthalten Auszüge aus Quelldateien und liegen unverschlüsselt in PostgreSQL. Bekannte Schlüsselmuster werden gefiltert. Über **Aus** deaktivierst du neue Einträge.
 
 **Debug-Protokoll für Plattform-Admins** ergänzt für künftige Aufrufe Anfrage, Systemanweisungen, Werkzeugdefinitionen, Nachrichten einschließlich Werkzeugergebnissen und die Modellantwort mit Werkzeugargumenten. Nur Superuser erhalten diese Details über die Einzelansicht oder beim JSON-Export. Unter **KI-Editor → KI-Bearbeitungen** können sie auch Protokolle anderer Autoren exportieren. Der Export enthält alle noch vorhandenen Versuche des Dialogs einschließlich Wiederholungen.
 
@@ -317,7 +333,7 @@ Die Aufbewahrung pro neuem Eintrag beträgt standardmäßig sieben Tage (einstel
 
 Im **Textprofil** begrenzt **Aufrufe je Durchgang** die selbstständige Bearbeitung nach einer Eingabe (1 bis 1.000, bei neuen Profilen 100). Bestehende Profile behalten beim Update ihre Einstellung, häufig 20. Prüfe sie nach dem Update. **Aufrufe je Sitzung** gilt vom Start bis zum Verwerfen des Dialogs (Standard 500). Der Wert 0 hebt nur das Sitzungslimit auf. Jeder weitere Durchgang erfordert eine Aktion im Portal.
 
-Bei 80 % warnt das Portal während der Bearbeitung. Nach dem letzten erlaubten Aufruf führt der Runner die zugehörige Werkzeuggruppe noch aus. Fordert das Modell eine Rückfrage, eine Dateifreigabe oder den Abschluss an, zeigt der Editor dieses Ergebnis wie gewohnt. Andernfalls pausiert er. **Fortsetzen** gibt höchstens einen weiteren Durchgang bis zum Sitzungslimit frei. Am Sitzungslimit kann ein Admin den Wert im bestehenden Textprofil erhöhen. Antworten, Freigabeentscheidungen, weitere Änderungen und Wiederholungen starten einen neuen Durchgang. Die Gesamtzahl der Aufrufe, der Tokenverbrauch und Bildkontingente bleiben erhalten. Automatische Build-Korrekturen nutzen das Restbudget des Durchgangs.
+Bei 80 % warnt das Portal während der Bearbeitung. Nach dem letzten erlaubten Aufruf führt der Runner die zugehörige Werkzeuggruppe noch aus. Fordert das Modell eine Rückfrage oder den Abschluss an, zeigt der Editor dieses Ergebnis wie gewohnt. Andernfalls pausiert er. **Fortsetzen** gibt höchstens einen weiteren Durchgang bis zum Sitzungslimit frei. Am Sitzungslimit kann ein Admin den Wert im bestehenden Textprofil erhöhen. Antworten, weitere Änderungen und Wiederholungen starten einen neuen Durchgang. Die Gesamtzahl der Aufrufe, der Tokenverbrauch und Bildkontingente bleiben erhalten. Automatische Build-Korrekturen nutzen das Restbudget des Durchgangs.
 
 Der Hub speichert den letzten Pausenstand verschlüsselt in PostgreSQL mit dem vorhandenen Secret-Schlüssel. Dazu gehören die geänderten Dateien, der Werkzeugverlauf und die Lesepositionen. Dieser Stand gehört zum privaten Dialog und ist unabhängig von der Aufbewahrungsfrist des KI-Protokolls. Beim Fortsetzen prüft der Worker Rechte, Konfiguration und Git-Commit erneut. Bereits ausgeführte Werkzeuge werden beim Laden nicht erneut aufgerufen. Die nächste Pause ersetzt den Stand. Ein reguläres Ergebnis oder das Verwerfen des Dialogs löscht ihn.
 
@@ -335,7 +351,7 @@ Eine Modellantwort kann bis zu acht Aufrufe enthalten. Der Worker zählt sie als
 
 - Lesen, Auflisten und Suchen lassen sich kombinieren.
 - Schreibvorgänge für unterschiedliche Dateien können zusammen erfolgen. Bestehende Dateien müssen vorher gelesen worden sein. Scheitert ein Vorgang, nimmt der Harness alle Änderungen dieser Antwort zurück.
-- Rückfragen, Freigabeanfragen, Bildgenerierung und Abschluss müssen jeweils einzeln erfolgen. Der Harness lehnt gemischte Gruppen und mehrere Schreibvorgänge für dieselbe Datei ab. Das Modell kann sie innerhalb des Aufruflimits einzeln wiederholen.
+- Rückfragen, Bildgenerierung und Abschluss müssen jeweils einzeln erfolgen. Der Harness lehnt gemischte Gruppen und mehrere Schreibvorgänge für dieselbe Datei ab. Das Modell kann sie innerhalb des Aufruflimits einzeln wiederholen.
 
 Aktualisiere `editor-worker`, `editor-hugo` und `editor-runner` gemeinsam. Die Standardvorlage für Zusammenfassungen bittet um höchstens 35 Wörter. Eigene Vorlagen und bereits gestartete Aufträge behalten ihre bisherige Fassung. Zum Ausprobieren mit einem eigenen Modell gibt es einen [optionalen Test mit einer fiktiven Website](qualitaet.md#ki-editor-mit-echtem-textmodell).
 
@@ -343,7 +359,7 @@ Aktualisiere `editor-worker`, `editor-hugo` und `editor-runner` gemeinsam. Die S
 
 Bei [Manifest v2](datenquellen.md) liest der Editor die Beispieldaten aus `_data/preview/` für beide Renderläufe. Er fragt keine API ab. Die Quell- und Beispieldateien bearbeitest du direkt in Git.
 
-Wähle als Git-Verzeichnis den Ordner mit `statichub.templates.json`. Die Leseprüfung ordnet die URLs aus dem Manifest ihren Dateien in `_pages/` zu. Nur aufgeführte Seiten erscheinen zur Auswahl. Für eine gemeinsame Kopfzeile unter `_includes/` erlaube die zusätzliche Datei oder wähle den globalen Auftrag. Prüfe anschließend die Auswirkungen auf alle verweisenden Seiten.
+Wähle als Git-Verzeichnis den Ordner mit `statichub.templates.json`. Die Leseprüfung ordnet die URLs aus dem Manifest ihren Dateien in `_pages/` zu. Nur aufgeführte Seiten erscheinen zur Auswahl. Für eine gemeinsame Kopfzeile unter `_includes/` wähle am besten den globalen Auftrag. Prüfe anschließend die Auswirkungen auf alle verweisenden Seiten.
 
 Als JSON-Quellen sind ausschließlich `statichub.templates.json` und `_data/site.json` zugelassen. Styles und Skripte liegen unter `public/`. Geprüfte Medien mit der URL `/media/…` landen in Git unter `public/media/…`. Dieser Ordner bleibt für Quelländerungen gesperrt. Lege neue Template-Seiten in Git mit Manifest-Eintrag und passender Datei unter `_pages/` an und wiederhole die Leseprüfung. Der Auftrag **Neue Unterseite** endet bei Template-Projekten mit einem Hinweis. Das Entfernen bestehender Seiten blockiert die Browserprüfung.
 
@@ -351,9 +367,24 @@ Der Editor-Worker erzeugt aus Git-Stand und Vorschlag getrennte temporäre Webro
 
 ## Git-Übernahme
 
-Verwende ein eigenes Testprojekt für die erste Abnahme. Für GitHub benötigt das auf dieses Repository begrenzte Token Schreibzugriff auf Inhalte und Pull Requests. Für GitLab benötigt das Projekttoken API-Schreibzugriff und die passenden Branchrechte. Verwende keine Identität, die Schutzregeln umgehen darf. Erzwinge beim Anbieter die gewünschten Prüfungen und einen aktuellen Quellbranch vor dem Merge. Beschränke das Deployment auf den Zielbranch.
+Personen mit dem Recht zur Übernahme brauchen keinen Zugang zum Git-Anbieter. Sie prüfen den Vorschlag im Portal und klicken auf **Änderungen übernehmen**. Den Rest erledigt der Hub.
 
-1. Prüfe mit beiden Editorrechten den eigenen Vorschlag einschließlich aller Medien. Bestätige bei Bedarf die Auswirkungen außerhalb der Zielseite. **Vorschlag freigeben und PR/MR erstellen** schreibt einen gemeinsamen Commit auf `statichub/edit-<uuid>`. Schon das kann CI-Jobs starten. Der Dialog ist danach für Änderungen gesperrt.
-2. Warte auf externe Prüfungen und erforderliche Freigaben. Wähle **Prüfstatus abfragen und ins Repository übernehmen**. Der Hub prüft den Quellcommit und liest den Zielbranch vor dem Merge erneut. Die endgültige Durchsetzung der Regeln liegt beim Anbieter. Bei ausstehenden Prüfungen kannst du den Schritt später wiederholen.
-3. Bei abweichendem Git-Stand prüfe den PR/MR und schließe ihn bei Bedarf beim Anbieter. Wiederhole die Git-Leseprüfung und erstelle auf aktuellem Stand einen neuen Vorschlag. Bei unklarem Ausgang nach einer Unterbrechung kontrolliere zuerst Branch und PR/MR beim Anbieter. Ein Zurücksetzen des Dialogs löscht keinen externen Branch.
-4. Die [CI](ci.md) muss die vollständige Commit-ID nach dem Merge mitliefern. Über **Status aktualisieren** siehst du die zugehörige Revision derselben Domain. Im Freigabemodus ist weiterhin eine separate Release-Freigabe erforderlich. Aktualisiere vor der nächsten Bearbeitung die Git-Seitenliste im Admin.
+Verwende ein eigenes Testprojekt für die erste Abnahme. Die nötigen Rechte des Tokens stehen unter [Git-Lesezugriff prüfen](#git-lesezugriff-prufen). Verwende keine Identität, die Schutzregeln umgehen darf. Erzwinge beim Anbieter die gewünschten Prüfungen und beschränke das Deployment auf den Zielbranch.
+
+1. **Einreichen.** Der Worker schreibt alle Änderungen und Medien als einen Commit auf `statichub/edit-<uuid>` und öffnet einen PR oder MR. Schon das kann CI-Jobs starten. Der Dialog ist danach für Änderungen gesperrt.
+2. **Warten.** Meldet der Anbieter den PR oder MR als bereit, übernimmt der Worker ihn. Sonst versucht er es alle 20 Sekunden erneut, nach 15 Minuten alle 5 Minuten, insgesamt 24 Stunden. Rote oder fehlende Pflichtprüfungen umgeht der Hub nie. Bei GitHub müssen alle Prüfungen am PR grün sein, auch freiwillige.
+3. **Übernehmen.** Vor dem Merge vergleicht der Hub Quellcommit und Zielbranch. Die Beschreibung des PR oder MR und der Merge-Commit halten fest, dass der Vorschlag im Portal geprüft und freigegeben wurde, mit Zusammenfassung und Zahl der geprüften Seiten. Namen stehen nicht darin. Verbietet GitHub Merge-Commits, nutzt der Hub Squash oder Rebase.
+4. **Aktualisieren.** Der Hub liest den neuen Stand ein. Die [CI](ci.md) muss die vollständige Commit-ID nach dem Merge mitliefern, dann zeigt das Portal, ob die Änderung live ist. Im Freigabemodus ist weiterhin eine separate Release-Freigabe erforderlich.
+
+!!! warning "Pflichtfreigaben beim Git-Anbieter"
+    Verlangt der Zielbranch die Freigabe durch eine weitere Person, wartet die Übernahme auf sie. Soll die Prüfung im Portal genügen, schalte diese Pflicht für den Zielbranch ab und behalte die automatischen Prüfungen.
+
+| Meldung | Bedeutung |
+|---|---|
+| Wartet auf automatische Prüfungen | Läuft von allein weiter. **Übernahme abbrechen und verwerfen** beendet das Warten. |
+| Nach 24 Stunden noch blockiert | Prüfe den PR oder MR beim Anbieter. Behebe die Ursache und klicke auf **Erneut versuchen**. |
+| An anderer Stelle geändert | Jemand hat seit Beginn der Bearbeitung einen Commit auf den Zielbranch geschrieben. Dialog verwerfen und neu starten, der Auftragstext bleibt erhalten. |
+| Beim Git-Anbieter geschlossen | Jemand hat den PR oder MR ohne Merge geschlossen. |
+| Darf hier noch keine Änderungen übernehmen | Dem Token fehlen Rechte. Sie stehen im Django-Admin unter **Token-Rechte**. |
+
+Branch, PR-Nummer und Commit stehen im Portal unter **Technische Details**. Nach einem Abbruch oder Fehler bleiben Branch und PR oder MR beim Anbieter bestehen. Schließe sie dort bei Bedarf. Ein erneuter Versuch nach einem Fehler beim Einreichen nutzt einen neuen Branch mit angehängter Nummer.

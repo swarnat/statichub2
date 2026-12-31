@@ -25,13 +25,12 @@ def edit(path: str, old: str = "2025") -> Json:
     return tool("edit-" + path, "replace_text", path=path, old=old, new="2026")
 
 
-def simulate(*groups: list[Json], allowed: list[str] | None = None) -> tuple[Json, list[Json]]:
+def simulate(*groups: list[Json]) -> tuple[Json, list[Json]]:
     gateway = Mock(
         side_effect=[{"calls": _validated_calls(group, images=True)} for group in groups]
     )
     job = {
         "sources": {"a.html": "A 2025", "b.html": "B 2025"},
-        "allowed": allowed,
         "changes": {},
         "instructions": "Update the footer.",
         "task": {},
@@ -64,14 +63,12 @@ def test_multiple_reads_and_writes_keep_call_ids():
     assert json.loads(messages[4]["content"])["content"] == "B 2025"
 
 
-@pytest.mark.parametrize(("allowed", "old"), [(None, "missing"), (["a.html"], "2025")])
-def test_failed_batch_restores_changes_and_read_hashes(allowed, old):
+def test_failed_batch_restores_changes_and_read_hashes():
     result, messages = simulate(
         [read("a.html"), read("b.html")],
-        [edit("a.html"), edit("b.html", old)],
+        [edit("a.html"), edit("b.html", "missing")],
         [edit("a.html")],
         [FINISH],
-        allowed=allowed,
     )
     assert all("rolled back" in message["content"] for message in messages[6:8])
     assert json.loads(messages[-1]["content"]) == {"ok": True}
@@ -86,7 +83,6 @@ def test_failed_batch_restores_changes_and_read_hashes(allowed, old):
         ASK,
         tool("change", "replace_file", path="a.html", expected_sha256="hash", content="bad"),
         tool("img", "generate_image", prompt="A beach", filename="beach"),
-        tool("extend", "request_scope_extension", path="b.html", question="Erlauben?"),
     ],
 )
 def test_mixed_or_overlapping_batch_is_rejected_as_a_whole(second):

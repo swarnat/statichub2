@@ -148,14 +148,14 @@ def test_public_theme_builds_without_token(repo, server, hugo_socket):
     assert inventory.submodules == {"themes/simple": THEME}
     themed = {p: d for p, d in assets.items() if p.startswith("themes/")}
     assert themed == {f"themes/simple/{p}": d for p, d in FILES.items()}
-    assert workspace.list_files() == [PAGE]
+    assert workspace.list_files() == [PAGE, "hugo.toml"]
     assert server.hosts() == {
         "git.example.org": True,
         "api.github.com": False,
         "codeload.github.com": False,
     }
     assert not any("/git/blobs/" in url for url, _ in server.calls)
-    output, pages = hugo.build(assets | {PAGE: SITE[PAGE]})
+    output, pages = hugo.build(assets | {p: SITE[p] for p in workspace.list_files()})
     assert pages == {"/about/": PAGE}
     assert b"Text." in output["about/index.html"]
     assert output["theme.css"] == b"body{}"
@@ -322,7 +322,7 @@ def test_submodule_locations(repo, server):
 def test_publish_cannot_write_into_submodule(repo, server):
     gitlab(server, GITHUB_URL)
     writer = Publisher(repo, Publication(base=COMMIT), Mock())
-    with pytest.raises(GitError, match="Git-Stand geändert"):
+    with pytest.raises(GitError, match="an anderer Stelle geändert"):
         writer.prepare({"themes/simple/layouts/x.html": b"x"})
 
 

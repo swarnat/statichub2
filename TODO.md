@@ -380,6 +380,15 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Lokale Prüfungen: 855 nicht-browserbasierte Tests bestanden, zwei Unix-Socket-Tests durch die Umgebung blockiert; 103 gezielte Tests inklusive Upload-Browser-Regressionen bestanden.
 - [ ] Vollständige Prüfsuite und Docker-Build in CI prüfen; die lokale Testumgebung verweigert Unix-Sockets.
 
+## KI-Editor ohne Git-Kenntnisse
+
+- [x] Alle Projektdateien ohne Einzelfreigabe bearbeiten, Rückfragen nur bei fehlenden Angaben oder Theme-Änderungen. Werkzeug `request_scope_extension` entfernt.
+- [x] Nach der Freigabe im Portal selbst mergen, Prüfung im PR/MR und Merge-Commit festhalten, danach den Git-Stand automatisch neu einlesen.
+- [x] Git-Begriffe aus dem Ablauf entfernen und unter „Technische Details“ sammeln.
+- [x] KI-Protokoll mit ausformulierten Schritten und gekürzten Antworten, standardmäßig zugeklappt.
+- [x] Rechte des Quellrepo-Tokens bei der Git-Prüfung testen und fehlende Rechte einzeln nennen.
+- [ ] Praktische Abnahme mit echtem GitHub-Token, einmal mit vollständigen und einmal mit fehlenden Rechten.
+
 ## Auslieferungsknoten
 
 Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.

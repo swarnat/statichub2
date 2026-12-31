@@ -20,9 +20,10 @@ from PIL import Image
 
 from apps.domains.models import DomainMembership
 from apps.editor import agent, publish, review, runner, text_api, worker
-from apps.editor.git import GitError, Inventory
+from apps.editor.git import FinalError, GitError, Inventory, OutdatedError
 from apps.editor.harness import HarnessError, Json, parse_call
 from apps.editor.models import (
+    EditDraft,
     EditReview,
     EditRun,
     EditSuggestion,
@@ -30,6 +31,7 @@ from apps.editor.models import (
     PromptVersion,
     Publication,
     Purpose,
+    RepositoryCheck,
 )
 from apps.editor.workspace import Workspace
 from apps.functions.crypto import encrypt, generate_key
@@ -99,7 +101,7 @@ def start(client: Client, url: str, data: Json) -> EditRun:
     return EditRun.objects.get()
 
 
-def test_dialog_scope_and_followup(url, setup_run, client, data):
+def test_dialog_edits_any_file_and_followup(url, setup_run, client, data):
     calls, responses, _ = setup_run
     run = start(client, url, data)
     assert not calls
@@ -130,31 +132,15 @@ def test_dialog_scope_and_followup(url, setup_run, client, data):
             call("replace_text", path="contact/index.html", old="Hello", new="<b>14 Uhr</b>"),
             call("read_file", path="style.css"),
             call("replace_text", path="style.css", old="before", new="after"),
-            call("request_scope_extension", path="style.css", question="Darf ich das CSS ändern?"),
-        ]
-    )
-    assert worker.run_next_job()
-    run.refresh_from_db()
-    assert "Outside authorized scope" in calls[-1]["messages"][-1]["content"]
-    assert "14 Uhr" in calls[-1]["messages"][1]["content"]
-    assert "NEW VERSION" not in calls[-1]["messages"][0]["content"]
-    assert run.state == "scope"
-    assert run.pending_path == "style.css"
-    assert "Diese Datei erlauben" in client.get(url).content.decode()
-    assert (
-        client.post(url, {"turn": run.turn, "action": "approve", "path": "index.html"}).status_code
-        == 302
-    )
-    responses.extend(
-        [
-            call("read_file", path="style.css"),
-            call("replace_text", path="style.css", old="before", new="after"),
             call("finish", summary="Fertig."),
         ]
     )
     assert worker.run_next_job()
     run.refresh_from_db()
-    assert run.extra_paths == ["style.css"]
+    assert "14 Uhr" in calls[-1]["messages"][1]["content"]
+    assert "NEW VERSION" not in calls[-1]["messages"][0]["content"]
+    assert "Never ask for permission to edit" in calls[-1]["messages"][0]["content"]
+    assert "request_scope_extension" not in json.dumps(calls)
     assert run.state == "ready"
     assert run.tokens == 12 * len(calls)
     proposal = run.suggestions.latest("id")
@@ -268,16 +254,12 @@ def test_failed_job(reason, url, setup_run, client, data, site, monkeypatch):
     assert len(calls) == int(reason in {"unknown", "limit"})
 
 
-def test_decline_and_recovery(url, setup_run, client, data):
-    _, responses, _ = setup_run
+def test_recovery_without_scope_requests(url, setup_run, client, data):
     run = start(client, url, data)
-    responses.append(call("request_scope_extension", path="style.css", question="CSS ändern?"))
-    worker.run_next_job()
+    for action in ("approve", "decline"):
+        client.post(url, {"turn": run.turn, "action": action})
     run.refresh_from_db()
-    client.post(url, {"turn": run.turn, "action": "decline"})
-    run.refresh_from_db()
-    assert not run.extra_paths
-    assert "abgelehnt" in run.dialog[-1]["content"]
+    assert run.dialog == []
     assert agent._claim_run()
     EditRun.objects.update(heartbeat=timezone.now() - timedelta(minutes=30))
     assert not worker.run_next_job()
@@ -443,26 +425,148 @@ def test_publish_portal(reviewed, client, url):
     assert "ohne neue Fehler" in client.post(url, post, follow=True).content.decode()
     shot.issues = []
     shot.save()
-    assert "Git-Auftrag eingereiht" in client.post(url, post, follow=True).content.decode()
+    assert "Änderungen übernehmen" in client.get(url).content.decode()
+    assert "jetzt übernommen" in client.post(url, post, follow=True).content.decode()
     client.post(url, post)
     client.post(url, {**post, "action": "reset"})
     assert Publication.objects.count() == 1
     assert worker.run_next_job()
     writer.prepare.assert_called_once()
+    writer.merge.assert_not_called()
     html = client.get(url).content.decode()
+    assert "geht von allein weiter" in html
     assert "PR/MR #77" in html
-    assert "Direktmodus" in html
-    post["action"] = "merge"
-    client.post(url, post)
-    assert worker.run_next_job()
-    assert Publication.objects.get().merged == "c" * 40
-    assert not draft.references.exists()
-    assert "Ins Repository übernommen" in client.get(url).content.decode()
-    client.post(url, post)
+    assert "Zielbranch" not in html
+    # Ohne weiteren Klick, sobald der Anbieter den Vorschlag annimmt.
     assert not worker.run_next_job()
-    writer.merge.assert_called_once()
+    writer.merge.side_effect = GitError("Prüfungen laufen")
+    due()
+    assert worker.run_next_job()
+    job = Publication.objects.get()
+    assert job.waiting
+    assert job.error == "Prüfungen laufen"
+    writer.merge.side_effect = None
+    due()
+    assert worker.run_next_job()
+    job.refresh_from_db()
+    assert job.merged == "c" * 40
+    assert not draft.references.exists()
+    # Der neue Stand wird ohne Zutun eines Admins eingelesen.
+    check = RepositoryCheck.objects.get()
+    assert (check.commit, check.finished) == ("", None)
+    html = client.get(url).content.decode()
+    assert "Neue Bearbeitung starten" in html
+    assert "Website wird jetzt neu erstellt" in html
+    client.post(url, post)
+    assert writer.merge.call_count == 2
     client.post(url, {**post, "action": "reset"})
     assert Publication.objects.get().review is None
+    assert not EditDraft.objects.exists()
+
+
+def due() -> None:
+    Publication.objects.update(next_try=timezone.now())
+
+
+@pytest.fixture
+def submitted(reviewed, client, url):
+    """Eingereichter Vorschlag, der auf die Prüfungen beim Anbieter wartet."""
+    DomainMembership.objects.update(can_publish_source=True)
+    post = {"action": "publish", "turn": reviewed[0].suggestion.turn, "unexpected": "yes"}
+    client.post(url, post)
+    assert worker.run_next_job()
+    due()
+    return post, reviewed[2]
+
+
+def test_blocked_merge_gives_up_and_can_be_retried(submitted, client, url, caplog):
+    post, writer = submitted
+    writer.merge.side_effect = GitError("Prüfungen laufen")
+    assert worker.run_next_job()
+    assert "Prüfungen laufen" in caplog.text
+    caplog.clear()
+    Publication.objects.update(next_try=timezone.now(), until=timezone.now() + timedelta(hours=9))
+    assert worker.run_next_job()
+    assert "Prüfungen laufen" not in caplog.text
+    later = timezone.now() + timedelta(minutes=4)
+    assert Publication.objects.filter(next_try__gt=later).exists()
+    Publication.objects.update(next_try=timezone.now(), until=timezone.now())
+    assert worker.run_next_job()
+    job = Publication.objects.get()
+    assert job.state == "open"
+    assert not job.waiting
+    assert "Admin informieren" in job.error
+    assert "Erneut versuchen" in client.get(url).content.decode()
+    writer.merge.side_effect = None
+    client.post(url, {**post, "action": "merge"})
+    assert worker.run_next_job()
+    assert Publication.objects.get().state == "merged"
+
+
+@pytest.mark.parametrize("failure", [OutdatedError("Neuer Stand"), FinalError("Geschlossen")])
+def test_final_failure_stops_waiting(submitted, client, url, failure):
+    _, writer = submitted
+    writer.merge.side_effect = failure
+    assert worker.run_next_job()
+    job = Publication.objects.get()
+    assert job.state == "failed"
+    assert not job.next_try
+    outdated = isinstance(failure, OutdatedError)
+    assert RepositoryCheck.objects.filter(commit="").exists() is outdated
+    html = client.get(url).content.decode()
+    assert str(failure) in html
+    assert "Erneut versuchen" not in html
+
+
+def test_waiting_publication_can_be_cancelled(submitted, client, url):
+    post, writer = submitted
+    assert "Übernahme abbrechen" in client.get(url).content.decode()
+    client.post(url, {**post, "action": "reset"})
+    assert Publication.objects.get().state == "failed"
+    assert not worker.run_next_job()
+    writer.merge.assert_not_called()
+
+
+def test_interrupted_merge_continues(submitted):
+    _, writer = submitted
+    Publication.objects.update(
+        state="running", next_try=None, started=timezone.now() - timedelta(minutes=11)
+    )
+    assert worker.run_next_job()
+    writer.merge.assert_called_once()
+    assert Publication.objects.get().state == "merged"
+
+
+def test_failed_submission_uses_new_branch(reviewed, client, url):
+    proposal, _, writer = reviewed
+    DomainMembership.objects.update(can_publish_source=True)
+    post = {"action": "publish", "turn": proposal.suggestion.turn, "unexpected": "yes"}
+    writer.prepare.side_effect = GitError("Nicht erreichbar")
+    client.post(url, post)
+    assert worker.run_next_job()
+    first = Publication.objects.get()
+    assert first.state == "failed"
+    assert "Erneut versuchen" in client.get(url).content.decode()
+    client.post(url, {**post, "action": "merge"})
+    assert Publication.objects.get().state == "failed"
+    writer.prepare.side_effect = None
+    client.post(url, post)
+    assert worker.run_next_job()
+    second = Publication.objects.get()
+    assert second.state == "open"
+    assert second.branch == first.branch + "-2"
+
+
+def test_missing_token_rights_stop_before_git(reviewed, client, url):
+    proposal = reviewed[0]
+    DomainMembership.objects.update(can_publish_source=True)
+    RepositoryCheck.objects.update(can_write=False)
+    html = client.get(url).content.decode()
+    assert "noch keine Änderungen übernehmen" in html
+    assert 'value="publish"' not in html
+    post = {"action": "publish", "turn": proposal.suggestion.turn, "unexpected": "yes"}
+    assert "noch keine Änderungen" in client.post(url, post, follow=True).content.decode()
+    assert not Publication.objects.exists()
 
 
 @pytest.mark.parametrize("reason", ["rights", "changes", "git"])
@@ -509,7 +613,6 @@ def test_runner_process_without_environment(tmp_path):
                 )
                 job: Json = {
                     "sources": {name: "Title"},
-                    "allowed": None,
                     "changes": {},
                     "instructions": "Edit this file",
                     "task": {},
@@ -567,7 +670,7 @@ def test_publication_includes_checked_media(reviewed, client, url):
     assert files["media/a.pdf"] == b"pdf"
     item.payload = b"other"
     item.save()
-    client.post(url, {"action": "merge", "turn": run.turn, "unexpected": "yes"})
+    due()
     assert worker.run_next_job()
     writer.merge.assert_not_called()
     assert "aktuell" in Publication.objects.get().error
@@ -575,7 +678,11 @@ def test_publication_includes_checked_media(reviewed, client, url):
 
 def test_revalidate_runner_writes(url, setup_run, client, data, monkeypatch):
     run = start(client, url, data)
-    result = {"changes": {"index.html": "Outside scope"}, "action": "finish", "message": "OK"}
+    result = {
+        "changes": {".github/workflows/ci.yml": "Gesperrt"},
+        "action": "finish",
+        "message": "OK",
+    }
     monkeypatch.setattr(runner, "execute", Mock(return_value=result))
     assert worker.run_next_job()
     run.refresh_from_db()
@@ -649,11 +756,6 @@ def test_template_browser(url, setup_run, client, data, site, browser_socket, mo
     )
     run = start(client, url, data)
     assert run.target == pages["/contact/"]
-    responses.append(call("request_scope_extension", path=header, question="Kopfzeile ändern?"))
-    assert worker.run_next_job()
-    run.refresh_from_db()
-    assert run.pending_path == header
-    assert client.post(url, {"turn": run.turn, "action": "approve"}).status_code == 302
     replacement = "{{.Site.bad}}" if failure == "proposal" else "<h1>Neu {{.Site.title}}</h1>"
     responses.extend(
         [
@@ -894,7 +996,10 @@ def test_debug_protocol(site, url, setup_run, client, admin_client, data, settin
     assert "no-store" in download["Cache-Control"]
     assert len(download.json()) == 2
     assert "details" not in download.json()[0]
-    assert "Hello" not in client.get(entry).content.decode()
+    # Der Autor sieht gekürzte Antworten, die vollständige Anfrage nur ein Superuser.
+    visible = client.get(entry).json()
+    assert visible["answers"] == ["Hello"]
+    assert "details" not in visible
     assert "Hello" in admin_client.get(entry, HTTP_HX_REQUEST="true").content.decode()
     dump = admin_client.get(link)
     assert "Hello" in dump.content.decode()

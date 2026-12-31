@@ -32,7 +32,8 @@ from apps.reviews.render import DEVICES, Renderer, RenderResult, new_revision_ke
 from config.errorlog import log_failure
 
 from . import agent, hugo
-from .git import GitError, GitReader
+from .checks import refresh
+from .git import OUTDATED, GitError, GitReader, OutdatedError
 from .harness import HarnessError
 from .models import EditDraft, EditReview, EditRun, EditShot
 from .projects import media_file
@@ -130,7 +131,7 @@ def sites(review: EditReview) -> tuple[Site, Site]:
     repo = agent.authorize(run, EditRun.State.READY)
     inventory, workspace, assets = GitReader(repo).checkout(writable=frozenset())
     if inventory.commit != run.draft.commit:
-        raise HarnessError("Git-Stand geändert. Leseprüfung wiederholen.")
+        raise OutdatedError(OUTDATED)
     base = assets | {p: workspace.read_file(p).content.encode() for p in workspace.list_files()}
     files = changes(review)
     patch = inventory.git_files(files)
@@ -297,4 +298,6 @@ def run_next_review() -> bool:
         return True
     log_failure(logger, failure, "Browserprüfung %s", review.pk)
     current.update(finished=timezone.now(), error=error)
+    if isinstance(failure, OutdatedError):
+        refresh(review.suggestion.run.draft.domain_id, review.suggestion.run.draft.commit)
     return True
