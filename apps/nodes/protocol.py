@@ -15,6 +15,8 @@ from apps.domains.hostnames import normalize_hostname
 
 VERSION = 1
 NODE_HEADER = "X-StaticHub-Node"
+# Revision, die der Knoten gerade ausliefert. Funktionen nutzen deren Konfiguration.
+REVISION_HEADER = "X-StaticHub-Revision"
 _HASH = re.compile(r"[0-9a-f]{64}")
 
 

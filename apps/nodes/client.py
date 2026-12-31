@@ -5,8 +5,9 @@ import json
 import os
 from http.client import HTTPConnection, HTTPException, HTTPResponse
 from pathlib import Path
+from urllib.parse import urlencode
 
-from .protocol import NODE_HEADER, ProtocolError, digest, is_hash
+from .protocol import NODE_HEADER, ProtocolError, Site, digest, is_hash
 
 _CHUNK = 1024 * 1024
 _MAX_DOCUMENT = 64 * _CHUNK
@@ -90,9 +91,13 @@ class Master:
             raise ProtocolError("Das Zertifikat hat sich während des Abrufs geändert.")
         return pem
 
-    def download(self, site: str, checksum: str, size: int, target: Path) -> None:
+    def download(self, site: Site, name: str, expected: tuple[int, str], target: Path) -> None:
         """Lädt eine Datei und prüft Größe und Hash, bevor sie verwendet wird."""
-        response = self._request(f"/node/v1/sites/{site}/blobs/{checksum}")
+        size, checksum = expected
+        query = urlencode({"path": name})
+        response = self._request(
+            f"/node/v1/sites/{site.uuid}/artifacts/{site.artifact}/file?{query}"
+        )
         actual, received = hashlib.sha256(), 0
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
         with os.fdopen(os.open(target, flags, 0o644), "wb") as handle:

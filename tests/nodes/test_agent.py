@@ -19,7 +19,7 @@ from apps.nodes.caddyfile import Layout, render
 from apps.nodes.client import Master, MasterError
 from apps.nodes.models import Node
 from apps.nodes.protocol import ProtocolError, Site, digest
-from apps.releases import storage
+from apps.releases import blobs, storage
 
 from .conftest import SITE, make_certificate, publish
 
@@ -104,14 +104,16 @@ def test_first_sync_then_update_and_cleanup(
     downloads: list[str] = []
     original = rig.master.download
 
-    def record(site: str, checksum: str, size: int, target: Path) -> None:
-        downloads.append(checksum)
-        original(site, checksum, size, target)
+    def record(site: Site, name: str, expected: tuple[int, str], target: Path) -> None:
+        downloads.append(name)
+        original(site, name, expected, target)
 
     monkeypatch.setattr(rig.master, "download", record)
     assert rig.sync()
     assert rig.read(domain) == b"zwei"
-    assert downloads == [digest(b"zwei")]  # unveränderte Dateien bleiben lokal
+    announced = rig.root / "releases/domains" / str(domain.uuid) / "revision"
+    assert announced.read_text() == str(second.uuid)
+    assert downloads == ["index.html"]  # unveränderte Dateien bleiben lokal
     prefix = domain.uuid.hex
     assert rig.artifacts() == {f"{prefix}-{r.artifact_hash}" for r in (first, second)}
 
@@ -155,10 +157,10 @@ def test_failed_download_keeps_live_state_and_other_sites(
     publish(other, {"index.html": b"andere"})
     original = rig.master.download
 
-    def broken(site: str, checksum: str, size: int, target: Path) -> None:
-        if site == str(domain.uuid):
+    def broken(site: Site, name: str, expected: tuple[int, str], target: Path) -> None:
+        if site.uuid == str(domain.uuid):
             raise MasterError("Der Download wurde unterbrochen.")
-        original(site, checksum, size, target)
+        original(site, name, expected, target)
 
     monkeypatch.setattr(rig.master, "download", broken)
     assert not rig.sync()
@@ -192,10 +194,14 @@ def test_manipulated_files_are_rejected(
     rig: Rig, domain: Domain, monkeypatch: pytest.MonkeyPatch, master_root: Path
 ) -> None:
     publish(domain, SITE)
-    blob = master_root / "blobs" / domain.uuid.hex
-    target = next(blob.glob(f"*/{digest(SITE['gleich.txt'])}"))
+    target = next((master_root / "artifacts").glob("*/gleich.txt"))
+    genuine = blobs.manifest(target.parent)
     target.unlink()
     target.write_bytes(b"anders")  # gleiche Länge
+    assert not rig.sync()
+    assert "Dateiliste passt nicht" in rig.problem()
+    # Echte Dateiliste, aber eine veränderte Datei
+    monkeypatch.setattr(rig.master, "manifest", lambda *_: genuine)
     assert not rig.sync()
     assert "Prüfsumme" in rig.problem()
     for files in ({"../x": (1, "a" * 64)}, {"x": (1, "a" * 64)}):
@@ -249,8 +255,9 @@ def test_master_errors(rig: Rig, tmp_path: Path) -> None:
     rig.node.revoke()
     with pytest.raises(MasterError, match="Token prüfen"):
         rig.sync()
+    unreachable = Master("127.0.0.1", 1, "x", timeout=1)
     with pytest.raises(MasterError, match="nicht erreichbar"):
-        Master("127.0.0.1", 1, "x", timeout=1).state("")
+        unreachable.state("")
 
 
 def test_loop_survives_errors(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -290,8 +297,9 @@ def test_build_checks_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         {"STATICHUB_NODE_TOKEN": "a\nb"},
         {"STATICHUB_MASTER_PORT": "x"},
     ):
+        env = {**ok, **change}
         with pytest.raises(NodeError):
-            _build({**ok, **change}, tmp_path)
+            _build(env, tmp_path)
 
 
 def test_run_reports_caddy_failure() -> None:

@@ -7,13 +7,23 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from django.http import HttpResponse
 from django.test import Client
 from django.utils import timezone
 
 from apps.domains.models import Domain
+from apps.functions import dispatch
 from apps.nodes import certificates
 from apps.nodes.models import Node
-from apps.nodes.protocol import NODE_HEADER, ProtocolError, Site, decode, digest, encode
+from apps.nodes.protocol import (
+    NODE_HEADER,
+    REVISION_HEADER,
+    ProtocolError,
+    Site,
+    decode,
+    digest,
+    encode,
+)
 from apps.releases import storage
 
 from .conftest import SITE, make_certificate, publish
@@ -32,7 +42,7 @@ def test_every_path_requires_active_token(client: Client, domain: Domain, auth: 
     paths = [
         "/node/v1/state",
         f"{base}/artifacts/{revision.artifact_hash}",
-        f"{base}/blobs/{digest(SITE['index.html'])}",
+        f"{base}/artifacts/{revision.artifact_hash}/file?path=index.html",
         f"{base}/certificate",
     ]
     for path in paths:
@@ -77,7 +87,9 @@ def test_drafts_and_old_revisions_are_not_available(
         "index.html": [4, digest(b"zwei")]
     }
     for revision in (old, draft):
-        assert client.get(f"{base}/{revision.artifact_hash}", headers=auth).status_code == 404
+        path = f"{base}/{revision.artifact_hash}"
+        assert client.get(path, headers=auth).status_code == 404
+        assert client.get(f"{path}/file?path=index.html", headers=auth).status_code == 404
 
 
 def test_contradicting_live_pointer_never_unpublishes(
@@ -92,18 +104,21 @@ def test_contradicting_live_pointer_never_unpublishes(
     assert client.get("/node/v1/state", headers=auth).status_code == 503
 
 
-def test_blob_is_limited_to_the_domain(client: Client, domain: Domain, auth: Any) -> None:
-    publish(domain, SITE)
+def test_file_stays_inside_the_live_artifact(client: Client, domain: Domain, auth: Any) -> None:
+    artifact = publish(domain, {**SITE, "mit leer & ä.txt": b"x"}).artifact_hash
     other = Domain.objects.create(hostname="b.example.de")
-    checksum = digest(SITE["index.html"])
-    ok = client.get(f"/node/v1/sites/{domain.uuid}/blobs/{checksum}", headers=auth)
-    assert b"".join(ok.streaming_content) == SITE["index.html"]  # type: ignore[attr-defined]
-    for path in (
-        f"{other.uuid}/blobs/{checksum}",
-        f"{domain.uuid}/blobs/..",
-        f"{domain.uuid}/blobs/{'0' * 64}",
-    ):
-        assert client.get(f"/node/v1/sites/{path}", headers=auth).status_code == 404
+
+    def get(site: Domain, path: str) -> Any:
+        url = f"/node/v1/sites/{site.uuid}/artifacts/{artifact}/file"
+        return client.get(url, {"path": path}, headers=auth)
+
+    assert b"".join(get(domain, "css/a.css").streaming_content) == b"a{}"
+    assert b"".join(get(domain, "mit leer & ä.txt").streaming_content) == b"x"
+    for bad in ("", "css", "fehlt", "../x", "/etc/passwd"):
+        assert get(domain, bad).status_code == 404
+    assert get(other, "css/a.css").status_code == 404
+    storage.live_path(domain.uuid).unlink()
+    assert get(domain, "css/a.css").status_code == 503
 
 
 def test_certificate_only_for_registered_domains(
@@ -189,8 +204,9 @@ def test_node_rejects_unsafe_state(change: dict[str, Any]) -> None:
         "certificate": "b" * 64,
     }
     assert decode(json.dumps({"version": 1, "sites": [site]}).encode())
+    changed = json.dumps({"version": 1, "sites": [{**site, **change}]}).encode()
     with pytest.raises(ProtocolError):
-        decode(json.dumps({"version": 1, "sites": [{**site, **change}]}).encode())
+        decode(changed)
 
 
 def test_node_rejects_foreign_documents() -> None:
@@ -211,7 +227,7 @@ def test_node_rejects_foreign_documents() -> None:
 def test_functions_accept_only_nodes(
     client: Client, domain: Domain, auth: Any, settings: Any
 ) -> None:
-    publish(domain, SITE)
+    auth[REVISION_HEADER] = str(publish(domain, SITE).uuid)
     path = f"/internal/node-functions/{domain.uuid}/api/kontakt"
     assert client.post(path).status_code == 403
     assert client.post(path, headers={NODE_HEADER: "falsch"}).status_code == 403
@@ -220,3 +236,28 @@ def test_functions_accept_only_nodes(
     assert client.post(unknown, headers=auth).json()["error"] == "unknown_domain"
     settings.NODES_ENABLED = False
     assert client.post(path, headers=auth).status_code == 403
+
+
+@pytest.mark.urls("config.urls")
+def test_functions_use_the_revision_served_by_the_node(
+    client: Client, domain: Domain, auth: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old, live = publish(domain, SITE), publish(domain, {"index.html": b"zwei"})
+    domain.mode = Domain.Mode.APPROVAL
+    domain.save()
+    draft = publish(domain, {"index.html": b"geheim"})
+    used: list[object] = []
+
+    def handle(call: dispatch.Call) -> HttpResponse:
+        used.append(call.revision_uuid)
+        return HttpResponse()
+
+    monkeypatch.setattr(dispatch, "handle", handle)
+    path = f"/internal/node-functions/{domain.uuid}/api/kontakt"
+    for revision in (old, live):
+        served = {**auth, REVISION_HEADER: str(revision.uuid)}
+        assert client.post(path, headers=served).status_code == 200
+    assert used == [old.uuid, live.uuid]
+    for value in (str(draft.uuid), str(uuid.uuid4()), "x", ""):
+        denied = client.post(path, headers={**auth, REVISION_HEADER: value})
+        assert denied.json()["error"] == "no_release"

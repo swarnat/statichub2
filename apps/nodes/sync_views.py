@@ -14,6 +14,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.domains.models import Domain
 from apps.releases import blobs, storage
+from apps.releases.archive import safe_relative_path
+from apps.releases.errors import InvalidArchiveError
 from apps.releases.models import Revision
 from config.errorlog import log_failure
 
@@ -114,19 +116,27 @@ def manifest(
 
 @require_GET
 @node_view
-def blob(
-    request: HttpRequest,  # noqa: ARG001
+def file(
+    request: HttpRequest,
     node: Node,  # noqa: ARG001
     domain_uuid: uuid.UUID,
-    checksum: str,
+    artifact: str,
 ) -> HttpResponseBase:
-    """Eine Datei anhand ihres Hashes. Den Hash kennt der Knoten nur aus dem Live-Manifest."""
-    if not is_hash(checksum):
+    """Eine Datei des Live-Stands. Andere Stände der Domain sind auch mit Hash nicht abrufbar."""
+    try:
+        live = _live_domain(domain_uuid)
+        name = safe_relative_path(request.GET.get("path", ""))
+        if live is None or live[1].artifact_hash != artifact:
+            return HttpResponse(status=404)
+        path = storage.artifact_path(domain_uuid, artifact) / name
+        if path.is_symlink() or not path.is_file():
+            return HttpResponse(status=404)
+        return FileResponse(path.open("rb"), content_type="application/octet-stream")
+    except InvalidArchiveError:
         return HttpResponse(status=404)
-    path = storage.root() / "blobs" / domain_uuid.hex / checksum[:2] / checksum
-    if path.is_symlink() or not path.is_file():
-        return HttpResponse(status=404)
-    return FileResponse(path.open("rb"), content_type="application/octet-stream")
+    except (InconsistentStateError, OSError) as exc:
+        log_failure(logger, exc, "Datei von %s nicht lesbar", domain_uuid)
+        return HttpResponse(status=503)
 
 
 @require_GET

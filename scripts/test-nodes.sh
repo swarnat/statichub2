@@ -136,7 +136,8 @@ for name in a b; do wait_for "Stand zwei" fetch "$name" /; done
 wait_for "current current" shell "from apps.nodes.models import Node; print(*[n.status for n in Node.objects.all()])"
 
 echo "== Funktionen laufen über den Master"
-wait_for "404" fetch a /api/kontakt -X POST -d x=1
+# Ohne gültige Revision hieße der Fehler no_release.
+wait_for "\"not_found\"" fetch a /api/kontakt -X POST -d x=1
 
 echo "== Ausfall des Masters, auch mit Neustart eines Knotens"
 master stop caddy django node-sync postgres

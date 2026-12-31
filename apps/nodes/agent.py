@@ -117,10 +117,19 @@ class Agent:
         storage.link_revision(domain, revision, site.artifact)
         live = storage.live_path(domain)
         if storage.read_live_pointer(domain) == revision:
+            self._announce(domain, revision)
             return
         if live.is_dir():
             self._previous[site.uuid] = live.resolve().name
         storage.set_live_pointer(domain, revision)
+        self._announce(domain, revision)
+
+    @staticmethod
+    def _announce(domain: uuid.UUID, revision: uuid.UUID) -> None:
+        """Caddy liest die Revision je Aufruf aus dieser Datei, ein Reload ist nicht nötig."""
+        target = storage.domain_dir(domain) / "revision"
+        if not target.is_file() or target.read_text() != str(revision):
+            _write(target, str(revision).encode(), 0o644)
 
     def _install(self, site: Site, domain: uuid.UUID) -> None:
         files = self.master.manifest(site.uuid, site.artifact)
@@ -138,7 +147,7 @@ class Agent:
                 target = content / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if not self._reuse(domain, checksum, target):
-                    self.master.download(site.uuid, checksum, size, target)
+                    self.master.download(site, name, (size, checksum), target)
             storage.install_artifact(domain, content, files)
 
     @staticmethod

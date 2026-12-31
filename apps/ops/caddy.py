@@ -152,7 +152,8 @@ NODE_PORT = 8090
 def _node_block() -> str:
     """Eingang für Auslieferungsknoten. Compose veröffentlicht den Port nur auf der VPN-Adresse."""
     # Die Besucheradresse stammt vom Knoten. Django prüft dessen Token vor jeder Verwendung.
-    return f"""http://:{NODE_PORT} {{
+    address = f"http://:{NODE_PORT}"  # NOSONAR - verschlüsselt wird durch das VPN
+    return f"""{address} {{
 	handle /node/v1/* {{
 		reverse_proxy {settings.NODE_SYNC_UPSTREAM}
 	}}
@@ -167,7 +168,7 @@ def _node_block() -> str:
 	handle {{
 		respond 404
 	}}
-}}"""  # NOSONAR - verschlüsselt wird durch das VPN
+}}"""
 
 
 def _production_tls(opts: RenderOptions) -> str:

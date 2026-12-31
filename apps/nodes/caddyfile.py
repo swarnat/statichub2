@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from .protocol import NODE_HEADER, Site
+from .protocol import NODE_HEADER, REVISION_HEADER, Site
 
 HEALTH_PATH = "/.well-known/statichub-node"
 _OFFLINE = '{"error":"unavailable","message":"Der Dienst ist vorübergehend nicht erreichbar."}'
@@ -80,11 +80,13 @@ def _content(site: Site, layout: Layout, *, ready: bool) -> str:
 
 
 def _http(site: Site, layout: Layout) -> str:
-    return f"""http://{site.hostname} {{
+    # Port 80 dient nur der ACME-Prüfung und der Weiterleitung.
+    address = f"http://{site.hostname}"  # NOSONAR
+    return f"""{address} {{
 {_acme(layout)}	handle {{
 		redir https://{{host}}{{uri}} 308
 	}}
-}}"""  # NOSONAR - Port 80 dient nur der ACME-Prüfung und der Weiterleitung
+}}"""
 
 
 def _https(site: Site, layout: Layout, pem: Path, *, ready: bool) -> str:
@@ -97,6 +99,7 @@ def _https(site: Site, layout: Layout, pem: Path, *, ready: bool) -> str:
 		reverse_proxy {layout.master}:{layout.port} {{
 			header_up {NODE_HEADER} {{$STATICHUB_NODE_TOKEN}}
 			header_up X-StaticHub-Client {{remote_host}}
+			header_up {REVISION_HEADER} {{file.{layout.release_root}/domains/{site.uuid}/revision}}
 		}}
 	}}
 {_content(site, layout, ready=ready)}	handle_errors 502 503 504 {{
