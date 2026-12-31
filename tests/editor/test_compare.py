@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw
 from playwright.sync_api import expect, sync_playwright
 
 from apps.editor.runs import PARTIAL
+from tests import js_coverage
 from tests.editor.test_harness import proposal, setup_run, url  # noqa: F401 - gemeinsame Fixtures
 
 
@@ -91,6 +92,7 @@ def test_done_message_only_for_finished_work(proposal, client, url):  # noqa: F8
 
 
 BASE = "http://localhost"
+SCRIPT = js_coverage.ROOT / "apps/portal/static/portal/compare.js"
 
 
 def serve(context: Any, pages: dict[str, Any]) -> None:
@@ -107,10 +109,9 @@ def serve(context: Any, pages: dict[str, Any]) -> None:
     context.route("**/*", fulfill)
 
 
-@pytest.mark.browser
-def test_slider(report, client, url):  # noqa: F811
-    html = client.get(url)
-    pages = {url: (html.content, dict(html.items()))}
+def responses(client: Any, address: str) -> dict[str, Any]:
+    html = client.get(address)
+    pages = {address: (html.content, dict(html.items()))}
     for link in re.findall(r'src="([^"]+/editor/[^"]+)"', html.content.decode()):
         image = client.get(link)
         pages[link] = (image.content, dict(image.items()))
@@ -119,6 +120,12 @@ def test_slider(report, client, url):  # noqa: F811
         assert path
         kind = "text/css" if link.endswith(".css") else "text/javascript"
         pages[link] = (Path(path).read_bytes(), {"Content-Type": kind})
+    return pages
+
+
+@pytest.mark.browser
+def test_slider(report, client, url):  # noqa: F811
+    pages = responses(client, url)
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         context = browser.new_context()
@@ -126,6 +133,7 @@ def test_slider(report, client, url):  # noqa: F811
         page = context.new_page()
         errors: list[str] = []
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        session = js_coverage.start(page)
         page.goto(BASE + url)
         compare = page.locator(".compare").first
         expect(compare.locator(".compare-before img")).to_be_visible()
@@ -159,6 +167,7 @@ def test_slider(report, client, url):  # noqa: F811
         expect(compare.locator(".compare-difference img")).to_be_visible()
         expect(after).to_be_hidden()
         assert not errors
+        js_coverage.write(session, SCRIPT)
 
         plain = browser.new_context(java_script_enabled=False)
         serve(plain, pages)
@@ -167,3 +176,13 @@ def test_slider(report, client, url):  # noqa: F811
         for kind in ("before", "after", "difference"):
             expect(page.locator(f".compare-{kind} img").first).to_be_visible()
         browser.close()
+
+
+def test_line_hits_ignore_comments_and_unused_blocks():
+    source = "// Hinweis\nrun();\nif (x) {\n  skip();\n}\n"
+    start = source.index("skip")
+    ranges = [
+        {"startOffset": 0, "endOffset": len(source), "count": 1},
+        {"startOffset": start, "endOffset": start + 7, "count": 0},
+    ]
+    assert js_coverage.line_hits(source, [{"ranges": ranges}]) == {2: 1, 3: 1, 4: 0}

@@ -4,6 +4,7 @@ __pycache__/
 .env
 .coverage
 coverage.xml
+portal.lcov
 htmlcov/
 .mypy_cache/
 .ruff_cache/

@@ -7,6 +7,7 @@ Für die lokalen Prüfungen und GitHub Actions gilt der folgende Umfang. Nach Ä
 - bandit, pip-audit, gitleaks
 - Django-Check und Migrationsprüfung
 - pytest mit Branch-Coverage, Schwelle 80 %
+- Zeilenabdeckung des Bildvergleichs (`compare.js`) aus dem Browsertest für SonarQube
 - SonarQube mit Quality Gate. Prüfe am Pull Request auch bei grünem Gate die neuen Issues.
 - Doku-Build mit `mkdocs build --strict`
 - hadolint für das `Dockerfile`, Compose-Prüfung und PostgreSQL-Erststart mit drei Dateien inklusive Prüfung der Anwendungsrolle sowie Template-Beispiel unter UID 10001, Desktop- und Mobil-Screenshots im gebauten Produktionsimage ohne Netzwerkzugriff (CI-Job `docker`)
