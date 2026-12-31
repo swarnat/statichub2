@@ -45,6 +45,8 @@ def _global(opts: RenderOptions) -> str:
     lines = ["{"]
     if opts.https:
         lines.append(f"\temail {settings.ACME_EMAIL}")
+        if settings.ACME_DIRECTORY:
+            lines.append(f"\tacme_ca {settings.ACME_DIRECTORY}")
         if settings.PREVIEW_TLS_MODE == "on_demand":
             lines += [
                 "\ton_demand_tls {",
@@ -144,6 +146,43 @@ def _preview_block(opts: RenderOptions) -> str:
 }}"""
 
 
+NODE_PORT = 8090
+
+
+def _node_block() -> str:
+    """Eingang für Auslieferungsknoten. Compose veröffentlicht den Port nur auf der VPN-Adresse."""
+    # Die Besucheradresse stammt vom Knoten. Django prüft dessen Token vor jeder Verwendung.
+    return f"""http://:{NODE_PORT} {{
+	handle /node/v1/* {{
+		reverse_proxy {settings.NODE_SYNC_UPSTREAM}
+	}}
+	handle_path /node/functions/* {{
+		rewrite * /internal/node-functions{{uri}}
+		reverse_proxy {settings.DJANGO_UPSTREAM} {{
+			header_up Host {settings.ADMIN_HOST}
+			header_up X-Forwarded-Proto https
+			header_up X-Forwarded-For {{header.X-StaticHub-Client}}
+		}}
+	}}
+	handle {{
+		respond 404
+	}}
+}}"""  # NOSONAR - verschlüsselt wird durch das VPN
+
+
+def _production_tls(opts: RenderOptions) -> str:
+    """Mit Knoten nur HTTP-01: Diese Anfragen leiten sie weiter, TLS-ALPN endet bei ihnen."""
+    if not (opts.https and settings.NODES_ENABLED):
+        return ""
+    return f"""	tls {{
+		issuer acme {{
+			email {settings.ACME_EMAIL}
+			disable_tlsalpn_challenge
+		}}
+	}}
+"""
+
+
 def _production_block(domain: Domain, opts: RenderOptions) -> str:
     functions = """	handle /api/* {
 		respond 404
@@ -173,7 +212,7 @@ def _production_block(domain: Domain, opts: RenderOptions) -> str:
             "\t\t}\n\t}\n"
         )
     return f"""{_addr(domain.hostname, opts)} {{
-	encode zstd gzip
+{_production_tls(opts)}	encode zstd gzip
 	root * {settings.CADDY_RELEASE_ROOT}/domains/{domain.uuid}/live
 	header X-Content-Type-Options nosniff
 	@unpublished {{
@@ -207,6 +246,8 @@ def render_caddyfile(opts: RenderOptions | None = None) -> str:
         _api_block(opts),
         _preview_block(opts),
     ]
+    if settings.NODES_ENABLED:
+        blocks.append(_node_block())
     blocks += [_production_block(d, opts) for d in Domain.objects.order_by("hostname")]
     return "\n\n".join(blocks) + "\n"
 

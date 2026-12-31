@@ -379,3 +379,24 @@ Details und Abnahmekriterien stehen im [Editorkonzept](docs/AI-Editor.md).
 - [x] Upgrade einer lokalen PostgreSQL-Datenbank von Django 5.2.20 auf 6.1.4 erproben: vorhandene Benutzer und Domains erhalten, keine zusätzlichen Migrationen nötig.
 - [x] Lokale Prüfungen: 855 nicht-browserbasierte Tests bestanden, zwei Unix-Socket-Tests durch die Umgebung blockiert; 103 gezielte Tests inklusive Upload-Browser-Regressionen bestanden.
 - [ ] Vollständige Prüfsuite und Docker-Build in CI prüfen; die lokale Testumgebung verweigert Unix-Sockets.
+
+## Auslieferungsknoten
+
+Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
+
+### Etappe 1 – Auslieferung
+- [x] Knotenmodell mit gehashtem, widerrufbarem Token und Portalseite mit Status
+- [x] Sync-Dienst auf dem Master: Sollzustand, Artefakte und Zertifikate nur für Live-Stände
+- [x] Agent: geprüfter Abgleich, atomare Umschaltung, Aufräumen, Caddy-Konfiguration des Knotens
+- [x] ACME-Weiterleitung über das VPN, TLS-ALPN auf dem Master abschalten
+- [x] `/api/*` an den Master durchreichen, klarer 503 bei Ausfall
+- [x] Compose-Dateien für Master-Zusatz und Knoten, Dokumentation
+- [x] Containertest mit Master, zwei Knoten und ACME-Testserver, inklusive Ausfall des Masters
+- [ ] Praktische Abnahme auf echten Hosts mit WireGuard und Let's Encrypt
+
+### Etappe 2 – Formular-Warteschlange
+- [ ] `send_mail.v1` bei Ausfall des Masters verschlüsselt puffern und ohne Doppelversand nachliefern
+- [ ] Prüfregeln im Sollzustand, eigener interner Eingang, abgelehnte Einträge im Portal
+
+### Etappe 3 – Statistik
+- [ ] Access-Logs der Knoten zum Master übertragen und in LogLynx auswerten

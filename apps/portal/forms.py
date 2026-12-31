@@ -38,6 +38,10 @@ class DomainSettingsForm(forms.ModelForm[Domain]):
         }
 
 
+class NodeForm(forms.Form):
+    name = forms.CharField(label="Bezeichnung", max_length=100, help_text="Zum Beispiel fra-1")
+
+
 class TokenForm(forms.Form):
     name = forms.CharField(label="Bezeichnung", max_length=100, help_text="Zum Beispiel GitLab CI")
 

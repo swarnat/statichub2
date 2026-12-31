@@ -3,7 +3,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import editor_views, function_views, source_views, views
+from . import editor_views, function_views, node_views, source_views, views
 
 app_name = "portal"
 
@@ -22,6 +22,8 @@ urlpatterns = [
     ),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("", views.dashboard, name="dashboard"),
+    path("nodes/", node_views.nodes, name="nodes"),
+    path("nodes/<int:pk>/revoke/", node_views.node_revoke, name="node_revoke"),
     path("domains/new/", views.domain_create, name="domain_create"),
     path("domains/<uuid:domain_uuid>/", views.revisions, name="revisions"),
     path(

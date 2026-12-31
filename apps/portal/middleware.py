@@ -68,13 +68,18 @@ class FeatureGate(MiddlewareMixin):
             return
         name = match.url_name or ""
         features = settings.FEATURES
-        if name in {"preview_api", "functions_production"} and not features.functions:
+        if (
+            name in {"preview_api", "functions_production", "functions_node"}
+            and not features.functions
+        ):
             raise Http404
         if match.namespace != "portal":
             return
         if name.startswith("review") and not features.review:
             raise Http404
         if name.startswith("editor") and not features.editor:
+            raise Http404
+        if name.startswith("node") and not settings.NODES_ENABLED:
             raise Http404
         if name == "stats" and not features.statistics:
             raise Http404

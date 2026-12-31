@@ -138,7 +138,11 @@ def dashboard(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "portal/dashboard.html",
-        {"domains": domains, "is_admin": request.user.is_superuser},
+        {
+            "domains": domains,
+            "is_admin": request.user.is_superuser,
+            "nodes_enabled": settings.NODES_ENABLED,
+        },
     )
 
 

@@ -25,6 +25,7 @@ Diese Dokumentation richtet sich an Plattform-Admins.
 | Visueller Review | [Visueller Review](review.md) |
 | Funktionsassistent, Konfiguration ohne Upload, SMTP-Provider und HTTP-Lesen | [Dynamische Funktionen](funktionen.md) |
 | Zugriffsstatistik | [Statistik](statistik.md) |
+| Websites über mehrere Server ausliefern | [Auslieferungsknoten](knoten.md) |
 | Backup, Restore, Fehlersuche | [Betrieb](betrieb.md) |
 
 ## Lizenz

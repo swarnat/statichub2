@@ -382,3 +382,17 @@ def test_acmedns_secret_only_on_server(
     assert caddy.sync()
     assert calls == ["validate", "reload"]
     assert "dns acmedns /run/secrets/caddy_dns_token" in target.read_text()
+
+
+def test_nodes_change_only_what_they_need(domains: tuple[Domain, Domain], settings: Any) -> None:
+    before = render_caddyfile()
+    assert ":8090" not in before
+    assert "tlsalpn" not in before
+    settings.NODES_ENABLED = True
+    settings.ACME_DIRECTORY = "https://acme.example.net/dir"
+    text = render_caddyfile()
+    assert "http://:8090 {" in text
+    assert "reverse_proxy node-sync:8000" in text
+    assert text.count("disable_tlsalpn_challenge") == 2  # nur Produktionsdomains
+    assert "acme_ca https://acme.example.net/dir" in text
+    assert "tls {" not in render_caddyfile(RenderOptions(https=False))

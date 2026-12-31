@@ -30,8 +30,8 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 # Feste UID für gemeinsam nutzbare Volumes beider Varianten.
 RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin statichub \
-    && mkdir -p /ipc /data/releases /data/reviews /caddy-config /var/log/statichub /app/var/static \
-    && chown -R statichub:statichub /ipc /data /caddy-config /var/log/statichub /app/var
+    && mkdir -p /ipc /node /data/releases /data/reviews /caddy-config /var/log/statichub /app/var/static \
+    && chown -R statichub:statichub /ipc /node /data /caddy-config /var/log/statichub /app/var
 
 FROM base AS slim
 ENV STATICHUB_SLIM=true

@@ -9,6 +9,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from apps.domains.models import Domain
+from apps.nodes.models import Node
+from apps.nodes.protocol import NODE_HEADER
 from apps.releases import storage
 from apps.releases.models import Revision
 
@@ -43,6 +45,19 @@ def production(request: HttpRequest, rest: str) -> HttpResponse:
         domain_uuid = uuid.UUID(request.headers.get("X-StaticHub-Domain", ""))
     except ValueError:
         return _reject(400, "bad_domain", "Domain fehlt.")
+    return _dispatch(request, domain_uuid, rest)
+
+
+@csrf_exempt  # NOSONAR
+@require_http_methods(_METHODS)
+def from_node(request: HttpRequest, domain_uuid: uuid.UUID, rest: str) -> HttpResponse:
+    """Aufrufe, die ein Auslieferungsknoten über das VPN durchreicht."""
+    if not settings.NODES_ENABLED or not Node.authenticate(request.headers.get(NODE_HEADER, "")):
+        return _reject(403, "forbidden", "Nicht erlaubt.")
+    return _dispatch(request, domain_uuid, rest)
+
+
+def _dispatch(request: HttpRequest, domain_uuid: uuid.UUID, rest: str) -> HttpResponse:
     domain = Domain.objects.filter(uuid=domain_uuid).first()
     if domain is None:
         return _reject(404, "unknown_domain", "Unbekannte Domain.")

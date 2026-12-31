@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from apps.ops.caddy import NODE_PORT
+
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ["deploy/env.example", ".env.example"]
 
@@ -51,3 +53,27 @@ def test_profiles_and_shared_storage() -> None:
         )
     for name in ("postgres", "caddy", "loglynx"):
         assert slim["services"][name] == standard["services"][name]
+
+
+def test_node_stacks_match_the_code() -> None:
+    base = yaml.safe_load((ROOT / "deploy/compose.yaml").read_text())
+    slim = yaml.safe_load((ROOT / "deploy/compose.slim.yaml").read_text())
+    extra = yaml.safe_load((ROOT / "deploy/compose.nodes.yaml").read_text())
+    node = yaml.safe_load((ROOT / "deploy/compose.node.yaml").read_text())
+    sync = extra["services"]["node-sync"]
+    for volume in sync["volumes"]:
+        name, _, mode = volume.split(":")
+        assert mode == "ro"
+        assert name in base["volumes"]
+        assert name in slim["volumes"]
+    # Ohne VPN-Adresse startet nichts, der Eingang darf nie auf allen Adressen liegen.
+    (port,) = extra["services"]["caddy"]["ports"]
+    assert port.startswith("${STATICHUB_NODE_BIND:?")
+    assert port.endswith(f":{NODE_PORT}")
+    # Der Knoten bekommt weder Datenbank noch Plattform-Secrets.
+    assert "env_file" not in node["services"]["agent"]
+    assert set(node["services"]["agent"]["environment"]) == {
+        "HOME",
+        "STATICHUB_MASTER",
+        "STATICHUB_NODE_TOKEN",
+    }

@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.reviews",
     "apps.functions",
     "apps.stats",
+    "apps.nodes",
 ]
 
 MIDDLEWARE = [
@@ -128,6 +129,13 @@ CADDY_RELEASE_ROOT = env.str("STATICHUB_CADDY_RELEASE_ROOT", default=str(RELEASE
 CADDY_STATIC_ROOT = env.str("STATICHUB_CADDY_STATIC_ROOT", default=str(STATIC_ROOT))
 CADDY_ACCESS_LOG = env.str("STATICHUB_ACCESS_LOG", default="/var/log/statichub/access.log")
 ACME_EMAIL = env.str("STATICHUB_ACME_EMAIL", default="admin@example.net")
+# Leer: Standard von Caddy. Für Tests zum Beispiel das Staging-Verzeichnis von Let's Encrypt.
+ACME_DIRECTORY = env.str("STATICHUB_ACME_DIRECTORY", default="")
+
+# Eingang für Auslieferungsknoten, eingeschaltet über das Compose-Zusatzfile
+NODES_ENABLED = env.bool("STATICHUB_NODES_ENABLED", default=False)
+NODE_SYNC_UPSTREAM = env.str("STATICHUB_NODE_SYNC_UPSTREAM", default="node-sync:8000")
+CADDY_DATA_ROOT = Path(env.str("STATICHUB_CADDY_DATA", default="/caddy-data"))
 
 # Plattform-Hosts und alle Draft-Subdomains sind immer erlaubt. Der Upstream-Host
 # (`django` im Container-Betrieb) ist nötig, weil Caddy die TLS-Freigabe direkt dort
