@@ -557,6 +557,17 @@ def test_failed_submission_uses_new_branch(reviewed, client, url):
     assert second.branch == first.branch + "-2"
 
 
+def test_outdated_proposal_explains_restart(reviewed, client, url):
+    """Eine andere Person hat inzwischen etwas übernommen."""
+    DomainMembership.objects.update(can_publish_source=True)
+    RepositoryCheck.objects.update(commit="d" * 40)
+    post = {"action": "publish", "turn": reviewed[0].suggestion.turn, "unexpected": "yes"}
+    assert "an anderer Stelle geändert" in client.post(url, post, follow=True).content.decode()
+    assert not Publication.objects.exists()
+    # Der neuere Stand ist schon eingelesen und bleibt stehen.
+    assert RepositoryCheck.objects.get().commit == "d" * 40
+
+
 def test_missing_token_rights_stop_before_git(reviewed, client, url):
     proposal = reviewed[0]
     DomainMembership.objects.update(can_publish_source=True)

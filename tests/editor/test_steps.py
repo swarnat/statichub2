@@ -7,7 +7,7 @@ from django.urls import reverse
 from playwright.sync_api import expect, sync_playwright
 
 from apps.editor import steps, trace
-from apps.editor.models import EditRun
+from apps.editor.models import EditRun, PromptVersion, Purpose
 from tests.editor.browser_coverage import portal_coverage
 
 
@@ -67,10 +67,15 @@ def test_limits():
 
 @pytest.fixture
 def run(client, site, data):
+    # Ein vorheriger Browsertest leert auch die Vorlagen aus den Migrationen.
+    for purpose in set(Purpose.values) - set(
+        PromptVersion.objects.values_list("purpose", flat=True)
+    ):
+        PromptVersion.objects.create(purpose=purpose, text="Test")
     client.post(reverse("portal:editor", args=[site.domain.uuid]), {**data, "action": "start"})
     run = EditRun.objects.get()
     first = trace.Trace(run, site.text_profile)
-    arguments = {"path": "index.html", "text": "token=abcdefgh12345"}
+    arguments = {"path": "index.html", "text": "Bearer beispiel"}
     first.calls([{"function": {"name": "search_text", "arguments": json.dumps(arguments)}}])
     first.finish()
     second = trace.Trace(run, site.text_profile)
@@ -85,7 +90,7 @@ def test_portal_shows_steps(run, client, site):
     html = client.get(reverse("portal:editor", args=[site.domain.uuid])).content.decode()
     assert "Sucht „" in html
     assert "Antwort: &lt;b&gt;Hallo&lt;/b&gt;" in html
-    assert "abcdefgh12345" not in html
+    assert "beispiel" not in html
     assert "xyz" not in html
     assert '<details class="editor-trace" id="editor-trace">' in html
 

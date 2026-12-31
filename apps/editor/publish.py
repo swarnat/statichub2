@@ -60,6 +60,9 @@ def enqueue(run: EditRun, *, turn: str, merge: bool, confirmed: bool) -> None:
         raise ValidationError("Dieser Vorschlag ist veraltet.")
     try:
         validate(review)
+    except OutdatedError as exc:
+        refresh(run.draft.domain_id, run.draft.commit)
+        raise ValidationError(str(exc)) from exc
     except HarnessError as exc:
         raise ValidationError(str(exc)) from exc
     if review.shots.filter(unexpected=True).exists() and not confirmed:
