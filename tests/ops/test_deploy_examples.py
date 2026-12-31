@@ -78,6 +78,14 @@ def test_node_stacks_match_the_code() -> None:
         "STATICHUB_NODE_TOKEN",
         "STATICHUB_FORMS_UPSTREAM",
     }
+    # Der Agent liest das Access-Log nur, sein Lesestand liegt im eigenen Volume.
+    assert "node-logs:/logs:ro" in node["services"]["agent"]["volumes"]
+    assert "node-logs:/logs" in node["services"]["caddy"]["volumes"]
+    paths = extra["services"]["loglynx"]["environment"]["CADDY_LOG_PATH"].split(",")
+    for stack in (base, slim):
+        assert stack["services"]["loglynx"]["environment"]["CADDY_LOG_PATH"] == paths[0]
+        assert stack["services"]["loglynx"]["environment"]["BATCH_SIZE"] == "10000"
+    assert paths[1] == str(Path(paths[0]).with_name("nodes.log"))
     # Der Formulardienst verarbeitet Eingaben von Besuchern und sieht keine Zertifikate.
     forms = node["services"]["forms"]
     assert forms["volumes"] == ["node-queue:/queue"]

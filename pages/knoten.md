@@ -76,7 +76,9 @@ docker compose ps
 StaticHub schaltet DNS-Einträge nicht selbst um.
 
 - **Mehrere `A`/`AAAA`-Einträge** je Domain verteilen die Zugriffe. Browser weichen meist auf eine andere Adresse aus, bei einem nicht antwortenden Server aber erst nach einer Wartezeit.
-- **DNS mit Health-Check oder ein TCP-Load-Balancer** nimmt einen ausgefallenen Knoten aus der Verteilung. Prüfadresse je Knoten: `http://<IP-des-Knotens>/.well-known/statichub-node`, erwartet wird Status 200.
+- **DNS mit Health-Check oder ein TCP-Load-Balancer** nimmt einen ausgefallenen Knoten aus der Verteilung. Prüfadresse auf Master und Knoten: `http://<IP-des-Servers>/.well-known/statichub-node`, erwartet wird Status 200. Rufe sie über die IP-Adresse ab. Mit dem Namen einer Website als Host leitet der Server auf HTTPS weiter.
+
+Die Prüfadresse zeigt, dass Caddy auf dem Server antwortet. Ob eine bestimmte Website dort vollständig ist, zeigt sie nicht.
 
 Der Master kann zusätzlich selbst Websites ausliefern, wenn seine Adresse mit im DNS steht.
 
@@ -119,6 +121,8 @@ docker compose exec forms ls /queue/entries
 
 Ein Knoten aus der Zeit vor der Formular-Warteschlange braucht zusätzlich die aktuelle `docker-compose.yml`. Lade sie wie in Schritt 2 erneut. Mit der alten Datei antworten Formulare bei einem Ausfall weiter mit 503.
 
+Für die [Statistik](statistik.md#zugriffe-der-knoten) brauchen beide Seiten neue Compose-Dateien: der Master `docker-compose.yml` und `compose.nodes.yaml`, jeder Knoten seine `docker-compose.yml`. Mit den alten Dateien liefern Knoten weiter aus, ihre Zugriffe fehlen aber in der Statistik. Sichere eigene Änderungen vor dem Überschreiben.
+
 **Backup:** Knoten brauchen keines. Ein neuer Knoten lädt alles vom Master. Dafür muss der Master erreichbar sein.
 
 **Knoten abschalten:** Zuerst seine Adresse aus dem DNS entfernen und die Gültigkeitsdauer des Eintrags abwarten. Prüfen, dass keine [Formulareingaben](#formulare-bei-einem-ausfall) mehr warten. Dann im Portal den Zugang widerrufen, auf dem Knoten `docker compose down -v` ausführen. Der Befehl löscht dort auch die Kopien der Schlüssel.
@@ -128,4 +132,5 @@ Ein Knoten aus der Zeit vor der Formular-Warteschlange braucht zusätzlich die a
 ## Grenzen
 
 - `http_read.v1` braucht den Master und antwortet bei dessen Ausfall mit 503.
-- Zugriffe über Knoten erscheinen noch nicht in der [Statistik](statistik.md).
+- Zugriffe, die ein Knoten noch nicht übertragen hat, gehen mit ihm verloren.
+- Dauert ein Ausfall des Masters länger als 14 Tage oder fällt sehr viel Verkehr an, löscht der Knoten die ältesten Zugriffe vor der Übertragung.

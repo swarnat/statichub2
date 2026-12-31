@@ -3,6 +3,9 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from apps.ops.logformat import access_log
+
+from .accesslog import CURRENT
 from .protocol import CLIENT_HEADER, NODE_HEADER, REVISION_HEADER, Site
 
 HEALTH_PATH = "/.well-known/statichub-node"
@@ -21,6 +24,8 @@ class Layout:
     admin: str
     # Formulardienst des Knotens. Leer: POST geht wie GET direkt an den Master.
     forms: str = ""
+    # Verzeichnis des Access-Logs. Leer: Zugriffe werden nicht aufgezeichnet.
+    logs: str = ""
 
 
 def _acme(layout: Layout) -> str:
@@ -113,6 +118,23 @@ def _forms(site: Site, layout: Layout) -> str:
 """
 
 
+# Der Agent liest das Log unter anderer Kennung und braucht es unkomprimiert.
+_LOG_OPTIONS = (
+    "mode 0644",
+    "roll_size 50MiB",
+    "roll_interval 24h",
+    "roll_uncompressed",
+    "roll_keep 14",
+    "roll_keep_for 14d",
+)
+
+
+def _log(site: Site, layout: Layout) -> str:
+    if not (layout.logs and site.statistics):
+        return ""
+    return access_log(f"{layout.logs}/{CURRENT}", _LOG_OPTIONS)
+
+
 def _https(site: Site, layout: Layout, pem: Path, *, ready: bool) -> str:
     return f"""https://{site.hostname} {{
 	tls {pem} {pem}
@@ -132,7 +154,7 @@ def _https(site: Site, layout: Layout, pem: Path, *, ready: bool) -> str:
 		header Retry-After 60
 		respond `{_OFFLINE}` 503
 	}}
-}}"""
+{_log(site, layout)}}}"""
 
 
 def render(

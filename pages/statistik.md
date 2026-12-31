@@ -1,7 +1,7 @@
 # Statistik (LogLynx)
 
 !!! note "Mit Auslieferungsknoten"
-    Zugriffe über [Auslieferungsknoten](knoten.md) erscheinen noch nicht in der Statistik. Gezählt werden nur Zugriffe direkt auf den Master.
+    Zugriffe über [Auslieferungsknoten](knoten.md) zählen mit. Sie treffen einige Sekunden später ein, nach einem Ausfall des Masters gesammelt. Siehe [Zugriffe der Knoten](#zugriffe-der-knoten).
 
 Aktiviere in beiden Varianten zuerst das [Profil](setup.md#dienste-auswahlen) `statistik`. Ohne dieses Profil entfallen der Tab, die Einstellung und die Aufzeichnung für LogLynx. Die bisherige Auswahl pro Domain bleibt gespeichert.
 
@@ -57,6 +57,20 @@ LogLynx läuft als optionaler Container (`loglynx`, Compose-Profil `statistik`) 
 
 Caddy schreibt das Log in das Volume `accesslog`, LogLynx bindet es nur lesend ein. Eine Rotation (logrotate oder Caddy-eigene `roll_size`) ist nötig, damit das Log nicht unbegrenzt wächst. LogLynx beschreibt in seiner Dokumentation den Umgang mit Log-Rotation.
 
+`BATCH_SIZE` steht in `docker-compose.yml` auf 10.000. Beim Standardwert 1.000 überspringt LogLynx Zeilen, wenn viele auf einmal eintreffen.
+
+!!! warning "LogLynx zählt einzelne Zugriffe auf den Master nicht"
+    Die geprüfte Version von `swarnat/loglynx` lässt bei jedem Einlesen die erste neue Zeile aus. Kommen Zugriffe einzeln, fehlt in einem Test jeder zweite. Betroffen ist das Log des Masters. Zugriffe über Knoten sind durch eine Leerzeile vor jedem Block geschützt. Beheben lässt sich das nur in LogLynx selbst.
+
+### Zugriffe der Knoten
+
+Knoten zeichnen nur Domains mit eingeschalteter Statistik auf und übertragen neue Zugriffe alle paar Sekunden an den Master. Übertragen werden nur die Angaben, die LogLynx auswertet, darunter IP-Adresse, Adresse der Seite, Browserkennung und Herkunftsseite. Cookies und Zugangsdaten gelangen nicht ins Log.
+
+- **Auf dem Master** liegen die Zugriffe in `/var/log/statichub/nodes.log`, neben dem Log von Caddy. Ab 50 MB beginnt eine neue Datei, die vorherige bleibt als `nodes.log.1` liegen. Steht LogLynx länger still, können Zugriffe aus einer bereits ersetzten Datei fehlen.
+- **Fällt der Master aus**, sammelt der Knoten weiter und überträgt nach dessen Rückkehr. Wiederholte Übertragungen erkennt LogLynx und zählt sie nur einmal.
+- **Auf dem Knoten** wechselt das Log täglich oder ab 50 MB. Höchstens 14 ältere Dateien bleiben bis zu 14 Tage liegen. Aufgeräumt wird beim nächsten Wechsel, also nur solange Zugriffe eintreffen.
+- **Beim ersten Mal** kann es bis zu fünf Minuten dauern, bis LogLynx die neue Datei entdeckt.
+
 !!! warning "Aufbewahrung"
     Die Aufbewahrung der Statistik ist eine Einstellung von LogLynx und **unabhängig** von der dauerhaften Aufbewahrung der Revisionen. LogLynx löscht Einträge automatisch nach `DB_RETENTION_DAYS` (Standard **60 Tage**, `0` schaltet das Löschen ab und lässt die Datenbank unbegrenzt wachsen). Der Zeitpunkt der Bereinigung folgt `DB_CLEANUP_TIME` und `DB_CLEANUP_INTERVAL`. `docker-compose.yml` setzt 365 Tage (`DB_RETENTION_DAYS` am Dienst `loglynx`). Wähle den Wert nach Datenschutzvorgaben. Die Statistik-Ansicht von StaticHub bietet höchstens 30 Tage an.
 
@@ -78,4 +92,5 @@ Der Test prüft, dass die Zahlen genau zum angefragten Hostnamen gehören und ei
 | Tab zeigt „nicht erreichbar“ | LogLynx läuft nicht oder `STATICHUB_LOGLYNX_URL` stimmt nicht: `docker compose ... ps loglynx` und `docker compose ... logs loglynx` |
 | Keine neuen Zahlen | Log-Datei prüfen (`tail /var/log/statichub/access.log`), Leserechte von LogLynx, Caddy-Konfiguration mit `manage.py sync_caddy --print` ansehen |
 | Hinweis „brauchen eine LogLynx-Version mit Statusfilter“ | Das laufende Image kennt `status` nicht: `docker compose ... ps loglynx` zeigt das Image. `STATICHUB_LOGLYNX_IMAGE` prüfen, dann `docker compose pull loglynx` und `docker compose up -d loglynx` |
+| Zugriffe über Knoten fehlen | Auf dem Knoten `docker compose logs agent` nach „Zugriffe nicht übertragen“ durchsuchen. Auf dem Master mit `docker compose exec django tail -n 2 /var/log/statichub/nodes.log` prüfen, ob etwas ankommt. Beide Compose-Dateien müssen [aktuell sein](knoten.md#betrieb) |
 | Zahlen erscheinen verzögert | LogLynx importiert zeitversetzt, dazu kommt der Cache von StaticHub (Standard 60 Sekunden) |

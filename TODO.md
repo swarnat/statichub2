@@ -401,4 +401,8 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [ ] Praktische Abnahme mit echtem Mailserver
 
 ### Etappe 3 – Statistik
-- [ ] Access-Logs der Knoten zum Master übertragen und in LogLynx auswerten
+- [x] Access-Logs der Knoten zum Master übertragen und in LogLynx auswerten
+- [x] Dieselbe Prüfadresse auf Master und Knoten für DNS mit Health-Check
+- [x] Containertest mit echtem LogLynx: jeder Zugriff genau einmal, auch nach Ausfall des Masters
+- [ ] LogLynx überspringt beim Einlesen die erste neue Zeile, im Fork `swarnat/loglynx` beheben (betrifft das Log des Masters)
+- [ ] Praktische Abnahme mit echtem Knoten und DNS-Health-Check

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Concatenate
 
+from django.conf import settings
 from django.http import FileResponse, HttpRequest, HttpResponse, JsonResponse
 from django.http.response import HttpResponseBase
 from django.views.decorators.csrf import csrf_exempt
@@ -70,6 +71,7 @@ def _site(domain: Domain) -> Site:
         artifact=revision.artifact_hash if revision else "",
         certificate=digest(pem) if pem else "",
         forms=tuple(deferrable_forms(revision.config_snapshot)) if revision else (),
+        statistics=settings.FEATURES.statistics and domain.loglynx_enabled,
     )
 
 

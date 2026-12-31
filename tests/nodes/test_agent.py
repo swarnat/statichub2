@@ -328,13 +328,21 @@ def test_build_checks_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert configured["RELEASE_ROOT"] == tmp_path / "releases"
     # Eine Compose-Datei ohne Formulardienst funktioniert weiter wie bisher.
     assert (agent.layout.forms, agent.courier) == ("", None)
+    assert (agent.layout.logs, agent.shipper) == ("", None)
     agent.deliver()
+    agent.ship()
     agent, _ = _build({**ok, "STATICHUB_FORMS_UPSTREAM": "forms:8000"}, tmp_path)
     assert agent.layout.forms == "forms:8000"
     assert agent.courier is not None
     # Eine hängende Zustellung hält den Abgleich der Websites nur kurz auf.
     assert agent.courier.master is not agent.master
     assert agent.courier.master._connection.timeout == 10
+    monkeypatch.setattr(agent_module, "_LOGS", tmp_path)
+    agent, _ = _build(ok, tmp_path)
+    assert agent.layout.logs == str(tmp_path)
+    assert agent.shipper is not None
+    assert agent.shipper.master is not agent.master
+    agent.ship()
     for change in (
         {"STATICHUB_MASTER": ""},
         {"STATICHUB_MASTER": "http://x"},
@@ -368,7 +376,7 @@ def test_real_caddy_accepts_every_variant(tmp_path: Path) -> None:
     hosts = [f"{x}.example.de" for x in "abcd"]
     ids = [str(uuid.uuid4()) for _ in hosts]
     sites = [
-        Site(ids[0], hosts[0], ids[0], "a" * 64, "b" * 64),
+        Site(ids[0], hosts[0], ids[0], "a" * 64, "b" * 64, statistics=True),
         Site(ids[1], hosts[1], ids[1], "a" * 64, "b" * 64),
         Site(ids[2], hosts[2], "", "", "b" * 64),
         Site(ids[3], hosts[3]),
@@ -381,9 +389,11 @@ def test_real_caddy_accepts_every_variant(tmp_path: Path) -> None:
         80,
         "caddy:2019",
         "forms:8000",
+        "/tmp",  # noqa: S108 - Pfad im Testcontainer
     )
     text = render(sites, layout, dict.fromkeys(hosts[:3], Path("/x/a.pem")), {ids[0]})
     assert text.count("https://d.example.de") == 0
+    assert text.count("output file /tmp/access.log") == 1
     (tmp_path / "Caddyfile").write_text(text)
     docker = ["docker", "run", "--rm", "-e", "STATICHUB_NODE_TOKEN=x", "-v", f"{tmp_path}:/x:ro"]
     validate = ["caddy", "validate", "--adapter", "caddyfile", "--config", "/x/Caddyfile"]

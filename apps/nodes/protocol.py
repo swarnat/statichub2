@@ -14,8 +14,8 @@ from django.core.exceptions import ValidationError
 
 from apps.domains.hostnames import normalize_hostname
 
-# 2: Prüfregeln der Formulare
-VERSION = 2
+# 2: Prüfregeln der Formulare, 3: Statistik
+VERSION = 3
 NODE_HEADER = "X-StaticHub-Node"
 # Revision, die der Knoten gerade ausliefert. Funktionen nutzen deren Konfiguration.
 REVISION_HEADER = "X-StaticHub-Revision"
@@ -63,6 +63,7 @@ class Site:
     # SHA-256 der PEM-Datei. Leer: der Master hat noch kein Zertifikat.
     certificate: str = ""
     forms: tuple[Form, ...] = ()
+    statistics: bool = False
 
 
 def encode(sites: list[Site]) -> bytes:

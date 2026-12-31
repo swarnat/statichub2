@@ -12,6 +12,7 @@ import signal
 
 # Ausgeführt wird nur das mitgelieferte Caddy-Binary mit festen Argumenten.
 import subprocess  # nosec B404
+import tempfile
 import threading
 import uuid
 from collections.abc import Callable
@@ -25,6 +26,7 @@ from apps.releases.archive import safe_relative_path, tree_hash
 from apps.releases.errors import ReleaseError
 from config.errorlog import configure, log_failure
 
+from .accesslog import LogReader, Shipper
 from .caddyfile import Layout, render
 from .client import Master, MasterError
 from .courier import REQUEST_TIMEOUT, Courier
@@ -35,6 +37,7 @@ from .queue import Queue
 logger = logging.getLogger(__name__)
 _ROOT = Path("/node")
 _QUEUE = Path("/queue")
+_LOGS = Path("/logs")
 _CADDY_TIMEOUT = 60
 _LOG_EVERY = 12
 _HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
@@ -67,6 +70,7 @@ class Agent:
     caddy: Callable[[list[str]], None] = _run
     # Nur wenn der Formulardienst in Compose eingerichtet ist.
     courier: Courier | None = None
+    shipper: Shipper | None = None
     _applied: str = ""
     # Vorheriges Artefakt je Website. Laufende Downloads von Besuchern enden so ungestört.
     _previous: dict[str, str] = field(default_factory=dict)
@@ -89,6 +93,10 @@ class Agent:
     def deliver(self) -> None:
         if self.courier:
             self.courier.run()
+
+    def ship(self) -> None:
+        if self.shipper:
+            self.shipper.run()
 
     def _apply(self, sites: list[Site]) -> list[str]:
         problems: list[str] = []
@@ -199,7 +207,9 @@ class Agent:
         if text == known and not self._pending_reload:
             return
         check = self.config_path.with_name("Caddyfile.check")
-        write(check, text, 0o644)
+        # Beim Prüfen öffnet Caddy die Logdatei zum Schreiben. Das Volume ist hier nur lesbar.
+        trial = replace(self.layout, logs=tempfile.gettempdir() if self.layout.logs else "")
+        write(check, render(sites, trial, certificates, ready).encode(), 0o644)
         try:
             self.caddy(["caddy", "validate", "--adapter", "caddyfile", "--config", str(check)])
         finally:
@@ -265,6 +275,7 @@ def loop(agent: Agent, interval: float, stop: threading.Event) -> None:
             if failures % _LOG_EVERY == 0:
                 log_failure(logger, exc, "Abgleich fehlgeschlagen, der bisherige Stand bleibt")
             failures += 1
+        agent.ship()
         stop.wait(interval)
 
 
@@ -292,13 +303,20 @@ def _build(env: dict[str, str], root: Path) -> tuple[Agent, float]:
     forms = env.get("STATICHUB_FORMS_UPSTREAM", "")
     if forms and not _UPSTREAM.fullmatch(forms):
         raise NodeError("STATICHUB_FORMS_UPSTREAM muss aus Name und Port bestehen.")
-    layout = replace(layout, forms=forms)
+    # Eine ältere Compose-Datei hat noch kein Volume für das Log.
+    logs = str(_LOGS) if _LOGS.is_dir() else ""
+    layout = replace(layout, forms=forms, logs=logs)
     master = Master(host, port, token)
     courier = None
     if forms:
         courier = Courier(Master(host, port, token, timeout=REQUEST_TIMEOUT), Queue(_QUEUE))
+    shipper = None
+    if logs:
+        sender = Master(host, port, token, timeout=REQUEST_TIMEOUT)
+        shipper = Shipper(sender, LogReader(_LOGS, root / "access-position.json"))
     config = Path(env.get("STATICHUB_CADDY_CONFIG") or "/caddy-config/Caddyfile")
-    return Agent(master, layout, root / "certificates", config, courier=courier), interval
+    agent = Agent(master, layout, root / "certificates", config, courier=courier, shipper=shipper)
+    return agent, interval
 
 
 def main() -> None:
