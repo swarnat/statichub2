@@ -4,6 +4,7 @@ import json
 import time
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from apps.nodes import gateway
 from apps.nodes import queue as queue_module
 from apps.nodes.client import Master
 from apps.nodes.courier import Courier
+from apps.nodes.files import write
 from apps.nodes.models import Node
 from apps.nodes.protocol import NODE_HEADER, ProtocolError, decode, encode
 from apps.nodes.queue import Queue
@@ -215,6 +217,30 @@ def test_full_queue_answers_503(node: Setup, monkeypatch: pytest.MonkeyPatch, li
     monkeypatch.setattr(queue_module, limit, 1)
     assert node.post().status_code == 503
     assert len(node.waiting()) == 1
+
+
+def test_parallel_requests_respect_the_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(queue_module, "MAX_ENTRIES", 1)
+    original = write
+
+    def slow(*args: Any, **kwargs: Any) -> None:
+        time.sleep(0.05)
+        original(*args, **kwargs)
+
+    monkeypatch.setattr(queue_module, "write", slow)
+
+    def add(_: int) -> bool:
+        try:
+            # Wie im Formulardienst: je Aufruf eine eigene Instanz
+            Queue(tmp_path).add(uuid.uuid4(), uuid.uuid4(), b"{}")
+        except queue_module.QueueError:
+            return False
+        return True
+
+    with ThreadPoolExecutor(8) as pool:
+        assert sum(pool.map(add, range(8))) == 1
 
 
 def test_without_key_nothing_is_accepted(node: Setup, settings: Any) -> None:

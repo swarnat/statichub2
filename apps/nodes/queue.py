@@ -20,6 +20,8 @@ MAX_ENTRIES = 10_000
 MAX_ENTRIES_PER_SITE = 2_000
 MAX_BYTES = 256 * 1024 * 1024
 _KEY_LENGTH = 32
+# Gilt für alle Aufrufe des einen Prozesses, sonst könnten sie sich den letzten Platz teilen.
+_adding = threading.Lock()
 
 
 class QueueError(Exception):
@@ -41,7 +43,6 @@ class Rules:
 class Queue:
     def __init__(self, root: Path) -> None:
         self._sites, self._entries, self._key = root / "sites", root / "entries", root / "key"
-        self._lock = threading.Lock()
 
     # --- Vom Agent verwaltet ----------------------------------------------------
 
@@ -88,7 +89,7 @@ class Queue:
         """Kehrt erst zurück, wenn der Eintrag einen Stromausfall übersteht."""
         if len(data) > MAX_ENTRY_BYTES:
             raise QueueError("Die Eingabe ist zu groß für die Warteschlange.")
-        with self._lock:
+        with _adding:
             self._check_room(site, len(data))
             name = f"{time.time_ns():020d}-{site.hex}-{ident.hex}.json"
             write(self._entries / name, data, 0o600, durable=True)
