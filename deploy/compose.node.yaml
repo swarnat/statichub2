@@ -17,8 +17,10 @@ services:
       HOME: /tmp
       STATICHUB_MASTER: ${STATICHUB_MASTER:?VPN-Adresse des Masters fehlt}
       STATICHUB_NODE_TOKEN: ${STATICHUB_NODE_TOKEN:?Token des Knotens fehlt}
+      STATICHUB_FORMS_UPSTREAM: forms:8000
     volumes:
       - node-data:/node
+      - node-queue:/queue
       - caddy-config:/caddy-config
     # Gesund, sobald der erste Abgleich eine Konfiguration geschrieben hat.
     healthcheck:
@@ -27,6 +29,35 @@ services:
       timeout: 3s
       retries: 12
       start_period: 600s
+
+  # Reicht Formulare an den Master weiter und puffert sie nur bei dessen Ausfall. Eigener
+  # Dienst, weil er Eingaben von Besuchern verarbeitet und keine Zertifikate lesen darf.
+  forms:
+    image: swarnat/statichub:slim
+    command:
+      - gunicorn
+      - config.wsgi:application
+      - --bind=0.0.0.0:8000
+      # Genau ein Prozess, das Rate-Limit liegt im Arbeitsspeicher.
+      - --workers=1
+      - --threads=16
+      - --no-control-socket
+      - --timeout=60
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    environment:
+      HOME: /tmp
+      DJANGO_SETTINGS_MODULE: config.settings.forms
+      STATICHUB_MASTER: ${STATICHUB_MASTER}
+      STATICHUB_NODE_TOKEN: ${STATICHUB_NODE_TOKEN}
+    volumes:
+      - node-queue:/queue
 
   caddy:
     image: caddy:2
@@ -48,5 +79,6 @@ services:
 
 volumes:
   node-data:
+  node-queue:
   caddy-config:
   caddy-data:

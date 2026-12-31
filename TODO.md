@@ -395,8 +395,10 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [ ] Praktische Abnahme auf echten Hosts mit WireGuard und Let's Encrypt
 
 ### Etappe 2 – Formular-Warteschlange
-- [ ] `send_mail.v1` bei Ausfall des Masters verschlüsselt puffern und ohne Doppelversand nachliefern
-- [ ] Prüfregeln im Sollzustand, eigener interner Eingang, abgelehnte Einträge im Portal
+- [x] `send_mail.v1` bei Ausfall des Masters verschlüsselt puffern und ohne Doppelversand nachliefern
+- [x] Prüfregeln im Sollzustand, eigener interner Eingang, abgelehnte Einträge im Portal
+- [x] Containertest: Eingabe während des Ausfalls, Neustart des Knotens, einmalige Zustellung danach
+- [ ] Praktische Abnahme mit echtem Mailserver
 
 ### Etappe 3 – Statistik
 - [ ] Access-Logs der Knoten zum Master übertragen und in LogLynx auswerten

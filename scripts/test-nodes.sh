@@ -18,7 +18,7 @@ cleanup() {
     if [ "$status" -ne 0 ]; then
         master logs --tail 25 node-sync django || true
         master logs caddy 2>/dev/null | grep "$host" | tail -15 || true
-        node a logs --tail 40 || true
+        node a logs --tail 60 || true
     fi
     for name in a b; do [ -f "$tmp/$name.token" ] && node "$name" down -v >/dev/null 2>&1; done
     master down -v >/dev/null 2>&1
@@ -37,6 +37,7 @@ sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' deploy/env.example > "$tmp/.env"
     echo STATICHUB_ACME_DIRECTORY=https://pebble:14000/dir
     echo STATICHUB_WORKERS=deployment,purge,functions
 } >> "$tmp/.env"
+sed -i "s@^STATICHUB_SECRETS_KEY=.*@STATICHUB_SECRETS_KEY=$(openssl rand -base64 32 | tr '+/' '-_')@" "$tmp/.env"
 cat > "$tmp/pebble.json" <<'JSON'
 {"pebble": {"listenAddress": "0.0.0.0:14000", "managementListenAddress": "0.0.0.0:15000",
   "certificate": "/test/certs/localhost/cert.pem", "privateKey": "/test/certs/localhost/key.pem",
@@ -64,6 +65,7 @@ YAML
 cat > "$tmp/node-test.yaml" <<YAML
 services:
   agent: {environment: {STATICHUB_NODE_INTERVAL: "1", STATICHUB_CADDY_ADMIN: "edge:2019"}, networks: [default, vpn]}
+  forms: {networks: [default, vpn]}
   caddy: {networks: {default: {aliases: [edge]}, vpn: {}}}
 networks:
   vpn: {external: true, name: "$id"}
@@ -126,6 +128,13 @@ urllib.request.urlopen("http://dns:8055/add-a", body, timeout=5).read()
 PY
 shell "from apps.domains.models import Domain; Domain.objects.create(hostname='$host')"
 for name in a b; do wait_for "200" fetch "$name" /; done
+shell "
+from apps.domains.models import Domain
+from apps.functions.models import DeliveryProfile, FunctionEndpoint
+domain = Domain.objects.get()
+DeliveryProfile.objects.create(domain=domain, name='kontakt', sender='a@example.org', recipients=['b@example.org'])
+FunctionEndpoint.objects.create(domain=domain, method='POST', path='/api/kontakt', function='send_mail.v1',
+    config={'profile': 'kontakt', 'subject': 'Test', 'fields': ['text'], 'required_fields': ['text']})"
 upload "Stand eins"
 for name in a b; do wait_for "Stand eins" fetch "$name" /; done
 if master logs caddy | grep "$host" | grep -q '"challenge_type":"tls-alpn-01"'; then echo "TLS-ALPN darf nicht verwendet werden" >&2; exit 1; fi
@@ -137,17 +146,37 @@ wait_for "current current" shell "from apps.nodes.models import Node; print(*[n.
 
 echo "== Funktionen laufen über den Master"
 # Ohne gültige Revision hieße der Fehler no_release.
-wait_for "\"not_found\"" fetch a /api/kontakt -X POST -d x=1
+wait_for "\"not_found\"" fetch a /api/unbekannt -X POST -d x=1
+wait_for "\"not_found\"" fetch a /api/unbekannt
+form() { fetch "$1" /api/kontakt -H "Origin: https://$host" -d "text=$2"; }
+mails() { shell "
+from apps.functions.models import MailJob
+print('Mails:', *sorted(j.message['body'] for j in MailJob.objects.all()), sep='|', end='|')"; }
+queued() { node a exec -T forms sh -c 'ls /queue/entries 2>/dev/null | wc -l'; }
+wait_for "202" form a direkt
+wait_for "Mails:|text: direkt|" mails
+test "$(queued)" = 0
 
 echo "== Ausfall des Masters, auch mit Neustart eines Knotens"
 master stop caddy django node-sync postgres
 node a restart
 for name in a b; do wait_for "Stand zwei" fetch "$name" /; done
-wait_for "503" fetch a /api/kontakt -X POST -d x=1
+wait_for "503" fetch a /api/unbekannt -X POST -d x=1
+wait_for "503" fetch a /api/unbekannt
+
+echo "== Formular während des Ausfalls, die Eingabe übersteht einen Neustart"
+form a gepuffert | grep -q 202
+form a "" | grep -q 422
+fetch a /api/kontakt -H "Origin: https://fremd.example" -d text=x | grep -q 403
+test "$(queued)" = 1
+if node a exec -T forms sh -c 'grep -r gepuffert /queue'; then echo "Eingabe liegt im Klartext" >&2; exit 1; fi
+node a restart forms agent
 
 echo "== Rückkehr des Masters und Widerruf"
 master up -d --wait django
 master up -d caddy node-sync
+wait_for "Mails:|text: direkt|text: gepuffert|" mails
+wait_for "0" queued
 upload "Stand drei"
 for name in a b; do wait_for "Stand drei" fetch "$name" /; done
 shell "from apps.nodes.models import Node; Node.objects.get(name='b').revoke()"

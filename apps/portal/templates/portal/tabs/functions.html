@@ -389,7 +389,15 @@
             <td>{{ j.created_at|date:"d.m.Y H:i:s" }}</td>
             <td><code>{{ j.path }}</code></td>
             <td>{{ j.get_status_display }}</td>
-            <td>{{ j.error }}</td>
+            <td>
+              {{ j.error }}
+              {% if j.message.rejected and j.message.body %}
+                <details>
+                  <summary>Eingabe anzeigen</summary>
+                  <p>{{ j.message.body|linebreaksbr }}</p>
+                </details>
+              {% endif %}
+            </td>
           </tr>
         {% empty %}
           <tr>

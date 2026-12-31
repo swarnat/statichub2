@@ -17,6 +17,11 @@ _NOT_MODIFIED = 304
 class MasterError(Exception):
     """Der Master ist nicht erreichbar oder lehnt die Anfrage ab."""
 
+    def __init__(self, message: str, status: int = 0) -> None:
+        super().__init__(message)
+        # 0: keine Antwort erhalten
+        self.status = status
+
 
 class Master:
     def __init__(self, host: str, port: int, token: str, *, timeout: float = 120) -> None:
@@ -47,7 +52,9 @@ class Master:
         if response.status not in accept:
             self.close()
             hint = " Token prüfen." if response.status == 401 else ""  # noqa: PLR2004
-            raise MasterError(f"Der Master antwortet mit Status {response.status}.{hint}")
+            raise MasterError(
+                f"Der Master antwortet mit Status {response.status}.{hint}", response.status
+            )
         return response
 
     def _send(self, path: str, body: bytes | None, headers: dict[str, str]) -> HTTPResponse:
@@ -115,6 +122,15 @@ class Master:
         if received != size or actual.hexdigest() != checksum:
             self.close()
             raise ProtocolError("Eine Datei stimmt nicht mit ihrer Prüfsumme überein.")
+
+    def queue_key(self) -> bytes:
+        return self._document(self._request("/node/functions/queue/key"))
+
+    def deliver(self, entry: bytes) -> None:
+        """Übergibt eine gepufferte Eingabe. Ohne Ausnahme ist sie erledigt."""
+        headers = {"Content-Type": "application/json"}
+        path = "/node/functions/queue/entries"
+        self._document(self._request(path, body=entry, headers=headers, accept=(204,)))
 
     def report(self, state: str, problem: str) -> None:
         body = json.dumps({"state": state, "problem": problem}).encode()

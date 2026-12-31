@@ -13,6 +13,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.domains.models import Domain
+from apps.functions.snapshot import deferrable_forms
 from apps.releases import blobs, storage
 from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
@@ -68,6 +69,7 @@ def _site(domain: Domain) -> Site:
         revision=str(revision.uuid) if revision else "",
         artifact=revision.artifact_hash if revision else "",
         certificate=digest(pem) if pem else "",
+        forms=tuple(deferrable_forms(revision.config_snapshot)) if revision else (),
     )
 
 

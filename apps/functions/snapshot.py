@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from apps.domains.models import Domain
+from apps.nodes.protocol import Form, FormField
 from apps.releases.models import Revision
 
 from . import crypto
@@ -48,6 +49,30 @@ def find_endpoint(snapshot: Mapping[str, Any], method: str, path: str) -> dict[s
         if endpoint["method"] == method and endpoint["path"] == path:
             return dict(endpoint)
     return None
+
+
+def deferrable_forms(snapshot: Mapping[str, Any]) -> list[Form]:
+    """Prüfregeln für Auslieferungsknoten. Betreff, Absender und Empfänger gehören nicht dazu."""
+    forms = []
+    for endpoint in snapshot.get("endpoints", []):
+        function_type = get_type(endpoint["function"])
+        if function_type is None or not function_type.deferrable:
+            continue
+        config = endpoint["config"]
+        forms.append(
+            Form(
+                path=endpoint["path"],
+                fields=tuple(
+                    FormField(f.name, f.kind, f.required, f.max_length)
+                    for f in function_type.input_builder(config)
+                ),
+                same_origin=endpoint["access"] == FunctionEndpoint.Access.SAME_ORIGIN,
+                rate_limit_per_minute=int(endpoint["rate_limit_per_minute"]),
+                max_body_bytes=int(endpoint["max_body_bytes"]),
+                redirect_to=config.get("redirect_to", ""),
+            )
+        )
+    return forms
 
 
 def paths(snapshot: Mapping[str, Any]) -> set[str]:
