@@ -22,6 +22,7 @@ from apps.editor.models import (
     SourceRepository,
 )
 from apps.portal import editor_views
+from tests.editor.browser_coverage import upload_coverage
 from tests.editor.test_media import pdf, picture
 
 HX = {"HTTP_HX_REQUEST": "true"}
@@ -312,22 +313,25 @@ def _edit_during_upload(
         assert posted.wait(10)
         instruction.fill("Auftrag ergänzt")
         description.fill(new_description)
-        description.press("Home")
+        if new_description:
+            description.press("Home")
+        else:
+            instruction.focus()
     finally:
         release.set()
     expect(page.get_by_text("drittes.png", exact=True)).to_be_visible()
     expect(page.locator("#id_version")).not_to_have_value(old_version)
     expect(description).to_have_value(new_description)
-    expect(description).to_be_focused()
-    assert description.evaluate("input => input.selectionStart") == 0
+    if new_description:
+        expect(description).to_be_focused()
+        assert description.evaluate("input => input.selectionStart") == 0
+    else:
+        expect(instruction).to_be_focused()
     expect(untouched).to_have_value("Normalisiert")
     expect(instruction).to_have_value("Auftrag ergänzt")
     expect(page.locator("#editor-media:not(.htmx-added)")).to_be_visible()
     page.get_by_role("button", name="Für später speichern").click()
     expect(page.locator(".messages")).to_contain_text("Entwurf gespeichert")
-    page.reload()
-    expect(description).to_have_value(new_description)
-    expect(page.get_by_text("drittes.png", exact=True)).to_be_visible()
 
 
 @pytest.mark.browser
@@ -361,8 +365,12 @@ def test_description_changed_during_upload(
         page.context.add_cookies(
             [{"name": "sessionid", "value": client.cookies["sessionid"].value, "url": base}]
         )
-        page.goto(f"{base}{editor}")
-        _edit_during_upload(page, first.pk, second.pk, posted, release, new_description)
+        with upload_coverage(page, "edit" if new_description else "clear"):
+            page.goto(f"{base}{editor}")
+            _edit_during_upload(page, first.pk, second.pk, posted, release, new_description)
+        page.reload()
+        expect(page.locator(f"#desc-{first.pk}")).to_have_value(new_description)
+        expect(page.get_by_text("drittes.png", exact=True)).to_be_visible()
         browser.close()
 
     first.refresh_from_db()

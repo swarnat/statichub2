@@ -49,8 +49,15 @@ jobs:
       - run: uv run python manage.py makemigrations --check --dry-run
       - run: uv run playwright install --with-deps chromium
       - run: uv run pytest
+        env:
+          STATICHUB_JS_COVERAGE_DIR: js-coverage/raw
+      - name: JavaScript-Coverage aus Browser-Tests aufbereiten
+        run: |
+          npm ci --prefix tests/js-coverage --ignore-scripts --no-audit --no-fund
+          node tests/js-coverage/report.cjs
+          test -s js-coverage/lcov.info
       - uses: actions/upload-artifact@v7
-        with: {name: coverage, path: "coverage.xml\nhtmlcov/"}
+        with: {name: coverage, path: "coverage.xml\nhtmlcov/\njs-coverage/lcov.info"}
       # Dependabot- und Fork-PRs bekommen kein OIDC-Token, die Sonar-Schritte laufen dort nicht.
       - uses: SonarSource/sonarqube-auth-action@v1
         if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true

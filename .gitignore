@@ -15,3 +15,4 @@ node_modules/
 mutants/
 caddy-dns.token
 renderer.coverage
+/js-coverage/
