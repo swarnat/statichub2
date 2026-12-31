@@ -3,7 +3,10 @@
 from django.contrib import admin
 from django.urls import include, path
 
+from apps.stats import nodelog
+
 urlpatterns = [
+    path("internal/node-functions/logs", nodelog.receive),
     path("admin/", admin.site.urls),
     path("", include("apps.core.urls")),
     path("", include("apps.ops.urls")),

@@ -17,6 +17,9 @@ from pathlib import Path
 from django.conf import settings
 
 from apps.domains.models import Domain
+from apps.nodes.caddyfile import HEALTH_PATH
+
+from .logformat import access_log
 
 logger = logging.getLogger(__name__)
 _TIMEOUT = 60
@@ -149,10 +152,15 @@ def _preview_block(opts: RenderOptions) -> str:
 NODE_PORT = 8090
 
 
-def _node_block() -> str:
-    """Eingang für Auslieferungsknoten. Compose veröffentlicht den Port nur auf der VPN-Adresse."""
+def _node_block(opts: RenderOptions) -> str:
+    """Eingang für Knoten und dieselbe Prüfadresse wie auf ihnen, für DNS mit Health-Check.
+
+    Compose veröffentlicht den Port des Eingangs nur auf der VPN-Adresse.
+    """
     # Die Besucheradresse stammt vom Knoten. Django prüft dessen Token vor jeder Verwendung.
     address = f"http://:{NODE_PORT}"  # NOSONAR - verschlüsselt wird durch das VPN
+    # Der Health-Check fragt die IP-Adresse ab, deshalb gilt der Block für jeden Host.
+    health = "http://" + (f":{opts.http_port}" if opts.http_port else "")  # NOSONAR
     return f"""{address} {{
 	handle /node/v1/* {{
 		reverse_proxy {settings.NODE_SYNC_UPSTREAM}
@@ -164,6 +172,15 @@ def _node_block() -> str:
 			header_up X-Forwarded-Proto https
 			header_up X-Forwarded-For {{header.X-StaticHub-Client}}
 		}}
+	}}
+	handle {{
+		respond 404
+	}}
+}}
+
+{health} {{
+	handle {HEALTH_PATH} {{
+		respond "ok" 200
 	}}
 	handle {{
 		respond 404
@@ -201,17 +218,7 @@ def _production_block(domain: Domain, opts: RenderOptions) -> str:
 """
     log = ""
     if settings.FEATURES.statistics and domain.loglynx_enabled:
-        # Zugangsdaten und Cookies gehören nicht ins Statistik-Log (LogLynx speichert Header 1:1).
-        log = (
-            f"\tlog {{\n\t\toutput file {settings.CADDY_ACCESS_LOG}\n"
-            "\t\tformat filter {\n"
-            "\t\t\trequest>headers>Authorization delete\n"
-            "\t\t\trequest>headers>Proxy-Authorization delete\n"
-            "\t\t\trequest>headers>Cookie delete\n"
-            "\t\t\tresp_headers>Set-Cookie delete\n"
-            "\t\t\twrap json\n"
-            "\t\t}\n\t}\n"
-        )
+        log = access_log(settings.CADDY_ACCESS_LOG)
     return f"""{_addr(domain.hostname, opts)} {{
 {_production_tls(opts)}	encode zstd gzip
 	root * {settings.CADDY_RELEASE_ROOT}/domains/{domain.uuid}/live
@@ -248,7 +255,7 @@ def render_caddyfile(opts: RenderOptions | None = None) -> str:
         _preview_block(opts),
     ]
     if settings.NODES_ENABLED:
-        blocks.append(_node_block())
+        blocks.append(_node_block(opts))
     blocks += [_production_block(d, opts) for d in Domain.objects.order_by("hostname")]
     return "\n\n".join(blocks) + "\n"
 

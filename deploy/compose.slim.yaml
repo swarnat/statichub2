@@ -95,6 +95,8 @@ services:
     environment:
       CADDY_LOG_PATH: /var/log/statichub/access.log
       LOG_AUTO_DISCOVER: "false"
+      # Beim Standardwert 1000 gehen bei vielen neuen Zeilen Zugriffe verloren.
+      BATCH_SIZE: "10000"
       DB_PATH: /app/data/loglynx.db
       GEOIP_ENABLED: "false"
       DB_RETENTION_DAYS: "365"

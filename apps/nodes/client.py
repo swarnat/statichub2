@@ -132,6 +132,11 @@ class Master:
         path = "/node/functions/queue/entries"
         self._document(self._request(path, body=entry, headers=headers, accept=(204,)))
 
+    def ship(self, lines: bytes) -> None:
+        headers = {"Content-Type": "application/x-ndjson"}
+        path = "/node/functions/logs"
+        self._document(self._request(path, body=lines, headers=headers, accept=(204,)))
+
     def report(self, state: str, problem: str) -> None:
         body = json.dumps({"state": state, "problem": problem}).encode()
         headers = {"Content-Type": "application/json"}

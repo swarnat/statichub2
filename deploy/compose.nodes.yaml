@@ -33,12 +33,18 @@ services:
       DATABASE_URL: postgres://statichub_app:${STATICHUB_DB_PASSWORD}@postgres:5432/statichub
       STATICHUB_RELEASE_ROOT: /data/releases
       STATICHUB_CADDY_DATA: /caddy-data
+      STATICHUB_PROFILES: "${COMPOSE_PROFILES:-}"
     depends_on:
       django:
         condition: service_healthy
     volumes:
       - releases:/data/releases:ro
       - caddy-data:/caddy-data:ro
+
+  # Nur mit dem Profil „statistik“: liest zusätzlich die Zugriffe der Knoten.
+  loglynx:
+    environment:
+      CADDY_LOG_PATH: /var/log/statichub/access.log,/var/log/statichub/nodes.log
 
   caddy:
     ports:

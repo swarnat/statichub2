@@ -32,10 +32,12 @@ prepare deploy/compose.slim.yaml > "$tmp/master.yaml"
 prepare deploy/compose.nodes.yaml | sed '/^  caddy:$/d' > "$tmp/nodes.yaml"
 prepare deploy/compose.node.yaml > "$tmp/node.yaml"
 if grep -n "ports:" "$tmp"/*.yaml; then echo "Hostports nicht entfernt" >&2; exit 1; fi
-sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' deploy/env.example > "$tmp/.env"
+sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=statistik/' deploy/env.example > "$tmp/.env"
 {
     echo STATICHUB_ACME_DIRECTORY=https://pebble:14000/dir
     echo STATICHUB_WORKERS=deployment,purge,functions
+    # Das Standardimage ist nicht öffentlich. Der Statusfilter spielt hier keine Rolle.
+    echo "STATICHUB_LOGLYNX_IMAGE=${STATICHUB_TEST_LOGLYNX_IMAGE:-k0lin/loglynx:latest}"
 } >> "$tmp/.env"
 sed -i "s@^STATICHUB_SECRETS_KEY=.*@STATICHUB_SECRETS_KEY=$(openssl rand -base64 32 | tr '+/' '-_')@" "$tmp/.env"
 cat > "$tmp/pebble.json" <<'JSON'
@@ -120,13 +122,18 @@ wait
 for name in a b; do test -n "$(address "$name")"; done
 docker run --rm --network "$id" curlimages/curl:latest -sSk https://pebble:15000/roots/0 > "$tmp/certs/root.pem"
 
+echo "== Master und Knoten haben dieselbe Prüfadresse"
+for ip in master "$(address a)"; do
+    docker run --rm --network "$id" curlimages/curl:latest -sSf --max-time 10 "http://$ip/.well-known/statichub-node" | grep -qx ok
+done
+
 echo "== Domain nur über die Knoten erreichbar, Zertifikat bestellt der Master"
 master exec -T django python - <<PY
 import json, urllib.request
 body = json.dumps({"host": "$host", "addresses": ["$(address a)", "$(address b)"]}).encode()
 urllib.request.urlopen("http://dns:8055/add-a", body, timeout=5).read()
 PY
-shell "from apps.domains.models import Domain; Domain.objects.create(hostname='$host')"
+shell "from apps.domains.models import Domain; Domain.objects.create(hostname='$host', loglynx_enabled=True)"
 for name in a b; do wait_for "200" fetch "$name" /; done
 shell "
 from apps.domains.models import Domain
@@ -157,11 +164,24 @@ wait_for "202" form a direkt
 wait_for "Mails:|text: direkt|" mails
 test "$(queued)" = 0
 
+echo "== Zugriffe über Knoten erscheinen einzeln und genau einmal in LogLynx"
+visits() { shell "
+import json, urllib.request
+url = 'http://loglynx:8080/api/v1/stats/top/paths?service=$host&service_type=host&hours=24&limit=100'
+rows = json.load(urllib.request.urlopen(url, timeout=5)) or []
+print(*sorted(f\"{r['path']}={r['hits']}\" for r in rows if r['path'].startswith('/zahl-')))"; }
+wait_for "http.log.access" master exec -T django cat /var/log/statichub/nodes.log
+master up -d loglynx
+for i in 1 2 3; do fetch a "/zahl-$i" >/dev/null; done
+fetch b /zahl-4 >/dev/null
+wait_for "/zahl-1=1 /zahl-2=1 /zahl-3=1 /zahl-4=1" visits
+
 echo "== Ausfall des Masters, auch mit Neustart eines Knotens"
 master stop caddy django node-sync postgres
 node a restart
 for name in a b; do wait_for "Stand zwei" fetch "$name" /; done
 wait_for "503" fetch a /api/unbekannt -X POST -d x=1
+for i in 5 6; do fetch a "/zahl-$i" >/dev/null; done
 wait_for "503" fetch a /api/unbekannt
 
 echo "== Formular während des Ausfalls, die Eingabe übersteht einen Neustart"
@@ -177,6 +197,7 @@ master up -d --wait django
 master up -d caddy node-sync
 wait_for "Mails:|text: direkt|text: gepuffert|" mails
 wait_for "0" queued
+wait_for "/zahl-1=1 /zahl-2=1 /zahl-3=1 /zahl-4=1 /zahl-5=1 /zahl-6=1" visits
 upload "Stand drei"
 for name in a b; do wait_for "Stand drei" fetch "$name" /; done
 shell "from apps.nodes.models import Node; Node.objects.get(name='b').revoke()"

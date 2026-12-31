@@ -392,6 +392,8 @@ def test_nodes_change_only_what_they_need(domains: tuple[Domain, Domain], settin
     settings.ACME_DIRECTORY = "https://acme.example.net/dir"
     text = render_caddyfile()
     assert "http://:8090 {" in text
+    assert "handle /.well-known/statichub-node {" in text
+    assert ".well-known/statichub-node" not in before
     assert "reverse_proxy node-sync:8000" in text
     assert text.count("disable_tlsalpn_challenge") == 2  # nur Produktionsdomains
     assert "acme_ca https://acme.example.net/dir" in text

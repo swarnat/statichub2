@@ -12,7 +12,7 @@ Im Standard laufen API und Worker in eigenen Containern. In [Slim](setup.md) bet
 | editor-worker | Vermittelt Git, Inferenz, Medienprüfung, temporäres Template-Rendering und Browservergleich für den [KI-Editor](editor.md), ohne Zugriff auf Release-Volumes |
 | editor-runner | Isolierter Python-Prozess pro Bearbeitung im optionalen Container ohne Netzwerk. Das einzige Volume enthält den Unix-Socket. |
 | editor-hugo | Baut Hugo-Projekte seriell in temporären Verzeichnissen ohne Netzwerk, Zugangsdaten oder Release-Volumes. |
-| LogLynx | Auswertung der Caddy-Access-Logs |
+| LogLynx | Auswertung der Caddy-Access-Logs von Master und [Auslieferungsknoten](knoten.md) |
 | node-sync | Optional: gibt Live-Dateien und Zertifikate über das VPN an [Auslieferungsknoten](knoten.md) weiter. Liest Releases und Zertifikate nur lesend. |
 | forms | Optional, nur auf einem Knoten: reicht Formulare an diesen Server weiter und [puffert sie bei dessen Ausfall](knoten.md#formulare-bei-einem-ausfall) verschlüsselt. |
 

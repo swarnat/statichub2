@@ -215,7 +215,7 @@ Alle Daten liegen in benannten Docker-Volumes (Projektname `statichub-prod`). Ei
 | `statichub-prod_static` | statische Dateien des Portals und Baustellenseite |
 | `statichub-prod_caddy-config` | von StaticHub erzeugte Caddyfile |
 | `statichub-prod_caddy-data` | Zertifikate und ACME-Konto von Caddy |
-| `statichub-prod_accesslog` | Access-Log von Caddy |
+| `statichub-prod_accesslog` | Access-Log von Caddy, mit Auslieferungsknoten auch deren Zugriffe |
 | `statichub-prod_loglynx-data` | Statistik-Datenbank (nur mit Statistik) |
 
 ## Optional: Auslieferungsknoten

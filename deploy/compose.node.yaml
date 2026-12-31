@@ -21,6 +21,7 @@ services:
     volumes:
       - node-data:/node
       - node-queue:/queue
+      - node-logs:/logs:ro
       - caddy-config:/caddy-config
     # Gesund, sobald der erste Abgleich eine Konfiguration geschrieben hat.
     healthcheck:
@@ -75,10 +76,12 @@ services:
     volumes:
       - node-data:/node:ro
       - caddy-config:/caddy-config:ro
+      - node-logs:/logs
       - caddy-data:/data
 
 volumes:
   node-data:
   node-queue:
+  node-logs:
   caddy-config:
   caddy-data:

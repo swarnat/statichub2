@@ -128,6 +128,8 @@ CADDY_AUTO_SYNC = env.bool("STATICHUB_CADDY_AUTO_SYNC", default=False)
 CADDY_RELEASE_ROOT = env.str("STATICHUB_CADDY_RELEASE_ROOT", default=str(RELEASE_ROOT))
 CADDY_STATIC_ROOT = env.str("STATICHUB_CADDY_STATIC_ROOT", default=str(STATIC_ROOT))
 CADDY_ACCESS_LOG = env.str("STATICHUB_ACCESS_LOG", default="/var/log/statichub/access.log")
+# Zugriffe der Auslieferungsknoten, neben dem Log von Caddy.
+NODE_ACCESS_LOG = str(Path(CADDY_ACCESS_LOG).with_name("nodes.log"))
 ACME_EMAIL = env.str("STATICHUB_ACME_EMAIL", default="admin@example.net")
 # Leer: Standard von Caddy. Für Tests zum Beispiel das Staging-Verzeichnis von Let's Encrypt.
 ACME_DIRECTORY = env.str("STATICHUB_ACME_DIRECTORY", default="")
