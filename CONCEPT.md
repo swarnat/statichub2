@@ -125,7 +125,8 @@ Arbeite in funktionsfähigen, überprüfbaren Etappen. Beginne mit einem vollst�
 
 Das [Editorkonzept](docs/AI-Editor.md) ergänzt die bestehende CI um die Bearbeitung
 der Website-Quellen vor dem Deployment. Quellcodeübernahme und Release-Freigabe
-sind getrennte Rechte. Der Editor bleibt pro Domain standardmäßig deaktiviert.
+sind getrennte Rechte. Nach der Freigabe im Portal führt der Hub die Änderung selbst
+im Repository zusammen, Benutzer brauchen dafür keinen Git-Zugang. Der Editor bleibt pro Domain standardmäßig deaktiviert.
 
 ## Zeitgesteuerte Datenquellen für Template-Websites
 

@@ -17,6 +17,7 @@ from config.errorlog import log_failure
 from .budget import DEFAULT_FACTOR
 from .harness import HarnessError, Json
 from .models import EditRun, EditTrace, InferenceProfile
+from .steps import answer, describe, record
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,21 @@ def _clean(value: object) -> object:
         value = re.sub(r"(?i)bearer [^\s\\\",;]+", REDACT, value)
         return SENSITIVE.sub(REDACT, value).replace("\x00", "")
     return value
+
+
+def steps(entries: list[EditTrace]) -> list[EditTrace]:
+    """Aufrufe in Worten mit ihren Antworten. Eine Antwort steht erst am nächsten Eintrag."""
+    for index, entry in enumerate(entries):
+        calls = entry.info.get("steps", [])
+        following = entries[index + 1 : index + 2]
+        answers = following[0].info.get("answers", []) if following else []
+        if len(answers) != len(calls):
+            answers = [""] * len(calls)
+        entry.steps = [
+            {"text": describe(call), "answer": text}
+            for call, text in zip(calls, answers, strict=True)
+        ]
+    return entries
 
 
 def available(run: EditRun) -> QuerySet[EditTrace]:
@@ -87,8 +103,24 @@ class Trace:
             sizes.append(len(message["content"].encode()))
         if sizes:
             self.info["result_bytes"] = sizes[::-1]
+            self.info["answers"] = [
+                answer(str(_clean(m["content"]))) for m in messages[-len(sizes) :]
+            ]
             if self.profile.trace_mode == InferenceProfile.Logging.DEBUG:
                 self.details["last_results"] = [m["content"] for m in messages[-len(sizes) :]]
+
+    def calls(self, calls: list[Json]) -> None:
+        self.info["tools"] = [call["function"]["name"] for call in calls]
+        self.info["steps"] = [
+            record(
+                call["function"]["name"],
+                {
+                    key: str(_clean(str(value)))
+                    for key, value in json.loads(call["function"]["arguments"]).items()
+                },
+            )
+            for call in calls
+        ]
 
     def prepare(self, payload: Json, estimate: int, size: int) -> None:
         self.info.update(

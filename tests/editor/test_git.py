@@ -15,8 +15,9 @@ from django.utils import timezone
 
 from apps.domains.models import Domain
 from apps.editor import git, review, worker
-from apps.editor.git import GitError, GitReader
-from apps.editor.git_write import Publisher
+from apps.editor.checks import enqueue_checks
+from apps.editor.git import FinalError, GitError, GitReader
+from apps.editor.git_write import Publisher, comment
 from apps.editor.models import InferenceProfile, Publication, RepositoryCheck, SourceRepository
 from apps.functions.crypto import encrypt, generate_key
 from apps.reviews.compare import parse_structure
@@ -233,6 +234,7 @@ def test_admin_check(saved, admin_client, api, monkeypatch):
     call_command("run_editor_worker", once=True)
     assert "1 Seiten" in admin_client.get(url).content.decode()
     assert "/help/" in admin_client.get(detail).content.decode()
+    assert "Token darf Änderungen" in admin_client.get(url).content.decode()
     assert RepositoryCheck.objects.get().commit == COMMIT
     edit = {
         "domain": saved.domain_id,
@@ -246,11 +248,13 @@ def test_admin_check(saved, admin_client, api, monkeypatch):
         "images_per_month": 0,
     }
     assert admin_client.post(detail, edit).status_code == 302
-    assert not RepositoryCheck.objects.exists()
+    check = RepositoryCheck.objects.get()
+    assert (check.commit, check.finished) == ("", None)
+    assert "Eingereiht" in admin_client.get(url).content.decode()
 
 
 def test_worker_recovery(saved, api):
-    worker.enqueue_checks(SourceRepository.objects.all())
+    enqueue_checks(SourceRepository.objects.all())
     job = worker._claim()
     assert job is not None
     assert str(job) == "Prüfung läuft"
@@ -266,11 +270,11 @@ def test_worker_recovery(saved, api):
 
 def test_replaced_result_discarded(saved, monkeypatch):
     def requeue(reader):
-        worker.enqueue_checks(SourceRepository.objects.all())
+        enqueue_checks(SourceRepository.objects.all())
         raise GitError("obsolete")
 
     monkeypatch.setattr(GitReader, "inventory", requeue)
-    worker.enqueue_checks(SourceRepository.objects.all())
+    enqueue_checks(SourceRepository.objects.all())
     worker.run_next_job()
     assert str(RepositoryCheck.objects.get()) == "Eingereiht"
 
@@ -282,6 +286,7 @@ def test_provider_publish(repo, api, github):
     job = Publication(base=COMMIT, turn=uuid.uuid4())
     guard = Mock()
     writer = Publisher(repo, job, guard)
+    writer.comment = "Geprüft"
     head = "e" * 40
     merged = "f" * 40
     if github:
@@ -318,7 +323,9 @@ def test_provider_publish(repo, api, github):
             "mergeable": True,
             "mergeable_state": "clean",
         }
-        api(pr, GH_BRANCH, {"sha": merged, "merged": True})
+        api(pr, GH_BRANCH, {"allow_merge_commit": False}, {"sha": merged, "merged": True})
+        expected = {"commit_message": "Geprüft", "merge_method": "squash"}
+        assert payloads[-1]["body"] == "Geprüft"
     else:
         assert writes[-1].args[1].endswith("group%2Fsite/merge_requests")
         assert payloads[0]["start_sha"] == COMMIT
@@ -333,9 +340,11 @@ def test_provider_publish(repo, api, github):
             "detailed_merge_status": "mergeable",
         }
         api(pr, BRANCH, {"state": "merged", "merge_commit_sha": merged})
+        expected = {"merge_commit_message": f"{writer.title}\n\nGeprüft"}
+        assert payloads[-1]["description"] == "Geprüft"
     assert writer.merge() == merged
     assert conn.request.call_args.args[0] == "PUT"
-    assert json.loads(conn.request.call_args.kwargs["body"]) == {"sha": head}
+    assert json.loads(conn.request.call_args.kwargs["body"]) == {"sha": head, **expected}
     api(pr)
     job.head = COMMIT
     with pytest.raises(GitError, match="geändert"):
@@ -354,8 +363,12 @@ def test_merge_blocked(repo, api):
         "state": "opened",
         "detailed_merge_status": "checking",
     }
-    api(info)
-    with pytest.raises(GitError, match="noch nicht"):
+    api(info, {"commit": {"id": COMMIT}})
+    with pytest.raises(GitError, match="noch nicht") as blocked:
+        writer.merge()
+    assert not isinstance(blocked.value, FinalError)
+    api({**info, "state": "closed"})
+    with pytest.raises(FinalError, match="geschlossen"):
         writer.merge()
     api({**info, "detailed_merge_status": "mergeable"}, {"commit": {"id": TREE}})
     with pytest.raises(GitError, match="geändert"):
@@ -441,3 +454,20 @@ def test_bad_template_inventory(repo, api, manifest):
     reader = GitReader(repo)
     with pytest.raises(GitError, match="Template"):
         reader.inventory()
+
+
+def test_merge_method_and_comment(repo, api, db):
+    repo.provider = "github"
+    job = Publication(base=COMMIT, turn=uuid.uuid4())
+    writer = Publisher(repo, job, Mock())
+    assert writer.comment == ""
+    api({"allow_merge_commit": False, "allow_squash_merge": False}, {})
+    assert writer.merge_method() == "rebase"
+    assert writer.merge_method() == "merge"
+    review = Mock(pages=2)
+    review.suggestion.summary = "@team [skip ci] #12\n/merge"
+    text = comment(review)
+    assert "geprüft und freigegeben" in text
+    assert "2 Seiten" in text
+    for active in ("@team", "[skip ci]", "#12", "\n/merge"):
+        assert active not in text

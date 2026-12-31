@@ -16,6 +16,7 @@ from django.utils.html import format_html
 from apps.functions.crypto import encrypt
 from apps.functions.errors import ConfigError
 
+from .checks import enqueue_checks
 from .models import (
     Connection,
     EditorSkill,
@@ -24,7 +25,6 @@ from .models import (
     ImageUsage,
     InferenceProfile,
     PromptVersion,
-    RepositoryCheck,
     SourceRepository,
 )
 
@@ -204,11 +204,12 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
         "webroot",
         "enabled",
         "result",
+        "access",
         "checked",
     )
     list_select_related = ("domain", "probe")
     actions = ("probe_access", "analyze_project")
-    readonly_fields = ("result", "checked", "page_list", "memory_commit")
+    readonly_fields = ("result", "access", "checked", "page_list", "memory_commit")
     filter_horizontal = ("skills",)
 
     def get_fieldsets(
@@ -248,7 +249,8 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
             ("Bildkontingente", {"fields": (("images_per_job", "images_per_month"),)}),
         )
         if obj:
-            return (*sections, ("Git-Leseprüfung", {"fields": ("result", "checked", "page_list")}))
+            fields = ("result", "access", "checked", "page_list")
+            return (*sections, ("Git-Prüfung", {"fields": fields}))
         return sections
 
     @admin.action(
@@ -256,8 +258,6 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
         permissions=["change"],
     )
     def analyze_project(self, request: HttpRequest, queryset: QuerySet[SourceRepository]) -> None:
-        from .worker import enqueue_checks  # noqa: PLC0415 (nur im Vollimage)
-
         count = enqueue_checks(queryset, analyze=True)
         self.message_user(request, f"{count} Projektanalyse(n) eingereiht.")
 
@@ -267,6 +267,10 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
             return "Ungeprüft"
         kind = obj.probe.project_type
         return f"{kind} · {obj.probe}" if kind else str(obj.probe)
+
+    @admin.display(description="Token-Rechte")
+    def access(self, obj: SourceRepository) -> str:
+        return (hasattr(obj, "probe") and obj.probe.access_note) or "Ungeprüft"
 
     @admin.display(description="Geprüft am")
     def checked(self, obj: SourceRepository) -> datetime | None:
@@ -278,15 +282,11 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
             return "—"
         return "\n".join([obj.probe.commit, *sorted(obj.probe.pages)])
 
-    @admin.action(
-        description="Git-Lesezugriff und Website-Verzeichnis prüfen", permissions=["change"]
-    )
+    @admin.action(description="Git-Zugriff, Token-Rechte und Seiten prüfen", permissions=["change"])
     def probe_access(self, request: HttpRequest, queryset: QuerySet[SourceRepository]) -> None:
-        from .worker import enqueue_checks  # noqa: PLC0415 (nur im Vollimage)
-
         count = enqueue_checks(queryset)
         self.message_user(
-            request, f"{count} Leseprüfung(en) eingereiht. Liste zum Aktualisieren neu laden."
+            request, f"{count} Prüfung(en) eingereiht. Liste zum Aktualisieren neu laden."
         )
 
     def save_model(
@@ -315,7 +315,8 @@ class RepositoryAdmin(SuperuserAdmin[SourceRepository]):
                 obj.memory_key = previous.memory_key
                 obj.memory_commit = previous.memory_commit
         obj.save()
-        RepositoryCheck.objects.filter(repository=obj).delete()
+        # Seitenliste und Token-Rechte passen danach immer zur gespeicherten Konfiguration.
+        enqueue_checks(SourceRepository.objects.filter(pk=obj.pk))
 
 
 @admin.register(EditRun)

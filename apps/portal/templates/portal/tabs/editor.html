@@ -5,11 +5,14 @@
     {% include "portal/_editor_run.html" %}
   {% elif form %}
     <p>Beschreibe deinen Auftrag und starte dann die KI. Der Auftrag ist privat, die Website bleibt vorerst unverändert.</p>
-    <p class="muted">{{ pages|length }} Seiten im Git-Stand <code>{{ probe.commit|slice:":12" }}</code> · geprüft am {{ probe.finished }}</p>
+    <p class="muted">{{ pages|length }} Seiten · Stand vom {{ probe.finished }}</p>
+    {% if probe.can_write is False %}
+      <p class="msg">StaticHub darf hier noch keine Änderungen übernehmen. Du kannst sie vorbereiten, bitte informiere aber einen Admin.</p>
+    {% endif %}
     {% if draft %}
       <p aria-live="polite">Zuletzt gespeichert am {{ draft.updated }}.</p>
       {% if draft.commit != probe.commit %}
-        <p class="msg">Der Git-Stand hat sich geändert. Prüfe vor dem Speichern die Seitenauswahl.</p>
+        <p class="msg">Die Website wurde inzwischen aktualisiert. Prüfe vor dem Speichern die Seitenauswahl.</p>
       {% endif %}
     {% endif %}
     <form method="post"
@@ -52,7 +55,7 @@
         <button type="submit" name="action" value="start">Änderung mit KI vorbereiten</button>
         <button type="submit" class="secondary" name="action" value="save">Für später speichern</button>
       </div>
-      <p class="muted">„Änderung mit KI vorbereiten“ übernimmt alle Eingaben und startet sofort. Die KI erhält den Auftrag, Medienangaben und angeforderte Quelltexte. Das kann Kosten verursachen. Git und Live-Website bleiben unverändert.</p>
+      <p class="muted">„Änderung mit KI vorbereiten“ übernimmt alle Eingaben und startet sofort. Die KI erhält den Auftrag, Medienangaben und angeforderte Quelltexte. Das kann Kosten verursachen. Die Website bleibt unverändert.</p>
       <p class="muted">„Für später speichern“ ist nur nötig, wenn du den Auftrag erst später starten möchtest. Es geht dabei nichts an die KI. Hochgeladene Dateien sind bereits gespeichert.</p>
       {% if draft.image_request %}
         <output class="msg" aria-live="polite">
@@ -79,9 +82,12 @@
   {% else %}
     <output class="msg">
       {% if probe and not probe.finished %}
-        Die Seitenliste wird vorbereitet. Bitte lade die Seite später neu.
+        <span hx-get="{% url 'portal:editor' domain.uuid %}"
+              hx-trigger="every 5s"
+              hx-target="#domain-content"
+              hx-swap="outerHTML">Der aktuelle Stand der Website wird eingelesen. Das dauert meist weniger als eine Minute.</span>
       {% else %}
-        Die Seitenliste ist nicht verfügbar. Bitte einen Plattform-Admin um eine Git-Leseprüfung bitten.
+        Die Seitenliste ist nicht verfügbar. Bitte einen Plattform-Admin, das Quellrepository zu prüfen.
       {% endif %}
     </output>
   {% endif %}

@@ -7,6 +7,7 @@ import pytest
 from django.urls import reverse
 
 from apps.editor import git, hugo, memory, review, text_api, worker
+from apps.editor.checks import enqueue_checks
 from apps.editor.harness import HarnessError, restore
 from apps.editor.models import EditReview, EditRun, RepositoryCheck, SourceRepository
 from apps.functions.crypto import encrypt, generate_key
@@ -53,7 +54,7 @@ def project(site, settings, monkeypatch, hugo_socket):
 
 
 def queue(*, analyze: bool = False) -> RepositoryCheck:
-    worker.enqueue_checks(SourceRepository.objects.all(), analyze=analyze)
+    enqueue_checks(SourceRepository.objects.all(), analyze=analyze)
     assert worker.run_next_job()
     return RepositoryCheck.objects.get()
 
@@ -108,7 +109,7 @@ def test_hotel(site, project, admin_client, client, socket_path, browser_socket,
     task = json.loads(calls.call_args_list[0].args[1][1]["content"])
     assert task["repository_memory"] == NOTES
     assert task["project_instructions"] == site.instructions
-    assert task["writable"] == [ROOM]
+    assert "writable" not in task
     assert worker.run_next_job()
     report = EditReview.objects.get()
     assert report.finished
@@ -190,7 +191,8 @@ def test_new_page(site, project, client):
 
 def test_media_and_permissions(site, project):
     inventory, workspace, assets = git.GitReader(site).checkout(writable=frozenset())
-    assert set(assets) == {"hugo.toml", "static/media/map.pdf"}
+    assert set(assets) == {"static/media/map.pdf"}
+    assert "hugo.toml" in workspace.list_files()
     assert inventory.git_files({"media/new.pdf": b"new"}) == {"static/media/new.pdf": b"new"}
     with pytest.raises(git.GitError, match="existiert"):
         inventory.git_files({"media/map.pdf": b"new"})
@@ -198,17 +200,15 @@ def test_media_and_permissions(site, project):
     for path in [
         "data/secrets.json",
         "static/media/new.js",
-        "config/production.yaml",
-        "hugo.toml",
+        "config/_default/security.yaml",
+        "config/_default/module.de.toml",
         "../content/index.md",
         ".github/workflows/test.yml",
         "public/test.html",
     ]:
         with pytest.raises(ValueError, match="Quellpfad"):
-            restore({}, None, {path: "bad"}, "hugo")
-    with pytest.raises(PermissionError):
-        restore({}, [ROOM], {"data/prices.yaml": "test"}, "hugo")
-    assert restore({}, None, {"src/test.scss": "test"}, "custom").list_files() == ["src/test.scss"]
+            restore({}, {path: "bad"}, "hugo")
+    assert restore({}, {"src/test.scss": "test"}, "custom").list_files() == ["src/test.scss"]
 
 
 def test_individual_analysis_without_rendered_output(site, project, monkeypatch):
@@ -294,7 +294,7 @@ def test_failed_check_is_logged(site, project, monkeypatch, caplog):
     monkeypatch.setattr(
         worker, "inspect_site", Mock(side_effect=HarnessError(hugo.REASONS["timeout"]))
     )
-    worker.enqueue_checks(SourceRepository.objects.all())
+    enqueue_checks(SourceRepository.objects.all())
     assert worker.run_next_job()
     error = RepositoryCheck.objects.get().error
     assert "120 Sekunden" in error
@@ -579,3 +579,45 @@ def test_static_inventory_survives_analysis_limit(site, project, monkeypatch, cl
     page = client.get(reverse("portal:editor", args=[site.domain.uuid]))
     assert "/room-67/" in page.content.decode()
     assert request.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("name", "old", "new"),
+    [
+        ("hugo.toml", 'title="A"\n[params]\nphone="1"', 'title="B"\n[params]\nphone="2"'),
+        ("config/_default/params.yaml", "phone: 1", "phone: 2"),
+        ("hugo.json", '{"module":{"imports":[]},"title":"A"}', '{"module":{"imports":[]}}'),
+        ("config/production/hugo.yml", None, "title: Neu"),
+    ],
+)
+def test_hugo_config_is_editable(name, old, new):
+    sources = {} if old is None else {name: old}
+    assert restore(sources, {name: new}, "hugo").changes() == {name: new}
+
+
+@pytest.mark.parametrize(
+    ("name", "new"),
+    [
+        ("hugo.toml", '[security.exec]\nallow=[".*"]'),
+        ("hugo.toml", '[module]\n[[module.imports]]\npath="example.org/x"'),
+        ("hugo.toml", 'publishDir="/tmp"'),
+        ("hugo.toml", '[languages.de]\ncontentDir="../x"'),
+        ("hugo.yaml", "Security: {exec: {allow: ['.*']}}"),
+        ("hugo.yaml", "a: &a [1]\nmodule: *a"),
+        ("hugo.yaml", "a: &a\n  b: *a"),
+        ("hugo.json", '{"module": {}}'),
+        ("hugo.toml", "[]["),
+        ("hugo.yaml", "a: ]"),
+    ],
+)
+def test_hugo_config_keeps_protected_settings(name, new):
+    with pytest.raises(ValueError, match=r"Hugo|line|column|Expected|Invalid"):
+        restore({}, {name: new}, "hugo")
+
+
+def test_hugo_config_rejects_alias_bomb():
+    lines = ["a0: &a0 [x, x]"]
+    lines += [f"a{n}: &a{n} [*a{n - 1}, *a{n - 1}, *a{n - 1}, *a{n - 1}]" for n in range(1, 15)]
+    changed = {"hugo.yaml": "\n".join(lines)}
+    with pytest.raises(ValueError, match="umfangreich"):
+        restore({}, changed, "hugo")

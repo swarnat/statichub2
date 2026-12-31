@@ -4,13 +4,14 @@ import socketserver
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Thread
+from unittest.mock import Mock
 
 import pytest
 from django.contrib.auth.models import User
 from django.utils import timezone
 
 from apps.domains.models import Domain, DomainMembership
-from apps.editor import hugo, runner
+from apps.editor import access, hugo, runner
 from apps.editor.models import InferenceProfile, RepositoryCheck, SourceRepository
 from apps.reviews import isolated
 from apps.reviews.render import PlaywrightRenderer
@@ -45,6 +46,14 @@ def data(site):
         "instruction": "Öffnungszeiten ergänzen",
         "inventory": job.pk,
     }
+
+
+@pytest.fixture(autouse=True)
+def token_rights(monkeypatch):
+    """Die Rechteprüfung fragt den Git-Anbieter. Eigene Tests stehen in test_access.py."""
+    check = Mock(return_value=(True, access.OK))
+    monkeypatch.setattr("apps.editor.worker.access", Mock(check=check))
+    return check
 
 
 @contextmanager

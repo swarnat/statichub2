@@ -2,15 +2,37 @@
 
 import base64
 import json
+import re
 from collections.abc import Callable
 from typing import Any
 
-from .git import INVALID, GitError, GitReader, Inventory, _oid
-from .models import Publication, SourceRepository
+from .git import INVALID, OUTDATED, FinalError, GitError, GitReader, Inventory, OutdatedError, _oid
+from .models import EditReview, Publication, SourceRepository
 
 MAX_NUMBER = 2147483647
-CONFLICT = "Git-Stand geändert. Keine Übernahme. Bitte erneut prüfen."
-BLOCKED = "Merge noch nicht möglich. Prüfungen und Freigaben beim Anbieter kontrollieren."
+BLOCKED = "Die automatischen Prüfungen sind noch nicht erfolgreich abgeschlossen."
+CLOSED = "Der Änderungsvorschlag wurde beim Git-Anbieter geschlossen."
+MAX_SUMMARY = 1500
+
+
+def comment(review: EditReview) -> str:
+    """Nachweis der Prüfung im Portal für PR/MR und Merge-Commit.
+
+    Die Zusammenfassung stammt von der KI. Als Zitat und ohne wirksame Steuerzeichen löst sie
+    weder Erwähnungen, Ticketverweise, Kurzbefehle noch CI-Anweisungen aus.
+    """
+    summary = re.sub(r"[@#\[]", lambda m: m[0] + "\u200b", review.suggestion.summary.strip())
+    quote = "\n".join("> " + line for line in summary[:MAX_SUMMARY].splitlines())
+    lines = [
+        "Im StaticHub-Portal geprüft und freigegeben.",
+        "",
+        quote,
+        "",
+        f"Browserprüfung: {review.pages} Seiten auf Desktop und Mobilgeräten ohne neue Fehler.",
+    ]
+    if review.shots.filter(unexpected=True).exists():
+        lines.append("Änderungen außerhalb der Zielseite wurden bestätigt.")
+    return "\n".join(lines)
 
 
 class Publisher(GitReader):
@@ -19,8 +41,9 @@ class Publisher(GitReader):
         self.job = job
         self.guard = guard
         self.target = repo.branch
-        self.source = f"statichub/edit-{job.turn}"
+        self.source = job.branch
         self.title = f"StaticHub website update {job.turn}"
+        self.comment = comment(job.review) if job.review else ""
         self.requests = (
             self.base + "/pulls"
             if self.github
@@ -34,12 +57,12 @@ class Publisher(GitReader):
     def check_base(self) -> None:
         branch = self._json(f"/branches/{self.branch}")["commit"]
         if branch["sha" if self.github else "id"] != self.job.base:
-            raise GitError(CONFLICT)
+            raise OutdatedError(OUTDATED)
 
     def prepare(self, files: dict[str, bytes]) -> tuple[str, int]:
         inventory = self.inventory()
         if inventory.commit != self.job.base or self.source == self.target:
-            raise GitError(CONFLICT)
+            raise OutdatedError(OUTDATED)
         files = inventory.git_files(files)
         for path in files:
             parts = path.split("/")
@@ -47,13 +70,23 @@ class Publisher(GitReader):
                 inventory.modes.get("/".join(parts[:i]), "040000") != "040000"
                 for i in range(1, len(parts))
             ):
-                raise GitError(CONFLICT)
+                raise OutdatedError(OUTDATED)
         if self.github:
             head = self.github_commit(inventory, files)
-            data = {"title": self.title, "base": self.target, "head": self.source}
+            data = {
+                "title": self.title,
+                "body": self.comment,
+                "base": self.target,
+                "head": self.source,
+            }
         else:
             head = self.gitlab_commit(inventory, files)
-            data = {"title": self.title, "target_branch": self.target, "source_branch": self.source}
+            data = {
+                "title": self.title,
+                "description": self.comment,
+                "target_branch": self.target,
+                "source_branch": self.source,
+            }
         result = self.write(self.requests, data)
         number = result["number" if self.github else "iid"]
         if type(number) is not int or not 0 < number <= MAX_NUMBER:
@@ -108,40 +141,47 @@ class Publisher(GitReader):
             },
         )
         if result["parent_ids"] != [inventory.commit]:
-            raise GitError(CONFLICT)
+            raise OutdatedError(OUTDATED)
         return _oid(result["id"])
+
+    def merge_method(self) -> str:
+        """Ein Repository kann Merge-Commits verbieten. Dann gilt die erste erlaubte Art."""
+        settings = self._json("")
+        for method, key in (("merge", "allow_merge_commit"), ("squash", "allow_squash_merge")):
+            if settings.get(key) is not False:
+                return method
+        return "rebase"
+
+    def _ready(self, info: dict[str, Any]) -> bool:
+        if self.github:
+            return bool(info["mergeable"] is True and info["mergeable_state"] == "clean")
+        return bool(info["state"] == "opened" and info["detailed_merge_status"] == "mergeable")
 
     def merge(self) -> str:
         path = f"{self.requests}/{self.job.number}"
         info = json.loads(self._request("GET", path))
         if self.github:
-            valid = (
-                info["head"]["sha"] == self.job.head
-                and info["head"]["ref"] == self.source
-                and info["base"]["ref"] == self.target
-            )
+            found = (info["head"]["sha"], info["head"]["ref"], info["base"]["ref"])
             merged = info["merged"] is True
-            ready = (
-                info["state"] == "open"
-                and info["mergeable"] is True
-                and info["mergeable_state"] == "clean"
-            )
         else:
-            valid = (
-                info["sha"] == self.job.head
-                and info["source_branch"] == self.source
-                and info["target_branch"] == self.target
-            )
+            found = (info["sha"], info["source_branch"], info["target_branch"])
             merged = info["state"] == "merged"
-            ready = info["state"] == "opened" and info["detailed_merge_status"] == "mergeable"
-        if not valid:
-            raise GitError(CONFLICT)
+        if found != (self.job.head, self.source, self.target):
+            raise OutdatedError(OUTDATED)
         if merged:
             return _oid(info["merge_commit_sha"] or info.get("squash_commit_sha"))
-        if not ready:
-            raise GitError(BLOCKED)
+        if info["state"] == "closed":
+            raise FinalError(CLOSED)
+        # Vor dem Warten auf Prüfungen, denn einen fremden Commit lösen sie nicht auf.
         self.check_base()
-        result = self.write(path + "/merge", {"sha": self.job.head}, "PUT")
+        if not self._ready(info):
+            raise GitError(BLOCKED)
+        data = {"sha": self.job.head}
+        if self.github:
+            data |= {"commit_message": self.comment, "merge_method": self.merge_method()}
+        else:
+            data["merge_commit_message"] = f"{self.title}\n\n{self.comment}"
+        result = self.write(path + "/merge", data, "PUT")
         if self.github and result["merged"] is True:
             return _oid(result["sha"])
         if not self.github and result["state"] == "merged":

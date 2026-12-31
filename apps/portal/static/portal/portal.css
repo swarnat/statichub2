@@ -67,6 +67,8 @@ progress { width:100%; max-width:24rem; }
 .editor-trace { margin-block:1rem; overflow-wrap:anywhere; }
 .editor-trace summary { cursor:pointer; padding-block:.5rem; }
 .editor-trace details { border-top:1px solid var(--line); padding-left:.75rem; }
+.editor-trace .steps { margin:.5rem 0; padding-left:1.4rem; }
+.editor-trace .steps li { margin-bottom:.5rem; }
 .editor-trace pre { white-space:pre-wrap; max-height:28rem; overflow:auto; }
 
 /* Funktionen */

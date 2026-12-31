@@ -1,0 +1,38 @@
+<section class="{% if publication.merged %}done{% else %}msg{% endif %}"
+         aria-label="Übernahme"
+         aria-live="polite"{% if publication.busy or publication.waiting %} hx-get="{{ editor_url }}" hx-trigger="every 5s" hx-target="#domain-content" hx-swap="outerHTML"{% endif %}>
+  <p>
+    <strong>{{ publication.get_state_display }}</strong>
+  </p>
+  {% if publication.merged %}
+    <p>
+      {% if not revision %}
+        Deine Änderungen sind gespeichert. Die Website wird jetzt neu erstellt, das kann einige Minuten dauern.
+      {% elif revision.pk == domain.live_revision_id %}
+        Deine Änderungen sind live.
+      {% elif revision.pk == domain.draft_revision_id %}
+        Deine Änderungen liegen als Entwurf zur Freigabe bereit.
+      {% else %}
+        Deine Änderungen sind in Revision {{ revision.number }} enthalten.
+      {% endif %}
+    </p>
+  {% elif publication.busy or publication.waiting %}
+    <p>Das geht von allein weiter und dauert meist nur wenige Minuten. Du kannst die Seite schließen.</p>
+  {% elif publication.error %}
+    <p>{{ publication.error }}</p>
+  {% endif %}
+  {% if publication.retry and can_publish %}
+    <form method="post"
+          class="stack"
+          action="{{ editor_url }}"
+          hx-post="{{ editor_url }}"
+          hx-target="#domain-content"
+          hx-swap="outerHTML">
+      {% csrf_token %}
+      <input type="hidden" name="turn" value="{{ run.turn }}">
+      {% if unexpected %}<input type="hidden" name="unexpected" value="yes">{% endif %}
+      <button type="submit" name="action" value="{{ publication.retry }}">Erneut versuchen</button>
+    </form>
+  {% endif %}
+  <a href="{{ editor_url }}">Status aktualisieren</a>
+</section>

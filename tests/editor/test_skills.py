@@ -190,7 +190,6 @@ def test_only_selected_skills_reach_the_model(
         [
             call("read_file", path=path),
             call("replace_text", path=path, old="Use title.", new="Use text."),
-            call("request_scope_extension", path=path, question="Darf ich?"),
             call("ask_user", question="Welche Karte?"),
         ]
     )
@@ -237,7 +236,6 @@ def test_hugo_references(repo, server):  # noqa: F811
     reader = GitReader(repo)
     references = reader.references(reader.inventory())
     assert set(references) == {
-        "hugo.toml",
         "themes/local/layouts/x.html",
         "themes/simple/layouts/_default/single.html",
         "themes/simple/static/theme.css",
@@ -282,7 +280,6 @@ def test_batch_with_theme_is_rolled_back():
     card = "themes/simple/layouts/card.html"
     job: dict[str, Any] = {
         "sources": {"content/a.md": "old"},
-        "allowed": None,
         "changes": {},
         "media": [],
         "task": {},

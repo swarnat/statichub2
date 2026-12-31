@@ -18,7 +18,7 @@ def test_visibility(client, site):
     assert "KI-Editor" in client.get(tab).content.decode()
     assert "nicht verfügbar" in client.get(url).content.decode()
     RepositoryCheck.objects.create(repository=site)
-    assert "vorbereitet" in client.get(url).content.decode()
+    assert "wird eingelesen" in client.get(url).content.decode()
     site.enabled = False
     site.save()
     assert "KI-Editor" not in client.get(tab).content.decode()
@@ -97,7 +97,7 @@ def test_create_page(client, site, data):
     assert client.post(url, {**data, "title": "Team"}).status_code == 302
     assert EditDraft.objects.get().title == "Team"
     RepositoryCheck.objects.update(commit="a" * 40)
-    assert "Git-Stand hat sich geändert" in client.get(url).content.decode()
+    assert "inzwischen aktualisiert" in client.get(url).content.decode()
 
 
 def _upload_in_background(page: Page, image: bytes) -> None:

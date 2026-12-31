@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from config.errorlog import log_failure
 
-from . import memory
+from . import access, memory
 from .agent import run_next_edit
 from .generation import run_next_image
 from .git import GitError, GitReader
@@ -22,16 +22,6 @@ from .review import run_next_review
 from .skills import load_next_skill
 
 logger = logging.getLogger(__name__)
-
-
-@transaction.atomic
-def enqueue_checks(repositories: QuerySet[SourceRepository], *, analyze: bool = False) -> int:
-    selected = list(repositories.select_for_update(of=("self",)).order_by("pk"))
-    RepositoryCheck.objects.filter(repository__in=selected).delete()
-    RepositoryCheck.objects.bulk_create(
-        [RepositoryCheck(repository=repo, analyze=analyze) for repo in selected]
-    )
-    return len(selected)
 
 
 @transaction.atomic
@@ -105,6 +95,7 @@ def inspect_project(job: RepositoryCheck) -> None:
         # Seitenliste und Build dürfen zusammen vier Minuten dauern.
         _renew(job)
         inventory.pages.update(inspect_site(workspace, assets))
+    can_write, access_note = access.check(reader)
     notes = ""
     error = ""
     if analyze and _renew(job):
@@ -130,6 +121,8 @@ def inspect_project(job: RepositoryCheck) -> None:
             error=error[:250],
             media_paths=inventory.media_paths,
             upload_folders=upload_folders,
+            can_write=can_write,
+            access_note=access_note,
         )
         if updated and notes:
             SourceRepository.objects.filter(pk=repo.pk).update(

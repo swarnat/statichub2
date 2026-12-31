@@ -34,8 +34,8 @@ Medien erzeugt einen neuen prüfbaren Stand und entwertet alte Bestätigungen.
 
 Der Editor ist anfangs deaktiviert. Plattform-Admins konfigurieren pro Domain
 GitHub oder GitLab (auch selbst gehostet), Server, Projekt, Zielbranch,
-Website-Verzeichnis, Token und Inferenzprofile. Ein Verbindungstest prüft Zugriff
-und Verzeichnis. Repositorybeschränkte GitHub-Tokens bzw. GitLab-Projekttokens
+Website-Verzeichnis, Token und Inferenzprofile. Ein Verbindungstest prüft Zugriff,
+Verzeichnis und ohne Nebenwirkung die Schreib- und PR-Rechte des Tokens. Repositorybeschränkte GitHub-Tokens bzw. GitLab-Projekttokens
 werden getrennt von Deploy-Tokens verschlüsselt. Schlüssel kommen aus der
 Laufzeitumgebung. GitHub.com und GitLab.com sind nur für den jeweils passenden Git-Anbieter
 automatisch freigegeben. Für eigene Instanzen und KI-Dienste gelten die expliziten
@@ -51,8 +51,9 @@ Eine Freigabe bindet Ausgangscommit, Diff, Medien und Prüfergebnis. Bei fremden
 Änderungen neu prüfen, Konflikte anzeigen, niemals den Zielbranch erzwingen.
 
 Der Worker erstellt einen gemeinsamen Commit auf `statichub/edit-<uuid>` und
-einen PR bzw. MR. StaticHub steuert die Übernahme aus dem Portal unter Beachtung
-von Branchschutz, Prüfungen und nötigen externen Freigaben. Bei unklarem Ausgang
+einen PR bzw. MR und führt ihn selbst zusammen, sobald Branchschutz und Prüfungen es
+erlauben. Benutzer brauchen keinen Git-Zugang. Die Prüfung im Portal steht als
+Nachweis im PR bzw. MR und im Merge-Commit. Danach liest der Worker den Stand neu ein. Bei unklarem Ausgang
 erst den Git-Zustand abgleichen. Die bestehende CI liefert das Artefakt aus.
 Der Commit verknüpft Auftrag und Deployment. Git-Übernahme, Draft und Live-Stand
 sind getrennte Zustände. Vor der Übernahme im Direktmodus auf die mögliche
@@ -82,7 +83,7 @@ und Laufzeit begrenzen. Zunächst einen Editor-Auftrag gleichzeitig ausführen.
 | `replace_file` | Zuvor gelesene Datei nur bei passendem SHA-256 vollständig ersetzen. |
 | `create_file` | Neue zulässige Datei kollisionsfrei anlegen. |
 | `list_media`, `generate_image` | Medienpfade bereitstellen und Bilder innerhalb des Kontingents erzeugen. |
-| `ask_user`, `request_scope_extension` | Dialog pausieren, bis eine Antwort oder ausdrückliche Erweiterung vorliegt. |
+| `ask_user` | Dialog pausieren, bis eine Antwort vorliegt. Nur bei fehlenden Angaben oder nötigen Theme-Änderungen. |
 | `request_validation`, `finish` | Prüfung anfordern und Vorschlag abschließen. Keine Selbstfreigabe. |
 
 Der Textadapter nutzt OpenAI-kompatible Chat Completions mit strukturierten
@@ -96,10 +97,14 @@ Kein automatischer Anbieterwechsel. System-, Werkzeug- und Bildprompts sind
 englisch. Benutzereingaben bleiben unverändert, der Dialog deutsch und Website-Texte
 in der Ausgangssprache, sofern keine Übersetzung gewünscht ist.
 
-Der Hub protokolliert je Bearbeitung die Modellversuche mit Kontextbedarf und
-Werkzeugnamen. Optional sehen Plattform-Admins verschlüsselt gespeicherte
+Die KI darf alle Projektquellen ändern, die gewählte Seite ist nur der Ausgangspunkt.
+Themes, versteckte Dateien, CI-Dateien sowie `security`, `module` und Verzeichnisse der
+Hugo-Konfiguration bleiben gesperrt, weil vor dem Merge kein Entwickler mehr prüft.
+
+Der Hub protokolliert je Bearbeitung die Modellversuche mit Kontextbedarf,
+Werkzeugaufrufen in Worten und gekürzten Antworten. Optional sehen Plattform-Admins verschlüsselt gespeicherte
 Anfragen und Antworten. Der Worker fasst ältere Werkzeuggruppen lokal zusammen
-und bewahrt Arbeitskopie, Dialog, Freigaben und Projekt-Memory.
+und bewahrt Arbeitskopie, Dialog und Projekt-Memory.
 
 Am Durchgangs- oder Sitzungslimit sichert der Hub nach der letzten Werkzeuggruppe
 einen verschlüsselten Zwischenstand. Die ausdrückliche Fortsetzung lädt ihn nach

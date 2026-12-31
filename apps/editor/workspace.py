@@ -9,7 +9,7 @@ from pathlib import PurePosixPath
 from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
 
-from .projects import project_source
+from .projects import check_config, hugo_config, project_source
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_MATCHES = 100
@@ -132,6 +132,9 @@ class Workspace:
             raise ValueError("Keine Template-Website.")
         if self._writable is not None and path not in self._writable:
             raise PermissionError("Änderung außerhalb der Freigabe.")
+        if self.kind == "hugo" and hugo_config(path):
+            original = self._original.get(path)
+            check_config(path, original.content if original else None, content)
         self._files[path] = Source.from_text(content)
         self._read.pop(path, None)
 
