@@ -80,6 +80,13 @@ def test_other_lines_are_ignored(line: bytes) -> None:
     assert compact(line) is None
 
 
+@pytest.mark.parametrize("host", ["A.Example.DE", "a.example.de:443", "a.example.de."])
+def test_host_is_stored_like_the_domain(host: str) -> None:
+    result = compact(json.dumps(entry(host=host)).encode())
+    assert result is not None
+    assert result["request"]["host"] == "a.example.de"
+
+
 def test_odd_values_and_long_lines() -> None:
     odd = entry(resp_headers=1)
     odd["request"]["headers"] = {"User-Agent": "kein Array", "Referer": [1]}

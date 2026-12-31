@@ -61,8 +61,11 @@ def compact(line: bytes) -> dict[str, Any] | None:
         return None
     request = raw["request"]
     entry["request"] = _pick(request, _REQUEST)
-    if not isinstance(entry["request"].get("host"), str):
+    host = entry["request"].get("host")
+    if not isinstance(host, str):
         return None
+    # LogLynx wird nach dem gespeicherten Hostnamen gefragt, Besucher dürfen ihn anders schreiben.
+    entry["request"]["host"] = host.partition(":")[0].rstrip(".").lower()
     entry["request"]["headers"] = _headers(request.get("headers"), ("User-Agent", "Referer"))
     if isinstance(request.get("tls"), dict):
         entry["request"]["tls"] = _pick(request["tls"], _TLS)
