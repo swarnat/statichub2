@@ -208,8 +208,10 @@ class Agent:
             return
         check = self.config_path.with_name("Caddyfile.check")
         # Beim Prüfen öffnet Caddy die Logdatei zum Schreiben. Das Volume ist hier nur lesbar.
-        trial: Layout = replace(self.layout, logs=tempfile.gettempdir() if self.layout.logs else "")
-        write(check, render(sites, trial, certificates, ready).encode(), 0o644)
+        trial = replace(self.layout, logs=tempfile.gettempdir() if self.layout.logs else "")
+        # Sonar erkennt den Typ von replace() nicht, mypy prüft ihn.
+        checked = render(sites, trial, certificates, ready)  # NOSONAR
+        write(check, checked.encode(), 0o644)
         try:
             self.caddy(["caddy", "validate", "--adapter", "caddyfile", "--config", str(check)])
         finally:
