@@ -66,7 +66,7 @@ Gesichert werden drei Dinge: die PostgreSQL-Datenbank, das Volume `releases` und
 ./backup.sh /backup/statichub
 ```
 
-Es entstehen `db-<Zeit>.dump`, `releases-<Zeit>.tar`, `keys-<Zeit>.env` und eine Prüfsummendatei. **Bewahre `keys-*.env` getrennt von den anderen Dateien auf** (zum Beispiel verschlüsselt an einem anderen Ort), sonst liegt der Schlüssel neben den verschlüsselten Secrets. Ohne den passenden Schlüssel sind alle Secrets nach einem Restore unbrauchbar.
+Es entstehen `db-<Zeit>.dump`, `releases-<Zeit>.tar`, `keys-<Zeit>.env` und eine Prüfsummendatei. **Bewahre `keys-*.env` getrennt von den anderen Dateien auf** (zum Beispiel verschlüsselt an einem anderen Ort), sonst liegt der Schlüssel neben den verschlüsselten Secrets. Ohne den passenden Schlüssel sind alle Secrets nach einem Restore unbrauchbar. Das gilt auch für Formulareingaben, die noch auf [Auslieferungsknoten](knoten.md#formulare-bei-einem-ausfall) warten.
 
 Die Datenbank wird vor den Dateien gesichert. Artefakte sind unveränderlich und kommen nur hinzu, die Dateien enthalten also mindestens alles, worauf die Datenbank zeigt. Die Zertifikate von Caddy (Volume `caddy-data`) gehören nicht zum Backup: Caddy holt sie nach einem Restore neu.
 

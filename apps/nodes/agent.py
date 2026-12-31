@@ -15,7 +15,7 @@ import subprocess  # nosec B404
 import threading
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from django.conf import settings
@@ -27,13 +27,18 @@ from config.errorlog import configure, log_failure
 
 from .caddyfile import Layout, render
 from .client import Master, MasterError
+from .courier import REQUEST_TIMEOUT, Courier
+from .files import write
 from .protocol import ProtocolError, Site, decode, digest
+from .queue import Queue
 
 logger = logging.getLogger(__name__)
 _ROOT = Path("/node")
+_QUEUE = Path("/queue")
 _CADDY_TIMEOUT = 60
 _LOG_EVERY = 12
 _HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
+_UPSTREAM = re.compile(r"[a-z0-9][a-z0-9.-]*:\d{1,5}", re.ASCII)
 _TOKEN = re.compile(r"[A-Za-z0-9_-]+")
 _BAUSTELLE = Path(__file__).resolve().parents[1] / "ops/static/ops/baustelle.html"
 
@@ -53,15 +58,6 @@ def _run(cmd: list[str]) -> None:
         raise NodeError(f"Caddy: {(result.stderr or result.stdout).strip()[-400:]}")
 
 
-def _write(target: Path, data: bytes, mode: int) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.new")
-    tmp.unlink(missing_ok=True)
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "wb") as handle:
-        handle.write(data)
-    tmp.replace(target)
-
-
 @dataclass
 class Agent:
     master: Master
@@ -69,6 +65,8 @@ class Agent:
     certificate_root: Path
     config_path: Path
     caddy: Callable[[list[str]], None] = _run
+    # Nur wenn der Formulardienst in Compose eingerichtet ist.
+    courier: Courier | None = None
     _applied: str = ""
     # Vorheriges Artefakt je Website. Laufende Downloads von Besuchern enden so ungestört.
     _previous: dict[str, str] = field(default_factory=dict)
@@ -87,6 +85,10 @@ class Agent:
         if not problems:
             logger.info("Stand %s übernommen", state[:12])
         return not problems
+
+    def deliver(self) -> None:
+        if self.courier:
+            self.courier.run()
 
     def _apply(self, sites: list[Site]) -> list[str]:
         problems: list[str] = []
@@ -117,19 +119,20 @@ class Agent:
         storage.link_revision(domain, revision, site.artifact)
         live = storage.live_path(domain)
         if storage.read_live_pointer(domain) == revision:
-            self._announce(domain, revision)
+            self._announce(site, domain, revision)
             return
         if live.is_dir():
             self._previous[site.uuid] = live.resolve().name
         storage.set_live_pointer(domain, revision)
-        self._announce(domain, revision)
+        self._announce(site, domain, revision)
 
-    @staticmethod
-    def _announce(domain: uuid.UUID, revision: uuid.UUID) -> None:
+    def _announce(self, site: Site, domain: uuid.UUID, revision: uuid.UUID) -> None:
         """Caddy liest die Revision je Aufruf aus dieser Datei, ein Reload ist nicht nötig."""
         target = storage.domain_dir(domain) / "revision"
         if not target.is_file() or target.read_text() != str(revision):
-            _write(target, str(revision).encode(), 0o644)
+            write(target, str(revision).encode(), 0o644)
+        if self.courier:
+            self.courier.queue.publish(site)
 
     def _install(self, site: Site, domain: uuid.UUID) -> None:
         files = self.master.manifest(site.uuid, site.artifact)
@@ -174,7 +177,7 @@ class Agent:
             return
         target = self.certificate_root / site.hostname / f"{site.certificate}.pem"
         if not target.is_file():
-            _write(target, self.master.certificate(site.uuid, site.certificate), 0o600)
+            write(target, self.master.certificate(site.uuid, site.certificate), 0o600)
 
     def _current_certificate(self, site: Site) -> Path | None:
         folder = self.certificate_root / site.hostname
@@ -196,12 +199,12 @@ class Agent:
         if text == known and not self._pending_reload:
             return
         check = self.config_path.with_name("Caddyfile.check")
-        _write(check, text, 0o644)
+        write(check, text, 0o644)
         try:
             self.caddy(["caddy", "validate", "--adapter", "caddyfile", "--config", str(check)])
         finally:
             check.unlink()
-        _write(self.config_path, text, 0o644)
+        write(self.config_path, text, 0o644)
         # Vor dem ersten Abgleich läuft Caddy noch nicht und liest die Datei beim Start.
         if known is None:
             return
@@ -232,6 +235,8 @@ class Agent:
             if blob.stat().st_nlink == 1:
                 blob.unlink()
         self._clean_certificates(sites)
+        if self.courier:
+            self.courier.queue.retain({s.uuid for s in sites if s.revision})
 
     def _clean_certificates(self, sites: list[Site]) -> None:
         current = {s.hostname: self._current_certificate(s) for s in sites}
@@ -252,6 +257,7 @@ def loop(agent: Agent, interval: float, stop: threading.Event) -> None:
     failures = 0
     while not stop.is_set():
         try:
+            agent.deliver()
             agent.run_once()
             failures = 0
         except (MasterError, ProtocolError) as exc:
@@ -283,8 +289,16 @@ def _build(env: dict[str, str], root: Path) -> tuple[Agent, float]:
         acme_port=80,
         admin=env.get("STATICHUB_CADDY_ADMIN") or "caddy:2019",
     )
+    forms = env.get("STATICHUB_FORMS_UPSTREAM", "")
+    if forms and not _UPSTREAM.fullmatch(forms):
+        raise NodeError("STATICHUB_FORMS_UPSTREAM muss aus Name und Port bestehen.")
+    layout = replace(layout, forms=forms)
+    master = Master(host, port, token)
+    courier = None
+    if forms:
+        courier = Courier(Master(host, port, token, timeout=REQUEST_TIMEOUT), Queue(_QUEUE))
     config = Path(env.get("STATICHUB_CADDY_CONFIG") or "/caddy-config/Caddyfile")
-    return Agent(Master(host, port, token), layout, root / "certificates", config), interval
+    return Agent(master, layout, root / "certificates", config, courier=courier), interval
 
 
 def main() -> None:
@@ -296,7 +310,9 @@ def main() -> None:
     # Reste eines abgebrochenen Downloads.
     shutil.rmtree(storage.root() / ".staging", ignore_errors=True)
     storage.ensure_layout()
-    _write(agent.layout.static_root / "baustelle.html", _BAUSTELLE.read_bytes(), 0o644)
+    if agent.courier:
+        agent.courier.queue.prepare()
+    write(agent.layout.static_root / "baustelle.html", _BAUSTELLE.read_bytes(), 0o644)
     stop = threading.Event()
     for name in (signal.SIGTERM, signal.SIGINT):
         signal.signal(name, lambda *_: stop.set())

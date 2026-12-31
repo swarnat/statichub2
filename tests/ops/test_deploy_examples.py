@@ -76,4 +76,10 @@ def test_node_stacks_match_the_code() -> None:
         "HOME",
         "STATICHUB_MASTER",
         "STATICHUB_NODE_TOKEN",
+        "STATICHUB_FORMS_UPSTREAM",
     }
+    # Der Formulardienst verarbeitet Eingaben von Besuchern und sieht keine Zertifikate.
+    forms = node["services"]["forms"]
+    assert forms["volumes"] == ["node-queue:/queue"]
+    assert "ports" not in forms
+    assert "--workers=1" in forms["command"]

@@ -172,6 +172,8 @@ Der Worker läuft als eigener Dienst: `uv run python manage.py run_function_work
 
 Caddy leitet `/api/*` jeder Produktions-Domain an Django weiter, schreibt dabei Domain und internes Token selbst in die Kopfzeilen (Angaben des Besuchers werden überschrieben) und nimmt die Revision aus demselben Live-Zeiger wie die statischen Dateien.
 
+Über [Auslieferungsknoten](knoten.md#formulare-bei-einem-ausfall) nehmen E-Mail-Formulare auch bei einem Ausfall dieses Servers Eingaben an. Sie erscheinen nach seiner Rückkehr im Protokoll mit dem Zeitpunkt der Annahme.
+
 ## Aufbewahrung
 
 Aufrufprotokolle enthalten keine Eingaben. **Mail-Jobs enthalten die Formulareingaben** (personenbezogene Daten). `manage.py purge_function_logs --days 30` löscht Protokolle und erledigte Mail-Jobs (gesendet, fehlgeschlagen, simuliert) nach der Frist. Wartende, laufende und „Ausgang unklar“-Jobs bleiben, bis sich jemand darum gekümmert hat. Der Container `purge` führt das täglich aus.

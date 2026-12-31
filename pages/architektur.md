@@ -14,5 +14,6 @@ Im Standard laufen API und Worker in eigenen Containern. In [Slim](setup.md) bet
 | editor-hugo | Baut Hugo-Projekte seriell in temporären Verzeichnissen ohne Netzwerk, Zugangsdaten oder Release-Volumes. |
 | LogLynx | Auswertung der Caddy-Access-Logs |
 | node-sync | Optional: gibt Live-Dateien und Zertifikate über das VPN an [Auslieferungsknoten](knoten.md) weiter. Liest Releases und Zertifikate nur lesend. |
+| forms | Optional, nur auf einem Knoten: reicht Formulare an diesen Server weiter und [puffert sie bei dessen Ausfall](knoten.md#formulare-bei-einem-ausfall) verschlüsselt. |
 
 Zielumgebung ist eine VM mit 2 vCPU und 8 GB RAM. Alle Dienste laufen ausschließlich als Docker-Container (Docker Compose), Daten liegen in Docker-Volumes. Die Websites selbst brauchen keine eigenen Container: Caddy liefert die Release-Dateien direkt aus. Siehe [Setup](setup.md).

@@ -19,8 +19,10 @@ from apps.nodes import agent as agent_module
 from apps.nodes.agent import Agent, NodeError, _build, _run, loop
 from apps.nodes.caddyfile import Layout, render
 from apps.nodes.client import Master, MasterError
+from apps.nodes.courier import Courier
 from apps.nodes.models import Node
 from apps.nodes.protocol import ProtocolError, Site, digest
+from apps.nodes.queue import Queue
 from apps.releases import blobs, storage
 
 from .conftest import SITE, make_certificate, publish
@@ -147,6 +149,20 @@ def test_renamed_and_removed_domains_lose_files_and_keys(rig: Rig, domain: Domai
     assert "http://neu.example.de" in text
     assert "a.example.de" not in text
     assert "b.example.de" not in text
+
+
+def test_form_rules_follow_the_served_revision(rig: Rig, domain: Domain, tmp_path: Path) -> None:
+    queue = Queue(tmp_path / "queue")
+    rig.agent.courier = Courier(rig.master, queue)
+    assert rig.sync()
+    assert queue.rules(domain.uuid) is None
+    revision = publish(domain, SITE)
+    assert rig.sync()
+    rules = queue.rules(domain.uuid)
+    assert rules is not None
+    assert (rules.hostname, rules.revision) == (domain.hostname, str(revision.uuid))
+    queue.retain(set())
+    assert queue.rules(domain.uuid) is None
 
 
 def test_failed_download_keeps_live_state_and_other_sites(
@@ -310,12 +326,22 @@ def test_build_checks_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     agent, interval = _build(ok, tmp_path)
     assert (agent.layout.master, agent.layout.port, interval) == ("10.8.0.1", 8090, 5)
     assert configured["RELEASE_ROOT"] == tmp_path / "releases"
+    # Eine Compose-Datei ohne Formulardienst funktioniert weiter wie bisher.
+    assert (agent.layout.forms, agent.courier) == ("", None)
+    agent.deliver()
+    agent, _ = _build({**ok, "STATICHUB_FORMS_UPSTREAM": "forms:8000"}, tmp_path)
+    assert agent.layout.forms == "forms:8000"
+    assert agent.courier is not None
+    # Eine hängende Zustellung hält den Abgleich der Websites nur kurz auf.
+    assert agent.courier.master is not agent.master
+    assert agent.courier.master._connection.timeout == 10
     for change in (
         {"STATICHUB_MASTER": ""},
         {"STATICHUB_MASTER": "http://x"},
         {"STATICHUB_NODE_TOKEN": ""},
         {"STATICHUB_NODE_TOKEN": "a\nb"},
         {"STATICHUB_MASTER_PORT": "x"},
+        {"STATICHUB_FORMS_UPSTREAM": "forms:8000 {"},
     ):
         env = {**ok, **change}
         with pytest.raises(NodeError):
@@ -348,7 +374,13 @@ def test_real_caddy_accepts_every_variant(tmp_path: Path) -> None:
         Site(ids[3], hosts[3]),
     ]
     layout = Layout(
-        Path("/node/releases"), Path("/node/static"), "10.8.0.1", 8090, 80, "caddy:2019"
+        Path("/node/releases"),
+        Path("/node/static"),
+        "10.8.0.1",
+        8090,
+        80,
+        "caddy:2019",
+        "forms:8000",
     )
     text = render(sites, layout, dict.fromkeys(hosts[:3], Path("/x/a.pem")), {ids[0]})
     assert text.count("https://d.example.de") == 0

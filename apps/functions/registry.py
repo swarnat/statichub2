@@ -58,6 +58,8 @@ class FunctionType:
     )
     secret_refs: Callable[[Mapping[str, Any]], set[str]] = field(default=lambda _config: set())
     profile_refs: Callable[[Mapping[str, Any]], set[str]] = field(default=lambda _config: set())
+    # Auslieferungsknoten dürfen Aufrufe puffern, solange der Master nicht erreichbar ist.
+    deferrable: bool = False
 
     @property
     def name(self) -> str:

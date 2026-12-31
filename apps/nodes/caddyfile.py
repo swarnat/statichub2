@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from .protocol import NODE_HEADER, REVISION_HEADER, Site
+from .protocol import CLIENT_HEADER, NODE_HEADER, REVISION_HEADER, Site
 
 HEALTH_PATH = "/.well-known/statichub-node"
 _OFFLINE = '{"error":"unavailable","message":"Der Dienst ist vorübergehend nicht erreichbar."}'
@@ -19,6 +19,8 @@ class Layout:
     port: int
     acme_port: int
     admin: str
+    # Formulardienst des Knotens. Leer: POST geht wie GET direkt an den Master.
+    forms: str = ""
 
 
 def _acme(layout: Layout) -> str:
@@ -89,16 +91,38 @@ def _http(site: Site, layout: Layout) -> str:
 }}"""
 
 
+def _forms(site: Site, layout: Layout) -> str:
+    """Caddy sammelt den Aufruf zuerst, damit langsame Besucher den Dienst nicht belegen.
+
+    Startet der Dienst gerade neu, wartet Caddy bis zu zehn Sekunden auf ihn.
+    """
+    if not layout.forms:
+        return ""
+    return f"""	@forms {{
+		method POST
+		path /api/*
+	}}
+	handle @forms {{
+		rewrite * /{site.uuid}{{uri}}
+		reverse_proxy {layout.forms} {{
+			request_buffers 2MiB
+			lb_try_duration 10s
+			header_up {CLIENT_HEADER} {{remote_host}}
+		}}
+	}}
+"""
+
+
 def _https(site: Site, layout: Layout, pem: Path, *, ready: bool) -> str:
     return f"""https://{site.hostname} {{
 	tls {pem} {pem}
 	encode zstd gzip
 	header X-Content-Type-Options nosniff
-	handle /api/* {{
+{_forms(site, layout)}	handle /api/* {{
 		rewrite * /node/functions/{site.uuid}{{uri}}
 		reverse_proxy {layout.master}:{layout.port} {{
 			header_up {NODE_HEADER} {{$STATICHUB_NODE_TOKEN}}
-			header_up X-StaticHub-Client {{remote_host}}
+			header_up {CLIENT_HEADER} {{remote_host}}
 			header_up {REVISION_HEADER} {{file.{layout.release_root}/domains/{site.uuid}/revision}}
 		}}
 	}}

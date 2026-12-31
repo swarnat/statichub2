@@ -142,5 +142,6 @@ register(
         handler=handle,
         input_builder=_inputs,
         profile_refs=_profiles,
+        deferrable=True,
     )
 )

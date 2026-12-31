@@ -203,8 +203,8 @@ def test_node_rejects_unsafe_state(change: dict[str, Any]) -> None:
         "artifact": "a" * 64,
         "certificate": "b" * 64,
     }
-    assert decode(json.dumps({"version": 1, "sites": [site]}).encode())
-    changed = json.dumps({"version": 1, "sites": [{**site, **change}]}).encode()
+    assert decode(json.dumps({"version": 2, "sites": [site]}).encode())
+    changed = json.dumps({"version": 2, "sites": [{**site, **change}]}).encode()
     with pytest.raises(ProtocolError):
         decode(changed)
 
@@ -214,9 +214,9 @@ def test_node_rejects_foreign_documents() -> None:
     for data in (
         b"<html>",
         b"[]",
-        b'{"version":2,"sites":[]}',
-        b'{"version":1}',
-        b'{"version":1,"sites":[1]}',
+        b'{"version":1,"sites":[]}',
+        b'{"version":2}',
+        b'{"version":2,"sites":[1]}',
         encode([site, site]),
     ):
         with pytest.raises(ProtocolError):
