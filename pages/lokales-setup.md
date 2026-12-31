@@ -12,7 +12,7 @@ Der Dev Container nutzt eigene Container und Ports. Ein parallel gestartetes `do
 
 ## Ohne Dev Container
 
-Für die vollständigen Tests brauchst du Linux (amd64 oder arm64), Python 3.12, [uv](https://docs.astral.sh/uv/), Docker, Make, Go 1.26.12 und einen C-Compiler mit Linux-Headern. Der Dev Container bringt den Compiler und Go mit.
+Für die vollständigen Tests brauchst du Linux (amd64 oder arm64), Python 3.12, [uv](https://docs.astral.sh/uv/), Docker, Make, Go 1.27.5 und einen C-Compiler mit Linux-Headern. Der Dev Container bringt den Compiler und Go mit.
 
 ```bash
 cp .env.example .env
@@ -23,6 +23,6 @@ uv run python manage.py migrate
 uv run python manage.py runserver
 ```
 
-Der Health-Endpunkt `/healthz` prüft die Datenbankverbindung.
+Der Health-Endpunkt `/healthz` prüft die Datenbankverbindung. Das Lockfile verwendet Django 6.1; PostgreSQL 16 aus Compose erfüllt dessen Mindestanforderung (PostgreSQL 15).
 
 PostgreSQL läuft von Beginn an in jeder Umgebung, auch in Tests. Django verwendet eine eigene Datenbankrolle, deren Zugangsdaten über `DATABASE_URL` aus der Umgebung kommen.

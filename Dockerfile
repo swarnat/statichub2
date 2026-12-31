@@ -2,11 +2,11 @@
 FROM caddy:2 AS caddy
 FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
-FROM golang:1.26.12-bookworm AS hugo
+FROM golang:1.27.5-bookworm AS hugo
 COPY deploy/install-hugo.sh /install-hugo.sh
 RUN sh /install-hugo.sh /
 
-FROM golang:1.26.12-bookworm AS renderer
+FROM golang:1.27.5-bookworm AS renderer
 WORKDIR /src
 COPY renderer/ ./
 RUN GOTOOLCHAIN=local go build -trimpath -buildvcs=false -o /statichub-render .
