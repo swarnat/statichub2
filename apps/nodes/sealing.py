@@ -13,6 +13,8 @@ from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
 from .protocol import ProtocolError, is_uuid
 
 _VERSION = 1
+# Reicht für 50 Felder mit je 5.000 Zeichen, auch wenn JSON und Base64 jedes davon aufblähen.
+MAX_ENTRY_BYTES = 8 * 1024 * 1024
 _SUITE = Suite(KEM.X25519, KDF.HKDF_SHA256, AEAD.AES_128_GCM)
 
 

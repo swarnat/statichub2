@@ -92,7 +92,10 @@ def _http(site: Site, layout: Layout) -> str:
 
 
 def _forms(site: Site, layout: Layout) -> str:
-    """Caddy sammelt den Aufruf zuerst, damit langsame Besucher den Dienst nicht belegen."""
+    """Caddy sammelt den Aufruf zuerst, damit langsame Besucher den Dienst nicht belegen.
+
+    Startet der Dienst gerade neu, wartet Caddy bis zu zehn Sekunden auf ihn.
+    """
     if not layout.forms:
         return ""
     return f"""	@forms {{
@@ -103,6 +106,7 @@ def _forms(site: Site, layout: Layout) -> str:
 		rewrite * /{site.uuid}{{uri}}
 		reverse_proxy {layout.forms} {{
 			request_buffers 2MiB
+			lb_try_duration 10s
 			header_up {CLIENT_HEADER} {{remote_host}}
 		}}
 	}}

@@ -26,6 +26,7 @@ ANSWER_HEADER = "X-StaticHub-Answer"
 # Obergrenze, die das Portal für Endpunkte zulässt.
 MAX_BODY_BYTES = 1_048_576
 _HASH = re.compile(r"[0-9a-f]{64}")
+_INVALID = "Ungültige Werte im Sollzustand."
 
 
 class ProtocolError(Exception):
@@ -102,7 +103,7 @@ def _typed[T](cls: type[T], raw: object) -> T:
     expected = get_type_hints(cls)
     for name, value in vars(item).items():
         if type(value) is not (get_origin(expected[name]) or expected[name]):
-            raise ProtocolError("Ungültige Werte im Sollzustand.")
+            raise ProtocolError(_INVALID)
     return item
 
 
@@ -117,7 +118,7 @@ def parse_form(raw: Any) -> Form:
     fields = tuple(_typed(FormField, item) for item in _items(raw, "fields"))
     form = _typed(Form, {**raw, "fields": fields})
     if not form.path.startswith("/api/") or form.max_body_bytes > MAX_BODY_BYTES:
-        raise ProtocolError("Ungültige Werte im Sollzustand.")
+        raise ProtocolError(_INVALID)
     return form
 
 
@@ -132,7 +133,7 @@ def _site(raw: Any) -> Site:
         or (published and not (is_uuid(site.revision) and is_hash(site.artifact)))
         or (site.certificate and not is_hash(site.certificate))
     ):
-        raise ProtocolError("Ungültige Werte im Sollzustand.")
+        raise ProtocolError(_INVALID)
     return site
 
 

@@ -11,6 +11,7 @@ MIDDLEWARE: list[str] = []
 # Erreichbar nur für den Caddy des Knotens. Der Host-Header wird nicht verwendet.
 ALLOWED_HOSTS = ["*"]
 LANGUAGE_CODE = "de"
+TIME_ZONE = "UTC"
 USE_TZ = True
 
 MASTER_HOST = env.str("STATICHUB_MASTER")

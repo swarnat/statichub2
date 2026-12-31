@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .files import write
 from .protocol import Form, Site, parse_form
+from .sealing import MAX_ENTRY_BYTES
 
 MAX_ENTRIES = 10_000
 MAX_ENTRIES_PER_SITE = 2_000
@@ -85,6 +86,8 @@ class Queue:
 
     def add(self, site: uuid.UUID, ident: uuid.UUID, data: bytes) -> None:
         """Kehrt erst zurück, wenn der Eintrag einen Stromausfall übersteht."""
+        if len(data) > MAX_ENTRY_BYTES:
+            raise QueueError("Die Eingabe ist zu groß für die Warteschlange.")
         with self._lock:
             self._check_room(site, len(data))
             name = f"{time.time_ns():020d}-{site.hex}-{ident.hex}.json"

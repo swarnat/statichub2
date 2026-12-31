@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from apps.domains.models import Domain
 from apps.nodes.models import Node
 from apps.nodes.protocol import ANSWER_HEADER, NODE_HEADER, REVISION_HEADER, ProtocolError
-from apps.nodes.sealing import Envelope
+from apps.nodes.sealing import MAX_ENTRY_BYTES, Envelope
 from apps.releases import storage
 from apps.releases.models import ReleaseEvent, Revision
 from apps.releases.services import PUBLICATIONS
@@ -26,7 +26,6 @@ from .models import Environment
 
 logger = logging.getLogger(__name__)
 _METHODS = ["GET", "POST"]
-_MAX_ENTRY = 2 * 1024 * 1024
 
 
 def _reject(status: int, code: str, message: str) -> JsonResponse:
@@ -99,7 +98,7 @@ def queue_key(request: HttpRequest) -> HttpResponse:  # noqa: ARG001
 @node_only
 def queue_entry(request: HttpRequest) -> HttpResponse:
     """Gepufferte Eingabe. Status 204 heißt: erledigt, der Knoten darf sie löschen."""
-    body = http.read_body(request, _MAX_ENTRY)
+    body = http.read_body(request, MAX_ENTRY_BYTES)
     try:
         envelope = Envelope.load(body or b"")
         deferred.accept(request, envelope, _served_revision)

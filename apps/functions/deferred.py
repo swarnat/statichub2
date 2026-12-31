@@ -96,8 +96,9 @@ def _note(content: dict[str, Any]) -> str:
 def _reject(envelope: Envelope, domain: Domain, content: dict[str, Any], exc: Exception) -> None:
     data = content.get("data")
     fields = data.items() if isinstance(data, dict) else ()
-    # PostgreSQL speichert keine Nullzeichen.
-    body = "\n\n".join(f"{name}: {value}" for name, value in fields).replace("\0", "")
+    # PostgreSQL speichert weder Nullzeichen noch einzelne Ersatzzeichen (Surrogate).
+    text = "\n\n".join(f"{name}: {value}" for name, value in fields).replace("\0", "")
+    body = text.encode(errors="replace").decode()
     reason = "Ungültige Zeichen." if isinstance(exc, DataError) else str(exc)
     MailJob.objects.update_or_create(
         execution_id=envelope.id,

@@ -91,10 +91,6 @@ class Submission:
     key: str
 
 
-def health(request: HttpRequest) -> HttpResponse:  # noqa: ARG001
-    return HttpResponse("ok")
-
-
 # Kein Cookie-Login: Schutz sind Herkunftsprüfung und Zugriffsregel, wie auf dem Master.
 @csrf_exempt  # NOSONAR
 @require_POST

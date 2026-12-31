@@ -38,7 +38,7 @@ _QUEUE = Path("/queue")
 _CADDY_TIMEOUT = 60
 _LOG_EVERY = 12
 _HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
-_UPSTREAM = re.compile(r"[a-z0-9][a-z0-9.-]*:[0-9]{1,5}")
+_UPSTREAM = re.compile(r"[a-z0-9][a-z0-9.-]*:\d{1,5}", re.ASCII)
 _TOKEN = re.compile(r"[A-Za-z0-9_-]+")
 _BAUSTELLE = Path(__file__).resolve().parents[1] / "ops/static/ops/baustelle.html"
 

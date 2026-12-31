@@ -262,11 +262,35 @@ def test_portal_shows_rejected_input(admin_client: Client, domain: Domain) -> No
     assert "&lt;b&gt;wichtig" in page
 
 
+def test_largest_valid_input_fits(node: Setup, monkeypatch: pytest.MonkeyPatch) -> None:
+    """JSON und Base64 vergrößern Emojis auf ein Vielfaches der angenommenen Anfrage."""
+    names = [f"f{i}" for i in range(50)]
+    snapshot = Revision.objects.get().config_snapshot
+    (endpoint,) = snapshot["endpoints"]
+    endpoint["config"] |= {"fields": names, "required_fields": [], "reply_to_field": ""}
+    endpoint["max_body_bytes"] = 1_048_576
+    Revision.objects.update(config_snapshot=snapshot)
+    node.sync()
+    node.offline()
+    data = "&".join(f"{name}={'😀' * 5000}" for name in names)
+    form = {"Content_Type": "application/x-www-form-urlencoded"}
+    assert node.post(data.encode(), **form).status_code == 202
+    monkeypatch.setattr(queue_module, "MAX_ENTRY_BYTES", 1000)
+    assert node.post(data.encode(), **form).status_code == 503
+    node.courier.run()
+    assert node.waiting() == []
+    assert MailJob.objects.get().status == MailJob.Status.QUEUED
+
+
 def test_missing_revision_foreign_key_and_null_bytes(node: Setup, settings: Any) -> None:
     node.offline()
     node.post({**GOOD, "message": "a\0b"})
     job = rejected(node)
     assert "ab" in job.message["body"]
+    job.delete()
+    node.post({**GOOD, "message": "a\ud800b"})
+    job = rejected(node)
+    assert "a?b" in job.message["body"]
     job.delete()
 
     node.post()
@@ -322,7 +346,10 @@ def test_unreachable_master_and_disk_errors_keep_entries(
 ) -> None:
     node.offline()
     node.post()
-    Courier(Master("127.0.0.1", 1, "x", timeout=1), node.queue).run()
+    courier = Courier(Master("127.0.0.1", 1, "x", timeout=1), node.queue)
+    courier.run()
+    courier.run()
+    assert caplog.text.count("Eingaben bleiben liegen") == 1
     assert len(node.waiting()) == 1
 
     def broken(*_: object, **__: object) -> None:
@@ -338,7 +365,6 @@ def test_unreachable_master_and_disk_errors_keep_entries(
 def test_unreadable_rules_do_not_stop_forwarding(node: Setup, settings: Any) -> None:
     (Path(settings.QUEUE_ROOT) / "sites" / f"{node.domain.uuid}.json").write_text("{")
     assert body(node.post())["error"] == "no_release"
-    assert gateway.health(RequestFactory().get("/health")).content == b"ok"
 
 
 @pytest.mark.parametrize("path", ["queue/key", "queue/entries"])
@@ -357,8 +383,9 @@ def test_envelope_binds_target_to_content(node: Setup) -> None:
     envelope = Envelope.load(data)
     assert unseal(envelope, key) == {"a": 1}
     for change in ({"path": "/api/x"}, {"domain": ident}, {"id": site}):
+        changed_target = Envelope(**{**vars(envelope), **change})
         with pytest.raises(UnsealError):
-            unseal(Envelope(**{**vars(envelope), **change}), key)
+            unseal(changed_target, key)
     raw = json.loads(data)
     for bad in ({"version": 2}, {"id": "x"}, {"path": 1}, {"sealed": "?"}, {"neu": 1}):
         changed = json.dumps({**raw, **bad}).encode()

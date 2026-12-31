@@ -61,11 +61,11 @@ services:
 networks:
   vpn: {external: true, name: "$id"}
 YAML
-# Eindeutiger Name, denn im gemeinsamen Testnetz heißen alle drei Caddys „caddy“.
+# Eindeutige Namen, denn im gemeinsamen Testnetz heißen die Dienste aller Knoten gleich.
 cat > "$tmp/node-test.yaml" <<YAML
 services:
-  agent: {environment: {STATICHUB_NODE_INTERVAL: "1", STATICHUB_CADDY_ADMIN: "edge:2019"}, networks: [default, vpn]}
-  forms: {networks: [default, vpn]}
+  agent: {environment: {STATICHUB_NODE_INTERVAL: "1", STATICHUB_CADDY_ADMIN: "edge:2019", STATICHUB_FORMS_UPSTREAM: "own-forms:8000"}, networks: [default, vpn]}
+  forms: {networks: {default: {aliases: [own-forms]}, vpn: {}}}
   caddy: {networks: {default: {aliases: [edge]}, vpn: {}}}
 networks:
   vpn: {external: true, name: "$id"}

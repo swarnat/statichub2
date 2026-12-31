@@ -22,6 +22,7 @@ class Courier:
     queue: Queue
     _key_at: float | None = None
     _failed: int = 0
+    _reported: bool = False
 
     def run(self) -> None:
         """Fehler einzelner Einträge halten die übrigen nicht auf. Alles Offene bleibt liegen."""
@@ -29,10 +30,12 @@ class Courier:
             self._expire()
             self._refresh_key()
             self._deliver()
+            self._reported = False
         except MasterError as exc:
-            # Einen Ausfall meldet bereits der Abgleich.
-            if exc.status:
-                log_failure(logger, exc, "Warteschlange nicht abgeglichen")
+            # Ein längerer Ausfall soll das Log nicht mit derselben Meldung füllen.
+            if not self._reported:
+                log_failure(logger, exc, "Warteschlange nicht abgeglichen, Eingaben bleiben liegen")
+            self._reported = True
         except OSError as exc:
             log_failure(logger, exc, "Warteschlange nicht lesbar")
 
