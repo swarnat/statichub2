@@ -52,7 +52,7 @@ class UnansweredError(Exception):
 
 
 class RateLimit:
-    """Gleitendes Fenster je Website, Pfad und Besucher."""
+    """Gleitendes Fenster je Website, Pfad und Besucher, mit begrenztem Speicher."""
 
     def __init__(self) -> None:
         self._seen: dict[tuple[str, str, str], deque[float]] = {}
@@ -61,10 +61,11 @@ class RateLimit:
     def exceeded(self, key: tuple[str, str, str], limit: int) -> bool:
         now = time.monotonic()
         with self._lock:
+            # Neu eingefügt steht der Besucher hinten, vorn steht der am längsten inaktive.
+            times = self._seen.pop(key, None) or deque()
             if len(self._seen) >= _MAX_CLIENTS:
-                recent = {k: v for k, v in self._seen.items() if now - v[-1] < _WINDOW}
-                self._seen = recent
-            times = self._seen.setdefault(key, deque())
+                del self._seen[next(iter(self._seen))]
+            self._seen[key] = times
             while times and now - times[0] >= _WINDOW:
                 times.popleft()
             if len(times) >= limit:

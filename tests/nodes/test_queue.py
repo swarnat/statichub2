@@ -196,19 +196,28 @@ def test_node_applies_the_same_checks(node: Setup) -> None:
     assert node.waiting() == []
 
 
-def test_rate_limit_per_visitor(node: Setup, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_rate_limit_per_visitor(node: Setup) -> None:
     node.offline()
     codes = [node.post().status_code for _ in range(11)]
     assert codes == [202] * 10 + [429]
     assert node.post(X_StaticHub_Client="192.0.2.8").status_code == 202
+
+
+def test_rate_limit_window_and_memory(monkeypatch: pytest.MonkeyPatch) -> None:
     limits = gateway.RateLimit()
-    monkeypatch.setattr(gateway, "_MAX_CLIENTS", 1)
+    monkeypatch.setattr(gateway, "_MAX_CLIENTS", 2)
     now = time.monotonic()
-    assert not limits.exceeded(("a", "b", "c"), 1)
-    assert limits.exceeded(("a", "b", "c"), 1)
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    first, second, third = (("a", "b", name) for name in "123")
+    assert not limits.exceeded(first, 1)
+    assert not limits.exceeded(second, 1)
+    assert limits.exceeded(first, 1)
+    # Voll: Der am längsten inaktive Besucher weicht, der aktive bleibt begrenzt.
+    assert not limits.exceeded(third, 1)
+    assert set(limits._seen) == {first, third}
+    assert limits.exceeded(first, 1)
     monkeypatch.setattr(time, "monotonic", lambda: now + 61)
-    assert not limits.exceeded(("a", "b", "d"), 1)
-    assert not limits.exceeded(("a", "b", "c"), 1)
+    assert not limits.exceeded(first, 1)
 
 
 @pytest.mark.parametrize("limit", ["MAX_ENTRIES", "MAX_ENTRIES_PER_SITE", "MAX_BYTES"])
