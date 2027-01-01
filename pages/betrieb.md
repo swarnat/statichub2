@@ -109,6 +109,7 @@ Alle Dienste schreiben Fehler in das Docker-Log. Die Zeile nennt Auftrag, Meldun
 | Endpunkt antwortet 503 | Fehlercode in der Antwort: `secret_missing`, `secret_disabled`, `secret_unreadable`, `function_misconfigured` |
 | Statistik fehlt | siehe [Statistik](statistik.md) |
 | Vorschau meldet `ERR_SSL_PROTOCOL_ERROR` | Caddy hat kein Zertifikat bestellt. `docker compose logs --tail 100 caddy` nach `ask` durchsuchen. Bei Status 400 oder 301 Image aktualisieren, bei 403 `STATICHUB_INTERNAL_TOKEN` prüfen und Django sowie Caddy neu erstellen, bei 404 ist die Adresse keiner Domain zugeordnet |
+| Browser warnt vor dem Zertifikat einer Website | Steht im Kopf der Domain **Zertifikat aus**, unter **Einstellungen** die [Anforderung wieder einschalten](caddy.md#website-vor-der-dns-umstellung-aufbauen). Sonst DNS-Eintrag und `docker compose logs --tail 100 caddy` prüfen |
 | Caddy lädt nicht | `docker compose logs --tail 100 caddy` und `docker compose exec django python manage.py sync_caddy` (zeigt Validierungsfehler) |
 
 !!! note "Nicht auf dem Zielserver geprüft"

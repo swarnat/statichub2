@@ -150,6 +150,16 @@ def test_newest_matching_certificate_wins(tmp_path: Path, settings: Any) -> None
     assert not fallback.startswith(new.rstrip())
 
 
+def test_self_issued_certificate_is_never_distributed(settings: Any) -> None:
+    root = settings.CADDY_DATA_ROOT
+    make_certificate(root, "a.example.de", issuer="local", age=0)
+    assert certificates.bundle("a.example.de") is None
+    public = make_certificate(root, "a.example.de", issuer="acme", age=5)
+    bundle = certificates.bundle("a.example.de")
+    assert bundle is not None
+    assert bundle.startswith(public.rstrip())
+
+
 def test_report_updates_status(client: Client, auth: Any) -> None:
     def send(body: object) -> int:
         return client.post(

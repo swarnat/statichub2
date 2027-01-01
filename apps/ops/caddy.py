@@ -2,7 +2,8 @@
 
 Produktionsdomains zeigen auf `domains/<uuid>/live`. Ein normales Deployment
 ändert nur diesen Zeiger und braucht deshalb keinen Reload. Die Konfiguration
-ändert sich nur, wenn Domains oder der LogLynx-Schalter geändert werden.
+ändert sich nur, wenn Domains oder ihre Schalter für LogLynx und Zertifikat
+geändert werden.
 """
 
 import logging
@@ -48,6 +49,8 @@ def _global(opts: RenderOptions) -> str:
     lines = ["{"]
     if opts.https:
         lines.append(f"\temail {settings.ACME_EMAIL}")
+        # Die eigene Stelle dient nur Domains ohne angefordertes Zertifikat.
+        lines.append("\tskip_install_trust")
         if settings.ACME_DIRECTORY:
             lines.append(f"\tacme_ca {settings.ACME_DIRECTORY}")
         if settings.PREVIEW_TLS_MODE == "on_demand":
@@ -188,8 +191,14 @@ def _node_block(opts: RenderOptions) -> str:
 }}"""
 
 
-def _production_tls(opts: RenderOptions) -> str:
-    """Mit Knoten nur HTTP-01: Diese Anfragen leiten sie weiter, TLS-ALPN endet bei ihnen."""
+def _production_tls(domain: Domain, opts: RenderOptions) -> str:
+    """Mit Knoten nur HTTP-01: Diese Anfragen leiten sie weiter, TLS-ALPN endet bei ihnen.
+
+    Ohne Anforderung stellt Caddy selbst ein Zertifikat aus. HTTPS bleibt damit an, denn
+    über HTTP würden Formulareingaben unverschlüsselt übertragen.
+    """
+    if opts.https and not domain.certificate_enabled:
+        return "\ttls internal\n"
     if not (opts.https and settings.NODES_ENABLED):
         return ""
     return f"""	tls {{
@@ -220,7 +229,7 @@ def _production_block(domain: Domain, opts: RenderOptions) -> str:
     if settings.FEATURES.statistics and domain.loglynx_enabled:
         log = access_log(settings.CADDY_ACCESS_LOG)
     return f"""{_addr(domain.hostname, opts)} {{
-{_production_tls(opts)}	encode zstd gzip
+{_production_tls(domain, opts)}	encode zstd gzip
 	root * {settings.CADDY_RELEASE_ROOT}/domains/{domain.uuid}/live
 	header X-Content-Type-Options nosniff
 	@unpublished {{

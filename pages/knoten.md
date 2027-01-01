@@ -88,6 +88,8 @@ Nur der Master bestellt Zertifikate für Produktionsdomains. Trifft die Prüfung
 
 Fällt der Master aus, gelten vorhandene Zertifikate weiter. Erneuerungen holt er nach seiner Rückkehr nach. Bleibt er wochenlang aus, laufen Zertifikate ab.
 
+Zeigt eine Domain noch auf einen anderen Server, schalte die [Anforderung des Zertifikats](caddy.md#website-vor-der-dns-umstellung-aufbauen) aus. Ein selbst ausgestelltes Zertifikat gelangt nicht auf die Knoten. Bis ein gültiges vorliegt, liefern sie die Domain nicht über HTTPS aus.
+
 Auf jedem Knoten liegen die privaten Schlüssel aller Produktionsdomains. Schütze die Knoten wie den Master.
 
 ## Formulare bei einem Ausfall

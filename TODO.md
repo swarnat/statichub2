@@ -422,3 +422,9 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [x] Portal auf den Entwurf „StaticHub Verwaltung“ umstellen: Seitenleiste, Karten, Revisionen mit Dateidifferenz, Vorschau und Freigabe, KI-Editor, Funktionen, Statistik und alle übrigen Bereiche
 - [x] Browsertests für Seitenleiste, Zurück, Passwortanzeige, Bildausschnitt und Übernahme im Seitenkopf
 - [ ] Praktische Abnahme durch Stefan
+
+## Zertifikat erst nach der DNS-Umstellung
+
+- [x] Schalter je Domain, auch beim Anlegen: ohne Anforderung stellt Caddy selbst ein Zertifikat aus, Knoten erhalten es nicht
+- [x] Mit echtem Caddy geprüft, dass das Ausschalten laufende Versuche beendet und das Einschalten sofort bestellt
+- [ ] Praktische Abnahme mit einer Domain, die noch auf einen anderen Server zeigt

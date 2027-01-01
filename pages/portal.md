@@ -69,6 +69,8 @@ Unter „Deploy-Tokens“ erzeugen Plattform-Admins Tokens, rotieren und widerru
 
 Admins ordnen Benutzer einer Domain zu und vergeben die Rechte für Release-Prüfung und Freigabe, Statistik, Funktionskonfiguration sowie die [beiden Rechte für den KI-Editor](editor.md). In den Einstellungen wird zwischen Direkt- und Freigabemodus umgestellt.
 
+Zeigt die Domain noch auf einen anderen Server, entferne dort oder schon beim Anlegen den Haken bei **HTTPS-Zertifikat anfordern**. Nach der DNS-Umstellung setzt du ihn wieder, siehe [Website vor der DNS-Umstellung aufbauen](caddy.md#website-vor-der-dns-umstellung-aufbauen).
+
 ## Sicherheit
 
 - Strikte Content-Security-Policy auf allen Portal-Seiten, ohne Inline-Skripte. HTMX wird als feste Version (2.0.11) mit dem Projekt ausgeliefert, nicht von einem CDN geladen.

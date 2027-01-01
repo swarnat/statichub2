@@ -59,7 +59,7 @@ Read the repository first: generator, build command, output folder, main branch,
 Give the platform admin this list with the real values filled in:
 
 1. Point an A record for the hostname to the StaticHub server. HTTPS certificates are then issued automatically. An existing website stops being reachable at that moment, so for a move test on another hostname first.
-2. Create the domain in the portal: hostname without `https://`, choose the mode. Until the first release it shows a placeholder page.
+2. Create the domain in the portal: hostname without `https://`, choose the mode. Until the first release it shows a placeholder page. If its DNS still points to another server, clear `HTTPS-Zertifikat anfordern` and set it again in `Einstellungen` after the DNS change, see `caddy`.
 3. Create a token under `Deploy-Tokens`. The value is shown **once**. Each domain has its own token, and the token alone decides where an upload goes.
 4. Store it in the CI as the secret `STATICHUB_TOKEN`, limited to the protected main branch. On GitHub, create the environment `production` first. Then `gh secret set STATICHUB_TOKEN --env production` asks for the value without showing it.
 5. Add members and their rights if others should approve, see statistics or configure functions.

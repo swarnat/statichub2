@@ -9,17 +9,25 @@ from django.contrib.auth.models import User
 
 from apps.domains.models import Domain, DomainMembership
 
+_CERTIFICATE_LABEL = "HTTPS-Zertifikat anfordern"
+_CERTIFICATE_HELP = (
+    "Ausschalten, solange die Domain noch auf einen anderen Server zeigt. "
+    "Nach der DNS-Umstellung wieder einschalten, sonst warnen Browser vor der Website."
+)
+
 
 class DomainCreateForm(forms.ModelForm[Domain]):
     class Meta:
         model = Domain
-        fields = ("hostname", "mode")
+        fields = ("hostname", "mode", "certificate_enabled")
         labels: ClassVar[dict[str, str]] = {
             "hostname": "Hostname der Produktionsdomain",
             "mode": "Veröffentlichung",
+            "certificate_enabled": _CERTIFICATE_LABEL,
         }
         help_texts: ClassVar[dict[str, str]] = {
-            "hostname": "Zum Beispiel verein.example.de, ohne https:// und ohne Pfad."
+            "hostname": "Zum Beispiel verein.example.de, ohne https:// und ohne Pfad.",
+            "certificate_enabled": _CERTIFICATE_HELP,
         }
 
 
@@ -31,11 +39,13 @@ class DomainSettingsForm(forms.ModelForm[Domain]):
 
     class Meta:
         model = Domain
-        fields = ("mode", "loglynx_enabled")
+        fields = ("mode", "certificate_enabled", "loglynx_enabled")
         labels: ClassVar[dict[str, str]] = {
             "mode": "Veröffentlichung",
+            "certificate_enabled": _CERTIFICATE_LABEL,
             "loglynx_enabled": "Zugriffe für die Statistik erfassen",
         }
+        help_texts: ClassVar[dict[str, str]] = {"certificate_enabled": _CERTIFICATE_HELP}
 
 
 class NodeForm(forms.Form):

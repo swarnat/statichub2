@@ -45,6 +45,9 @@ class Domain(models.Model):
     # Geht in das abgeleitete Vorschaupasswort ein. Erhöhen macht das bisherige ungültig.
     preview_password_version = models.PositiveIntegerField(default=1, editable=False)
     loglynx_enabled = models.BooleanField(default=False)
+    # Aus, solange die Domain noch auf einen anderen Server zeigt. Jede Anfrage schlüge sonst
+    # fehl und zählte gegen die Limits der Zertifizierungsstelle.
+    certificate_enabled = models.BooleanField("Zertifikat anfordern", default=True)
     live_revision = models.ForeignKey(
         "releases.Revision", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
