@@ -1,6 +1,7 @@
 """Tests des HTMX-Portals: Rechte, Fragmente, Aktionen."""
 
 import io
+import re
 from pathlib import Path
 from typing import Any
 
@@ -323,6 +324,22 @@ def test_create_domain(client: Client, admin: Any, db: None) -> None:
     domain = Domain.objects.get(hostname="neu.example.de")
     assert domain.mode == "approval"
     assert response["Location"] == f"/domains/{domain.uuid}/"
+
+
+def test_certificate_switch(client: Client, admin: Any, db: None) -> None:
+    """Schon beim Anlegen abschaltbar, denn danach bestellt Caddy sofort."""
+    client.force_login(admin)
+    form = client.get("/domains/new/").content.decode()
+    assert re.search(r'<input[^>]*name="certificate_enabled"[^>]*checked', form)
+    client.post("/domains/new/", {"hostname": "umzug.example.de", "mode": "direct"})
+    domain = Domain.objects.get(hostname="umzug.example.de")
+    assert domain.certificate_enabled is False
+    url = f"/domains/{domain.uuid}/settings/"
+    assert "Zertifikat aus" in client.get(url).content.decode()
+    client.post(url, {"mode": "direct", "certificate_enabled": "on"})
+    domain.refresh_from_db()
+    assert domain.certificate_enabled is True
+    assert "Zertifikat aus" not in client.get(url).content.decode()
 
 
 @pytest.mark.parametrize("hostname", ["admin.example.net", "kaputt", "neu.example.de"])

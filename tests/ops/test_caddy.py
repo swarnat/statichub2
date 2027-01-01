@@ -57,6 +57,26 @@ def test_internal_paths_blocked_on_public_hosts(db: None) -> None:
     assert text.count("@internal path /internal/*") == 2
 
 
+@pytest.mark.parametrize("nodes", [False, True])
+def test_certificate_is_not_requested_while_switched_off(
+    domains: tuple[Domain, Domain], settings: Any, nodes: bool
+) -> None:
+    settings.NODES_ENABLED = nodes
+    a, _ = domains
+    assert "skip_install_trust" not in render_caddyfile()
+    a.certificate_enabled = False
+    a.save()
+    text = render_caddyfile()
+    a_block = text.split("\na.example.de {")[1].split("\n}\n")[0]
+    b_block = text.split("\nb.example.de {")[1].split("\n}\n")[0]
+    assert "\tskip_install_trust\n" in text
+    assert "\ttls internal\n" in a_block
+    assert "issuer acme" not in a_block
+    assert "tls internal" not in b_block
+    assert ("issuer acme" in b_block) is nodes
+    assert "tls internal" not in render_caddyfile(RenderOptions(https=False))
+
+
 def test_http_only_render_for_tests(domains: tuple[Domain, Domain]) -> None:
     text = render_caddyfile(RenderOptions(https=False, http_port=8081))
     assert "http://a.example.de:8081 {" in text
@@ -209,6 +229,16 @@ def test_run_reports_missing_binary(settings: Any) -> None:
         caddy._run(["/nicht/vorhanden/caddy"])
 
 
+def test_run_keeps_caddy_keys_out_of_the_home_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Im Produktionsimage ist das Home-Verzeichnis für Django nicht beschreibbar."""
+    monkeypatch.setenv("XDG_DATA_HOME", "/nicht/vorhanden")
+    seen = tmp_path / "pfad"
+    caddy._run(["sh", "-c", f'touch "$XDG_DATA_HOME/key" && echo "$XDG_DATA_HOME" > {seen}'])
+    assert not Path(seen.read_text().strip()).exists()
+
+
 def test_run_reports_failure(tmp_path: Path) -> None:
     with pytest.raises(caddy.CaddyError):
         caddy._run(["false"])
@@ -259,6 +289,8 @@ def test_sync_failure_in_signal_is_logged_not_raised(
 def test_generated_caddyfile_is_valid_for_real_caddy(
     domains: tuple[Domain, Domain], tmp_path: Path
 ) -> None:
+    domains[0].certificate_enabled = False
+    domains[0].save()
     (tmp_path / "Caddyfile").write_text(render_caddyfile())
     result = subprocess.run(
         [

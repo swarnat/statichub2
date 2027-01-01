@@ -3,8 +3,12 @@
     {{ field }}
   {% else %}
     <div>
-      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-      {{ field }}
+      {% if field.widget_type == "checkbox" %}
+        <label class="check" for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
+      {% else %}
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+      {% endif %}
       {% if field.help_text %}<small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
       {{ field.errors }}
     </div>

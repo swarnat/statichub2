@@ -28,7 +28,8 @@ def bundle(hostname: str) -> bytes | None:
     """Zuletzt ausgestelltes Zertifikat samt Schlüssel als PEM, sonst `None`."""
     found = []
     for folder in sorted(Path(settings.CADDY_DATA_ROOT).glob("caddy/certificates/*")):
-        if not (folder / hostname / f"{hostname}.key").is_file():
+        # Selbst ausgestellte Zertifikate gelten nur, bis die Domain auf StaticHub zeigt.
+        if folder.name == "local" or not (folder / hostname / f"{hostname}.key").is_file():
             continue
         try:
             found.append(_load(folder / hostname, hostname))

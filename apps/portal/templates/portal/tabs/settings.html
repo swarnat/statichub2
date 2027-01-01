@@ -19,6 +19,12 @@
         {{ form.mode }} {{ form.mode.errors }}
         <small>Im Freigabemodus wird ein Upload zunächst nur zum Entwurf, im Direktmodus geht er sofort live.</small>
       </div>
+      <div>
+        <label class="check"
+               for="{{ form.certificate_enabled.id_for_label }}">{{ form.certificate_enabled }} {{ form.certificate_enabled.label }}</label>
+        {{ form.certificate_enabled.errors }}
+        <small class="helptext">{{ form.certificate_enabled.help_text }}</small>
+      </div>
       {% if form.loglynx_enabled %}
         <div>
           <label class="check"
