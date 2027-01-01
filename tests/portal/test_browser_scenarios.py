@@ -12,6 +12,8 @@ from django.contrib.auth import get_user_model
 from playwright.sync_api import Dialog, Page, expect, sync_playwright
 
 from apps.domains.models import Domain, DomainMembership
+from apps.previews import access
+from tests.editor.browser_coverage import portal_coverage
 from tests.functions.conftest import deploy, mail_endpoint
 
 pytestmark = pytest.mark.browser
@@ -43,14 +45,33 @@ def _switch_tabs(page: Page, base: str, domain: Domain) -> None:
     page.evaluate("window.__marker = 'bleibt'")
     page.get_by_role("link", name="Mitglieder").click()
     page.wait_for_url(f"{base}/domains/{domain.uuid}/members/")
-    expect(page.get_by_role("heading", name="Mitglieder", level=2)).to_be_visible()
+    expect(page.get_by_role("heading", name="Mitglieder", level=1)).to_be_visible()
     assert page.evaluate("window.__marker") == "bleibt"
     expect(page.get_by_role("link", name="Mitglieder")).to_have_attribute("aria-current", "page")
+    expect(page.get_by_role("link", name="Revisionen")).not_to_have_attribute(
+        "aria-current", "page"
+    )
     page.go_back()
     page.wait_for_url(f"{base}/domains/{domain.uuid}/")
-    expect(page.get_by_role("heading", name="Revisionen")).to_be_visible()
+    expect(page.get_by_role("heading", name="Revisionen", level=1)).to_be_visible()
     page.go_forward()
-    expect(page.get_by_role("heading", name="Mitglieder", level=2)).to_be_visible()
+    expect(page.get_by_role("heading", name="Mitglieder", level=1)).to_be_visible()
+
+
+def _restore_without_cache(page: Page, base: str, domain: Domain) -> None:
+    """Zurück zu einem Bereich mit `hx-history=false` lädt die Seite samt Seitenleiste neu."""
+    page.get_by_role("link", name="Funktionen").click()
+    expect(page.get_by_role("heading", name="Funktionen", level=1)).to_be_visible()
+    page.get_by_role("link", name="Mitglieder").click()
+    expect(page.get_by_role("heading", name="Mitglieder", level=1)).to_be_visible()
+    page.go_back()
+    expect(page.get_by_role("heading", name="Funktionen", level=1)).to_be_visible()
+    expect(page.get_by_role("link", name="Funktionen", exact=True)).to_have_attribute(
+        "aria-current", "page"
+    )
+    page.get_by_role("link", name="Mitglieder").click()
+    page.wait_for_url(f"{base}/domains/{domain.uuid}/members/")
+    expect(page.get_by_role("heading", name="Mitglieder", level=1)).to_be_visible()
 
 
 def _manage_members(page: Page) -> None:
@@ -104,12 +125,58 @@ def test_portal_interactions_in_a_real_browser(scenario: dict[str, Any], live_se
         )
         _login(page, base)
         _switch_tabs(page, base, domain)
+        _restore_without_cache(page, base, domain)
         _manage_members(page)
         _keyboard_and_logout(page, base)
         browser.close()
 
     assert violations == []  # die strikte CSP wurde nie verletzt
     assert not DomainMembership.objects.filter(domain=domain).exists()
+
+
+@pytest.mark.parametrize("javascript", [True, False])
+def test_preview_password(
+    scenario: dict[str, Any], live_server: Any, settings: Any, tmp_path: Path, javascript: bool
+) -> None:
+    settings.RELEASE_ROOT = tmp_path / "releases"
+    settings.MIN_FREE_BYTES = 0
+    domain = scenario["domain"]
+    Domain.objects.filter(pk=domain.pk).update(mode=Domain.Mode.APPROVAL)
+    domain.refresh_from_db()
+    deploy(domain)
+    domain.refresh_from_db()
+    password = access.credentials(domain).password
+    base = f"http://{HOST}:{live_server.thread.port}"
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(args=[f"--host-resolver-rules=MAP {HOST} 127.0.0.1"])
+        page = browser.new_page(java_script_enabled=javascript)
+        _login(page, base)
+        page.get_by_role("link", name="shop.example.de").click()
+        value = page.get_by_text(password, exact=True)
+        if not javascript:
+            expect(value).to_be_visible()
+            expect(page.get_by_role("button", name="Anzeigen")).to_be_hidden()
+            browser.close()
+            return
+        with portal_coverage(page, "secret", "secret.js"):
+            page.reload()
+            expect(value).to_be_hidden()
+            page.get_by_role("button", name="Anzeigen").click()
+            expect(value).to_be_visible()
+            page.get_by_role("button", name="Verbergen").click()
+            expect(value).to_be_hidden()
+            # Ohne HTTPS gibt es keine Zwischenablage: Der Wert wird markiert statt kopiert.
+            page.get_by_role("button", name="Kopieren").click()
+            expect(value).to_be_visible()
+            assert page.evaluate("getSelection().toString()") == password
+            page.evaluate(
+                "Object.defineProperty(navigator, 'clipboard', "
+                "{value: {writeText: async (text) => { window.copied = text; }}})"
+            )
+            page.get_by_role("button", name="Kopieren").click()
+            expect(page.get_by_role("button", name="Kopiert")).to_be_visible()
+            assert page.evaluate("window.copied") == password
+        browser.close()
 
 
 @pytest.mark.parametrize("javascript", [True, False])

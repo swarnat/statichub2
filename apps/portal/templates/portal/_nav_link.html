@@ -1,0 +1,11 @@
+{% with route="portal:"|add:name %}
+  <a id="nav-{{ name }}"
+     href="{% url route domain.uuid %}"
+     hx-get="{% url route domain.uuid %}"
+     hx-target="#domain-content"
+     hx-swap="outerHTML show:window:top"
+     hx-push-url="true"{% if tab == name %} aria-current="page"{% endif %}>
+    {% include "portal/_icon.html" %}
+    {{ label }}
+  </a>
+{% endwith %}

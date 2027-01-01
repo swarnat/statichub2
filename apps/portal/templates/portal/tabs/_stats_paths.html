@@ -1,20 +1,20 @@
-<table>
+<table class="fixed">
   <caption class="sr">{{ caption }}</caption>
   <thead>
     <tr>
       <th scope="col">Pfad</th>
-      {% if show_status %}<th scope="col">Status</th>{% endif %}
-      <th scope="col">Aufrufe</th>
+      {% if show_status %}<th scope="col" class="w-20">Status</th>{% endif %}
+      <th scope="col" class="r w-25">Aufrufe</th>
     </tr>
   </thead>
   <tbody>
     {% for row in rows %}
       <tr>
         <th scope="row">
-          <code>{{ row.path }}</code>
+          <code class="cut" title="{{ row.path }}">{{ row.path }}</code>
         </th>
         {% if show_status %}<td>{{ row.status }}</td>{% endif %}
-        <td>{{ row.hits }}</td>
+        <td class="r">{{ row.hits|floatformat:"0g" }}</td>
       </tr>
     {% empty %}
       <tr>

@@ -1,6 +1,7 @@
 """Portal: Vorschau, Freigabelinks, Freigabe und Verwerfen."""
 
 import io
+import re
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -76,7 +77,7 @@ def test_preview_tab_visibility(domain: Domain, reviewer_client: tuple[Client, A
 
 def test_no_draft_message(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
     body = reviewer_client[0].get(url(domain)).content.decode()
-    assert "keinen Draft" in body
+    assert "keinen Entwurf" in body
     assert domain.draft_hostname in body
 
 
@@ -84,10 +85,11 @@ def test_draft_panel_and_report(domain: Domain, reviewer_client: tuple[Client, A
     upload(domain, b"", absolute=True)
     body = reviewer_client[0].get(url(domain)).content.decode()
     assert "Revision 1" in body
-    assert "kein Live-Stand" in body
+    assert "keinen Live-Stand" in body
     assert "führen aus der Vorschau auf die Live-Site" in body
     assert "cdn.example.org" in body
-    assert "https://shop.example.de/" in body  # Canonical
+    # Gemeinsame Website einmal nennen, in der Liste genügt der Pfad.
+    assert "Alle verweisen auf <code>https://shop.example.de</code>" in body
 
 
 def test_share_link_flow(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
@@ -131,7 +133,7 @@ def test_unlimited_share_link_without_draft(
     ).content.decode()
     assert "nicht noch einmal angezeigt" in body
     assert f"https://{domain.draft_hostname}/" in body
-    assert "<td>unbegrenzt</td>" in body
+    assert "Unbegrenzt gültig" in body
     assert ShareLink.objects.get().expires_at is None
 
 
@@ -146,7 +148,7 @@ def test_valid_links_stay_listed_and_revocable(
     body = client.get(url(domain)).content.decode()
     assert "Ältester Zugang" in body
     assert url(domain, f"links/{oldest.pk}/revoke/") in body
-    assert body.count("<td>widerrufen</td>") == 20
+    assert body.count('<span class="muted">widerrufen</span>') == 20
 
 
 def test_revoke_foreign_link_not_found(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
@@ -213,7 +215,7 @@ def test_discard_via_portal_and_state_label(
         in client.post(url(domain, "discard/"), {"draft": "x"}, headers=HX).content.decode()
     )
     again = client.post(url(domain, "discard/"), {"draft": str(draft.uuid)}, headers=HX)
-    assert "keinen aktiven Draft" in again.content.decode()
+    assert "keinen aktiven Entwurf" in again.content.decode()
 
 
 def test_plain_post_redirects(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:
@@ -252,9 +254,17 @@ def test_old_report_keeps_distinct_canonical_targets(
     )
     report.save()
     html = reviewer_client[0].get(url(domain)).content.decode()
-    assert html.count("<code>/</code> → https://shop.example.de/") == 1
-    assert "<code>/a/</code> → https://shop.example.de/" in html
-    assert "<code>/</code> → https://other.example/" in html
+    compact = re.sub(r"\s*\n\s*", "", html)
+    for page, target, count in (
+        ("/", "https://shop.example.de/", 1),
+        ("/a/", "https://shop.example.de/", 1),
+        ("/", "https://other.example/", 1),
+    ):
+        row = (
+            f'<th scope="row"><code>{page}</code></th><td class="muted"><code>{target}</code></td>'
+        )
+        assert compact.count(row) == count
+    assert "Alle verweisen auf" not in html
 
 
 def test_renew_preview_password(domain: Domain, reviewer_client: tuple[Client, Any]) -> None:

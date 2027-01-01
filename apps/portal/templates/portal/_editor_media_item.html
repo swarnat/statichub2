@@ -1,38 +1,46 @@
 <section id="media-{{ item.pk }}"
+         class="editor-item"
          aria-label="{{ item.original_name }}"{% if not item.finished %} hx-get="{% url 'portal:editor_upload_status' domain.uuid 'media' item.pk %}" hx-trigger="load delay:3s" hx-target="this" hx-swap="outerHTML"{% endif %}>
-  <strong>{{ item.original_name }}</strong> {% if item.generated %}· KI-generiert{% endif %} · {{ item.size|filesizeformat }}
+  <div class="editor-item-head">
+    <div>
+      <h3>{{ item.original_name }}</h3>
+      <p class="hint">
+        {{ item.size|filesizeformat }}{% if item.width %}, {{ item.width }} × {{ item.height }} Pixel{% endif %}{% if item.generated %}, KI-generiert{% endif %}{% if item.ready %}, Ablage <code>{{ item.path }}</code>{% endif %}
+      </p>
+    </div>
+    <div class="actions">
+      {% if item.ready %}
+        <a href="{% url 'portal:editor_media' domain.uuid item.pk %}">{% if item.mime == "application/pdf" %}PDF herunterladen{% else %}Öffnen{% endif %}</a>
+      {% endif %}
+      <button type="submit"
+              class="link danger"
+              formnovalidate
+              name="remove_media"
+              value="{{ item.pk }}"
+              aria-label="{{ item.original_name }} entfernen"
+              hx-post="{% url 'portal:editor_upload' domain.uuid 'media' %}"
+              hx-target="#editor-media"
+              hx-swap="outerHTML"
+              hx-disabled-elt="#editor-form button, #editor-form input[type=file]">Entfernen</button>
+    </div>
+  </div>
   {% if item.error %}
     <p class="msg msg-error">{{ item.error }}</p>
   {% elif item.ready %}
-    {% url 'portal:editor_media' domain.uuid item.pk as private_url %}
-    {% if item.mime == "application/pdf" %}
-      <p><a href="{{ private_url }}">PDF herunterladen</a></p>
-    {% else %}
-      <img src="{{ private_url }}"
+    {% if item.mime != "application/pdf" %}
+      <img src="{% url 'portal:editor_media' domain.uuid item.pk %}"
            alt="Vorschau von {{ item.original_name }}"
            loading="lazy">
-      <small>{{ item.width }} × {{ item.height }} Pixel</small>
     {% endif %}
-    <p>Ablage <code>{{ item.path }}</code></p>
-    <label for="desc-{{ item.pk }}">Beschreibung (optional)</label>
-    <input id="desc-{{ item.pk }}"
-           type="text"
-           name="description_{{ item.pk }}"
-           value="{{ item.description }}"
-           maxlength="300">
+    <div>
+      <label for="desc-{{ item.pk }}">Beschreibung (optional)</label>
+      <input id="desc-{{ item.pk }}"
+             type="text"
+             name="description_{{ item.pk }}"
+             value="{{ item.description }}"
+             maxlength="300">
+    </div>
   {% else %}
     <output>Datei wird geprüft …</output>
   {% endif %}
-  <p>
-    <button type="submit"
-            class="link"
-            formnovalidate
-            name="remove_media"
-            value="{{ item.pk }}"
-            aria-label="{{ item.original_name }} entfernen"
-            hx-post="{% url 'portal:editor_upload' domain.uuid 'media' %}"
-            hx-target="#editor-media"
-            hx-swap="outerHTML"
-            hx-disabled-elt="#editor-form button, #editor-form input[type=file]">Entfernen</button>
-  </p>
 </section>

@@ -12,6 +12,7 @@ from django.utils import timezone
 from PIL import Image, ImageDraw
 from playwright.sync_api import Page, expect, sync_playwright
 
+from apps.domains.models import DomainMembership
 from apps.editor.models import EditReview, EditSuggestion
 from apps.editor.runs import PARTIAL
 from tests.editor.browser_coverage import portal_coverage
@@ -82,7 +83,7 @@ def test_done_message_follows_the_browser_check(proposal, client, url):  # noqa:
     html = client.get(url).content.decode()
     assert "Ich bin fertig" in html
     assert "Browserprüfung läuft noch" in html
-    assert 'hx-select-oob="#editor-done"' in html
+    assert 'hx-select-oob="#editor-done,#editor-head"' in html
     assert "Weitere Änderung" in html
     proposal.finished = timezone.now()
     proposal.save()
@@ -124,6 +125,28 @@ def serve(context: Any, pages: dict[str, Any]) -> None:
         route.fulfill(body=body, headers=headers)
 
     context.route("**/*", fulfill)
+
+
+def _exercise_crop(page: Page) -> None:
+    """Ausschnitt um die geänderten Zeilen 100 bis 300, oben und unten mit 80 Pixeln Rand."""
+    compare = page.locator(".compare").first
+    figure = compare.locator(".compare-after")
+    full = figure.bounding_box()
+    compare.get_by_role("button", name="Geänderte Stelle").click()
+    expect(compare.get_by_role("button", name="Geänderte Stelle")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    part = figure.bounding_box()
+    assert full
+    assert part
+    assert part["height"] == pytest.approx(part["width"] * 361 / 1280, abs=2)
+    image = compare.locator(".compare-after img").bounding_box()
+    assert image
+    assert part["y"] - image["y"] == pytest.approx(part["width"] * 20 / 1280, abs=2)
+    compare.get_by_role("button", name="Ganze Seite").click()
+    again = figure.bounding_box()
+    assert again
+    assert again["height"] == pytest.approx(full["height"], abs=1)
 
 
 def _exercise_slider(page: Page) -> None:
@@ -195,6 +218,7 @@ def test_slider(browser_report, client, url):  # noqa: F811
         with portal_coverage(page, "compare-slider", "compare.js"):
             page.goto(BASE + url)
             _exercise_slider(page)
+            _exercise_crop(page)
             assert not errors
 
         plain = browser.new_context(java_script_enabled=False)
@@ -204,3 +228,33 @@ def test_slider(browser_report, client, url):  # noqa: F811
         for kind in ("before", "after", "difference"):
             expect(page.locator(f".compare-{kind} img").first).to_be_visible()
         browser.close()
+
+
+@pytest.mark.browser
+def test_publish_from_page_header(live_server, browser_report, client, url, site):  # noqa: F811
+    """Der Knopf im Seitenkopf sendet das Formular am Seitenende, samt Pflichtbestätigung."""
+    browser_report.shots.update(unexpected=True)
+    DomainMembership.objects.filter(domain=site.domain).update(can_publish_source=True)
+    host = "admin.example.net"
+    base = f"http://{host}:{live_server.thread.port}"
+    sent: list[str] = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(args=[f"--host-resolver-rules=MAP {host} 127.0.0.1"])
+        page = browser.new_page()
+        page.context.add_cookies(
+            [{"name": "sessionid", "value": client.cookies["sessionid"].value, "url": base}]
+        )
+        page.on("request", lambda r: sent.append(r.post_data or "") if r.method == "POST" else None)
+        page.goto(base + url)
+        button = page.locator("#editor-head").get_by_role("button", name="Änderungen übernehmen")
+        button.click()
+        confirm = page.get_by_label("Ich bestätige die Änderungen außerhalb der Zielseite.")
+        expect(confirm).to_be_focused()
+        assert sent == []
+        confirm.check()
+        with page.expect_response(lambda response: response.request.method == "POST"):
+            button.click()
+        browser.close()
+    assert len(sent) == 1
+    assert "action=publish" in sent[0]
+    assert "unexpected=yes" in sent[0]

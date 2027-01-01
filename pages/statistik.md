@@ -21,12 +21,12 @@ Beim Ausschalten endet die Erfassung neuer Einträge. Bereits importierte Zahlen
 
 ## Wer sieht was
 
-Mitglieder mit dem Recht **Statistik ansehen** (und Plattform-Admins) sehen den Tab **Statistik** ihrer Domain. Zeitraum wählbar: 24 Stunden, 7 oder 30 Tage.
+Mitglieder mit dem Recht **Statistik ansehen** (und Plattform-Admins) sehen den Bereich **Statistik** ihrer Domain. Zeitraum wählbar: 24 Stunden, 7 oder 30 Tage.
 
-Der Tab zeigt:
+Der Bereich zeigt:
 
 - **Zusammenfassung:** Anfragen, Besucher, Fehler, Erfolgsquote, Datenvolumen und Antwortzeit.
-- **Anfragen im Verlauf:** ein Säulendiagramm, bei 24 Stunden je Stunde, bei 7 und 30 Tagen je Tag. Zeitabschnitte ohne Zugriffe erscheinen als leere Säule, damit der Verlauf nicht gestaucht wird. Die Zeiten sind in UTC. Fährt man mit der Maus über eine Säule, erscheint der genaue Wert. Unter „Verlauf als Tabelle“ stehen dieselben Werte als Text.
+- **Anfragen im Verlauf:** ein Säulendiagramm, bei 24 Stunden je Stunde, bei 7 und 30 Tagen je Tag. Zeitabschnitte ohne Zugriffe erscheinen als leere Säule, damit der Verlauf nicht gestaucht wird. Die Zeiten sind in UTC. Fährt man mit der Maus über eine Säule, erscheint der genaue Wert. Der höchste Wert ist dunkel hervorgehoben und beschriftet. Unter „Verlauf als Tabelle“ stehen dieselben Werte als Text.
 - **Häufigste Seiten:** Adressen mit `/` am Ende, mit `.html` oder `.htm` oder ohne Dateiendung, nur erfolgreiche Aufrufe (Status 200).
 - **Häufigste Dateien:** alle anderen Adressen, zum Beispiel Bilder, Stylesheets, Skripte, PDFs und `favicon.ico`, ebenfalls nur Status 200.
 - **404-Fehler:** die häufigsten Adressen, die nicht gefunden wurden, Seiten und Dateien zusammen.
@@ -41,7 +41,7 @@ Jede Liste zeigt höchstens zehn Einträge. LogLynx unterscheidet Seiten und Dat
 
 Die Statuslisten brauchen eine Erweiterung von LogLynx: Der Endpunkt `stats/top/paths` versteht dort die Parameter `status` (zum Beispiel `200`, `404` oder `5xx`) und `by_status=true` (eine Zeile je Pfad und Statuscode, mit `status_code`). Das Original-Image `k0lin/loglynx` kennt diese Parameter noch nicht und ignoriert sie. Der Compose-Stack nutzt deshalb standardmäßig das Image `swarnat/loglynx:latest`. Ein anderes Image lässt sich über `STATICHUB_LOGLYNX_IMAGE` in `.env` setzen.
 
-Läuft ein LogLynx ohne Statusfilter, erkennt StaticHub das an den fehlenden Statuscodes in der Antwort. Der Tab zeigt dann Seiten und Dateien wie früher mit allen Aufrufen, blendet die Listen „404-Fehler“ und „Serverfehler“ aus und weist darauf hin. Falsche Zahlen entstehen nicht.
+Läuft ein LogLynx ohne Statusfilter, erkennt StaticHub das an den fehlenden Statuscodes in der Antwort. Der Bereich zeigt dann Seiten und Dateien wie früher mit allen Aufrufen, blendet die Listen „404-Fehler“ und „Serverfehler“ aus und weist darauf hin. Falsche Zahlen entstehen nicht.
 
 - Django prüft das Recht vor **jeder** Abfrage, auch bevor der Cache gefragt wird.
 - Der Hostname kommt aus der geprüften Domain, nie aus dem Browser. Der Browser kann nur den Zeitraum aus einer festen Liste wählen, aber keine Ziel-Hosts, API-Pfade oder Filter vorgeben.

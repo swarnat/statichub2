@@ -1,10 +1,16 @@
 # Benutzerportal
 
-Die [Dienstauswahl](setup.md#dienste-auswahlen) bestimmt, welche Tabs und Rechte verfügbar sind. Ausgeblendete Rechte bleiben beim Speichern erhalten. Auch Plattform-Admins können deaktivierte Bereiche nicht über direkte Links aufrufen.
+Die [Dienstauswahl](setup.md#dienste-auswahlen) bestimmt, welche Bereiche und Rechte verfügbar sind. Ausgeblendete Rechte bleiben beim Speichern erhalten. Auch Plattform-Admins können deaktivierte Bereiche nicht über direkte Links aufrufen.
 
 Unter **Datenquellen** verwaltest du mit dem Recht „Funktionen konfigurieren“ die [zeitgesteuerten Abrufe](datenquellen.md). Die automatische Live-Schaltung im Freigabemodus erfordert zusätzlich das Freigaberecht.
 
 Das Portal ist die Oberfläche für Benutzer und Admins und funktioniert auch ohne Zugang zum Django-Admin. Es läuft auf dem Admin-Host unter `/`. Die Oberfläche arbeitet mit HTMX: Teilbereiche werden ohne Seitenwechsel aktualisiert, alle Aktionen funktionieren aber auch ohne JavaScript.
+
+## Aufbau
+
+Links steht die Seitenleiste. Oben führt sie zur Domainliste und für Plattform-Admins zum **Django-Admin** sowie, falls eingerichtet, zu den **Knoten**. Öffnest du eine Domain, erscheinen darunter ihre Bereiche, zum Beispiel **Revisionen**, **Vorschau und Freigabe**, **KI-Editor** und **Statistik**. Du siehst nur Bereiche, für die du Rechte hast. Auf schmalen Bildschirmen steht die Leiste oben und lässt sich seitlich wischen.
+
+Ein hochgeladener Stand, der noch nicht live ist, heißt im Portal **Entwurf**. Andere Seiten dieser Dokumentation und die API nennen ihn **Draft**. Gemeint ist dasselbe.
 
 ## Anmeldung und Sichtbarkeit
 
@@ -23,7 +29,7 @@ Alle Prüfungen laufen serverseitig am konkreten Objekt. Ein ausgeblendeter Knop
 
 ## KI-Editor
 
-Bei aktiviertem Editor und dem Recht **Website-Quellen bearbeiten** erscheint der Reiter **KI-Editor**. Fehlt die Seitenliste, muss ein Plattform-Admin den [Git-Lesezugriff prüfen](editor.md#git-lesezugriff-prufen).
+Bei aktiviertem Editor und dem Recht **Website-Quellen bearbeiten** erscheint in der Seitenleiste **KI-Editor**. Fehlt die Seitenliste, muss ein Plattform-Admin den [Git-Lesezugriff prüfen](editor.md#git-lesezugriff-prufen).
 
 Bei [Hugo-Projekten](editor.md#hugo-projekte) entspricht die ausgewählte URL der zugehörigen Inhaltsdatei. Prüfe nach der Bearbeitung den Quellvergleich und die erzeugten Seiten.
 
@@ -37,7 +43,7 @@ Bei aktiviertem Vision-Modell kannst du unter **Referenzbilder · nur als Vorlag
 
 Ist ein Bildprofil mit freiem Kontingent eingerichtet, kannst du [ein Bild generieren lassen](editor.md#bilder-generieren). Bei aktiviertem Bildschalter kann die KI auch während der Bearbeitung selbstständig kostenpflichtige Bilder innerhalb des Kontingents anfordern.
 
-Nach dem Start läuft die Bearbeitung im Hintergrund. Im Verlauf stehen Nachrichten der KI links in Blau und deine rechts in Grau, beginnend mit deinem Auftrag. Antworten der KI erscheinen formatiert, etwa mit Listen, Tabellen und Codeblöcken. HTML in einer Antwort bleibt als Text sichtbar, Bilder werden nicht geladen. Beantworte Rückfragen. Die KI darf [alle Projektdateien](editor.md#was-die-ki-bearbeiten-darf) ändern und meldet sich nur, wenn eine Angabe fehlt oder das Theme angepasst werden müsste. Ist die KI mit deinem Auftrag durch, steht unter dem Dialog **Ich bin fertig** mit dem Stand der Browserprüfung. Darunter kannst du weitere Änderungen beauftragen. Prüfe anschließend den Abschnitt **Vorher und Nachher**. Der Vergleich zeigt Vorher und Nachher als Slider oder nebeneinander. Über **Weitere Änderung** kannst du Korrekturen anfordern. **Dialog und Vorschläge verwerfen** behält den Auftragsentwurf und seine Medien.
+Nach dem Start läuft die Bearbeitung im Hintergrund. Im Verlauf stehen Nachrichten der KI links in Weiß und deine rechts in Grün, beginnend mit deinem Auftrag. Antworten der KI erscheinen formatiert, etwa mit Listen, Tabellen und Codeblöcken. HTML in einer Antwort bleibt als Text sichtbar, Bilder werden nicht geladen. Beantworte Rückfragen. Die KI darf [alle Projektdateien](editor.md#was-die-ki-bearbeiten-darf) ändern und meldet sich nur, wenn eine Angabe fehlt oder das Theme angepasst werden müsste. Ist die KI mit deinem Auftrag durch, steht unter dem Dialog **Ich bin fertig** mit dem Stand der Browserprüfung. Darunter kannst du weitere Änderungen beauftragen. Prüfe anschließend den Abschnitt **Vorher und Nachher**. Der Vergleich zeigt Vorher und Nachher als Slider oder nebeneinander. **Geänderte Stelle** zeigt nur den Ausschnitt mit den Änderungen, **Ganze Seite** wieder die vollständige Aufnahme. Über **Weitere Änderung** kannst du Korrekturen anfordern. **Dialog und Vorschläge verwerfen** behält den Auftragsentwurf und seine Medien.
 
 Öffne bei Interesse **KI-Protokoll**. Dort steht Schritt für Schritt, was die KI gelesen, gesucht und geändert hat, mit gekürzten Antworten. Das Portal aktualisiert die Einträge während der Bearbeitung. Unter **Details anzeigen** findest du die einzelnen Messwerte. Über den JSON-Download kannst du [das Protokoll](editor.md#ki-protokoll) sichern, bevor du den Dialog verwirfst.
 
@@ -45,15 +51,15 @@ Bei **Pausiert · Aufruflimit erreicht** ist der Arbeitsstand gespeichert. Mit *
 
 Bei einer fehlgeschlagenen Bearbeitung wiederholt **Erneut versuchen** die letzte Eingabe. Dialog, Anhänge und gespeicherte Vorschläge bleiben erhalten. Bei einem Kontextfehler prüfe zuerst mit dem Admin die [Einstellungen des Textprofils](editor.md#bearbeitung-wiederholen). Weitere Aufrufe können Kosten verursachen.
 
-Mit beiden Editorrechten klickst du nach der Prüfung auf **Änderungen übernehmen**. Mehr ist nicht nötig, ein Zugang zum Git-Anbieter auch nicht. Prüfe vorher alle Medien und Auswirkungen auf weitere Seiten. Das Portal zeigt den Fortschritt und meldet, sobald die Änderungen live sind oder als Entwurf zur Freigabe bereitliegen. Danach beginnst du mit **Neue Bearbeitung starten** den nächsten Auftrag. Meldungen und ihre Bedeutung stehen unter [Git-Übernahme](editor.md#git-ubernahme).
+Mit beiden Editorrechten klickst du nach der Prüfung auf **Änderungen übernehmen**, oben auf der Seite oder unter dem Vergleich. Mehr ist nicht nötig, ein Zugang zum Git-Anbieter auch nicht. Prüfe vorher alle Medien und Auswirkungen auf weitere Seiten. Das Portal zeigt den Fortschritt und meldet, sobald die Änderungen live sind oder als Entwurf zur Freigabe bereitliegen. Danach beginnst du mit **Neue Bearbeitung starten** den nächsten Auftrag. Meldungen und ihre Bedeutung stehen unter [Git-Übernahme](editor.md#git-ubernahme).
 
 ## Vorschau öffnen
 
-Bei einem aktiven Draft zeigt die Domainansicht die [Vorschau-Zugangsdaten](freigabe.md#zugriffsschutz-der-vorschau) für Mitglieder mit Freigaberecht und Plattform-Admins. Externe Prüfer erhalten dieselbe Adresse mit eigenem, einzeln widerrufbarem Gastpasswort.
+Bei einem aktiven Entwurf zeigen **Revisionen** und **Vorschau und Freigabe** die [Vorschau-Zugangsdaten](freigabe.md#zugriffsschutz-der-vorschau) für Mitglieder mit Freigaberecht und Plattform-Admins. Das Passwort ist verdeckt: **Anzeigen** blendet es ein, **Kopieren** legt es in die Zwischenablage. Liegt ein [visueller Review](review.md) des Entwurfs vor, steht daneben die Aufnahme der Startseite. Externe Prüfer erhalten dieselbe Adresse mit eigenem, einzeln widerrufbarem Gastpasswort.
 
 ## Revisionen und Rollback
 
-Die Revisionsliste zeigt pro Revision den Stand: **live**, **draft**, **früher live** oder **ersetzt**. „Live schalten“ aktiviert eine früher veröffentlichte Revision ohne Neubau, nach Rückfrage. Darunter steht der Verlauf der letzten Ereignisse (Upload, Rollback, Wiederherstellung) mit Urheber.
+Die Revisionsliste zeigt pro Revision den Stand: **Live**, **Entwurf**, **früher live** oder **ersetzt**. Die Spalte **Differenz** nennt, wie viele Dateien mehr oder weniger als in der vorigen Revision enthalten sind. „Live schalten“ aktiviert eine früher veröffentlichte Revision ohne Neubau, nach Rückfrage. Unter **Ereignisse** stehen die letzten Vorgänge (Upload, Rollback, Wiederherstellung) mit Urheber.
 
 ## Deploy-Tokens
 

@@ -23,7 +23,7 @@
   {% endif %}
   {% if publication.retry and can_publish %}
     <form method="post"
-          class="stack"
+          class="inline"
           action="{{ editor_url }}"
           hx-post="{{ editor_url }}"
           hx-target="#domain-content"

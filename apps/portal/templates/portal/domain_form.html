@@ -1,19 +1,18 @@
 {% extends "portal/base.html" %}
 {% block title %}Domain anlegen – StaticHub{% endblock %}
 {% block content %}
-  <h1>Domain anlegen</h1>
-  <form method="post" class="stack narrow">
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    {% for field in form %}
-      <p>
-        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
-        {% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}
-        {{ field.errors }}
-      </p>
-    {% endfor %}
-    <button type="submit">Anlegen</button>
-    <a href="{% url 'portal:dashboard' %}">Abbrechen</a>
-  </form>
+  <div class="body">
+    <header class="head">
+      <h1>Domain anlegen</h1>
+    </header>
+    <form method="post" class="card stack login">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% include "portal/_fields.html" %}
+      <div class="actions">
+        <button type="submit">Anlegen</button>
+        <a class="button secondary" href="{% url 'portal:dashboard' %}">Abbrechen</a>
+      </div>
+    </form>
+  </div>
 {% endblock %}

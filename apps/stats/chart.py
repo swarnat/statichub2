@@ -30,6 +30,7 @@ class Bar:
     path: str
     tooltip: str
     value: int
+    top: bool = False
 
 
 @dataclass(frozen=True)
@@ -113,7 +114,7 @@ def build_chart(rows: list[dict[str, Any]]) -> Chart | None:
         top = chart.baseline - plot_height * value / top_value
         path = _column(x, bar_width, top, chart.baseline) if value else ""
         tooltip = f"{row['label']}: {format_number(value)} Anfragen"
-        chart.bars.append(Bar(x, bar_width, slot_x, slot, path, tooltip, value))
+        chart.bars.append(Bar(x, bar_width, slot_x, slot, path, tooltip, value, i == peak_index))
         if i % every == 0:
             chart.x_labels.append(XLabel(slot_x + slot / 2, str(row.get("tick", row["label"]))))
         if i == peak_index:

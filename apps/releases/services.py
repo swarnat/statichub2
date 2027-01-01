@@ -439,10 +439,10 @@ def approve_draft(
     with transaction.atomic():
         locked = Domain.objects.select_for_update().get(pk=domain.pk)
         if locked.draft_revision_id is None:
-            raise NoDraftError("Es gibt keinen aktiven Draft.")
+            raise NoDraftError("Es gibt keinen aktiven Entwurf.")
         if locked.draft_revision_id != draft.pk:
             raise StaleReviewError(
-                "Der Draft wurde inzwischen ersetzt. Bitte den neuen Stand prüfen."
+                "Der Entwurf wurde inzwischen ersetzt. Bitte den neuen Stand prüfen."
             )
         if locked.live_revision_id != (baseline.pk if baseline else None):
             raise StaleReviewError(
@@ -464,9 +464,9 @@ def discard_draft(user: User, domain: Domain, draft: Revision) -> Revision:
     with transaction.atomic():
         locked = Domain.objects.select_for_update().get(pk=domain.pk)
         if locked.draft_revision_id is None:
-            raise NoDraftError("Es gibt keinen aktiven Draft.")
+            raise NoDraftError("Es gibt keinen aktiven Entwurf.")
         if locked.draft_revision_id != draft.pk:
-            raise StaleReviewError("Der Draft wurde inzwischen ersetzt.")
+            raise StaleReviewError("Der Entwurf wurde inzwischen ersetzt.")
         locked.draft_revision = None
         locked.save(update_fields=["draft_revision"])
         ReleaseEvent.objects.create(

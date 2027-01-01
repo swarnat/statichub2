@@ -14,7 +14,7 @@ def review_gate(domain: Domain, draft: Revision, baseline: Revision | None) -> l
         return []
     job = ReviewJob.objects.filter(domain=domain, draft=draft, baseline=baseline).first()
     if job is None:
-        return ["Für diese Kombination aus Draft und Live-Stand liegt kein Review vor."]
+        return ["Für diese Kombination aus Entwurf und Live-Stand liegt kein Review vor."]
     if job.status == ReviewJob.Status.FAILED:
         return [f"Der Review ist fehlgeschlagen: {job.error[:200]}"]
     if job.status != ReviewJob.Status.DONE:

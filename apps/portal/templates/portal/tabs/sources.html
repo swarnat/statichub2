@@ -1,75 +1,92 @@
 <div id="domain-content">
   {% include "portal/_domain_header.html" %}
-  <h2>Datenquellen</h2>
-  <p>Prüfe Ziel, Parameter, Felder und Secret-Namen vor der Freigabe. Hinterlege das angegebene Produktions-Secret unter <a href="{% url 'portal:functions' domain.uuid %}">Funktionen</a>. Wiederhole anschließend den Upload.</p>
-  {% url 'portal:sources' domain.uuid as action_url %}
-  {% if can_review and domain.mode == "approval" %}
-    <form method="post"
-          action="{{ action_url }}"
-          hx-post="{{ action_url }}"
-          hx-target="#domain-content">
-      {% csrf_token %}
-      <label><input type="checkbox"
-                    name="enabled"
-                    {% if schedule.automatic %}checked{% endif %}> Reine Datenänderungen automatisch live schalten</label>
-      <button name="action" value="automatic">Speichern</button>
-    </form>
-  {% endif %}
-  {% if schedule.paused %}
-    <form method="post"
-          action="{{ action_url }}"
-          hx-post="{{ action_url }}"
-          hx-target="#domain-content">
-      {% csrf_token %}
-      <p>Nach Rollback pausiert.</p>
-      <button name="action" value="restart">Aktualisierungen fortsetzen</button>
-    </form>
-  {% endif %}
-  <section aria-live="polite">
-    {% for source in sources %}
-      <h3>{{ source.name }} · {{ source.config.interval }}</h3>
-      <p>
-        {% if not source.approved %}
-          Freigabe erforderlich
-        {% elif not source.active %}
-          Freigegeben, nicht live
-        {% elif source.paused or schedule.paused %}
-          Pausiert
-        {% elif source.failures %}
-          Fehler · {{ source.history.0.message }}
-        {% else %}
-          Aktiv
-        {% endif %}
-        · Letzter Erfolg {{ source.success|default:"–" }}
-        {% if source.active %}· Nächster Abruf {{ source.next_run }}{% endif %}
-      </p>
-      <pre>{{ source.config }}</pre>
+  <div class="body">
+    <header class="head">
+      <div>
+        <h1>Datenquellen</h1>
+      </div>
+    </header>
+    {% include "portal/_messages.html" %}
+    <p class="msg">Prüfe Ziel, Parameter, Felder und Secret-Namen vor der Freigabe. Hinterlege das angegebene Produktions-Secret unter <a href="{% url 'portal:functions' domain.uuid %}">Funktionen</a>. Wiederhole anschließend den Upload.</p>
+    {% url 'portal:sources' domain.uuid as action_url %}
+    {% if can_review and domain.mode == "approval" %}
       <form method="post"
+            class="card stack"
             action="{{ action_url }}"
             hx-post="{{ action_url }}"
             hx-target="#domain-content">
         {% csrf_token %}
-        <input type="hidden" name="source" value="{{ source.pk }}">
-        {% if not source.approved %}
-          <button name="action" value="approve">Quelle freigeben</button>
-        {% elif source.paused %}
-          <button name="action" value="resume">Fortsetzen</button>
-        {% else %}
-          {% if source.active and not schedule.paused %}
-            <button name="action" value="refresh">Jetzt aktualisieren</button>
-          {% endif %}
-          <button name="action" value="pause">Pausieren</button>
-        {% endif %}
+        <label class="check"><input type="checkbox"
+                                    name="enabled"
+                                    {% if schedule.automatic %}checked{% endif %}> Reine Datenänderungen automatisch live schalten</label>
+        <button type="submit" name="action" value="automatic">Speichern</button>
       </form>
-      <details>
-        <summary>Ergebnis und letzte Abrufe</summary>
-        <pre>{{ source.values|default_if_none:"Noch keine Daten" }}</pre>
-        <ul>
-          {% for item in source.history %}<li>{{ item.time }} · {{ item.message }}</li>{% endfor %}
-        </ul>
-      </details>
-    {% empty %}
-      <p>Noch keine Datenquellen im Upload.</p>
-    {% endfor %}
-  </section>
+    {% endif %}
+    {% if schedule.paused %}
+      <form method="post"
+            class="card stack"
+            action="{{ action_url }}"
+            hx-post="{{ action_url }}"
+            hx-target="#domain-content">
+        {% csrf_token %}
+        <p>Nach Rollback pausiert.</p>
+        <button type="submit" name="action" value="restart">Aktualisierungen fortsetzen</button>
+      </form>
+    {% endif %}
+    <section class="wide" aria-live="polite">
+      {% for source in sources %}
+        <article class="card">
+          <div class="group-head">
+            <h2>{{ source.name }}</h2>
+            <span class="muted">{{ source.config.interval }}</span>
+          </div>
+          <p>
+            {% if not source.approved %}
+              Freigabe erforderlich
+            {% elif not source.active %}
+              Freigegeben, nicht live
+            {% elif source.paused or schedule.paused %}
+              Pausiert
+            {% elif source.failures %}
+              Fehler · {{ source.history.0.message }}
+            {% else %}
+              Aktiv
+            {% endif %}
+            · Letzter Erfolg {{ source.success|default:"–" }}
+            {% if source.active %}· Nächster Abruf {{ source.next_run }}{% endif %}
+          </p>
+          <pre class="raw">{{ source.config }}</pre>
+          <form method="post"
+                class="actions"
+                action="{{ action_url }}"
+                hx-post="{{ action_url }}"
+                hx-target="#domain-content">
+            {% csrf_token %}
+            <input type="hidden" name="source" value="{{ source.pk }}">
+            {% if not source.approved %}
+              <button type="submit" name="action" value="approve">Quelle freigeben</button>
+            {% elif source.paused %}
+              <button type="submit" name="action" value="resume">Fortsetzen</button>
+            {% else %}
+              {% if source.active and not schedule.paused %}
+                <button type="submit" name="action" value="refresh">Jetzt aktualisieren</button>
+              {% endif %}
+              <button type="submit" class="secondary" name="action" value="pause">Pausieren</button>
+            {% endif %}
+          </form>
+          <details>
+            <summary>Ergebnis und letzte Abrufe</summary>
+            <div class="group">
+              <pre class="raw">{{ source.values|default_if_none:"Noch keine Daten" }}</pre>
+              <ul>
+                {% for item in source.history %}<li>{{ item.time }} · {{ item.message }}</li>{% endfor %}
+              </ul>
+            </div>
+          </details>
+        </article>
+      {% empty %}
+        <p class="muted">Noch keine Datenquellen im Upload.</p>
+      {% endfor %}
+    </section>
+  </div>
 </div>

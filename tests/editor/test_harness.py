@@ -1122,7 +1122,7 @@ def test_checkpoint_resume_or_review(url, setup_run, site, client, data, finaliz
     assert "Hello" in calls[1]["messages"][-1]["content"]
     html = client.get(url).content.decode()
     assert "1 Datei geändert" in html
-    assert "Sitzung 2/2" in html
+    assert "2 von 2" in html
     assert 'value="resume"' not in html
     assert (
         "Aufruflimit der Sitzung"
@@ -1233,8 +1233,8 @@ def test_limit_warning_and_resume_guard(url, site, client, data):
     EditRun.objects.update(calls=80, turn_calls=80)
     html = client.get(url).content.decode()
     assert "80 %" in html
-    assert "80/100" in html
-    assert "80/500" in html
+    assert "80 von 100" in html
+    assert "80 von 500" in html
     assert (
         "Kein pausierter"
         in client.post(url, {"turn": run.turn, "action": "resume"}, follow=True).content.decode()
