@@ -63,11 +63,13 @@ def test_certificate_is_not_requested_while_switched_off(
 ) -> None:
     settings.NODES_ENABLED = nodes
     a, _ = domains
+    assert "skip_install_trust" not in render_caddyfile()
     a.certificate_enabled = False
     a.save()
     text = render_caddyfile()
     a_block = text.split("\na.example.de {")[1].split("\n}\n")[0]
     b_block = text.split("\nb.example.de {")[1].split("\n}\n")[0]
+    assert "\tskip_install_trust\n" in text
     assert "\ttls internal\n" in a_block
     assert "issuer acme" not in a_block
     assert "tls internal" not in b_block
@@ -225,6 +227,16 @@ def test_sync_command(
 def test_run_reports_missing_binary(settings: Any) -> None:
     with pytest.raises(caddy.CaddyError):
         caddy._run(["/nicht/vorhanden/caddy"])
+
+
+def test_run_keeps_caddy_keys_out_of_the_home_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Im Produktionsimage ist das Home-Verzeichnis für Django nicht beschreibbar."""
+    monkeypatch.setenv("XDG_DATA_HOME", "/nicht/vorhanden")
+    seen = tmp_path / "pfad"
+    caddy._run(["sh", "-c", f'touch "$XDG_DATA_HOME/key" && echo "$XDG_DATA_HOME" > {seen}'])
+    assert not Path(seen.read_text().strip()).exists()
 
 
 def test_run_reports_failure(tmp_path: Path) -> None:

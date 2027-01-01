@@ -20,10 +20,12 @@ import django, importlib.util, shutil
 django.setup()
 from django.conf import settings
 from apps.domains.models import Domain
-from apps.ops.caddy import render_caddyfile, RenderOptions
+from apps.ops.caddy import render_caddyfile, RenderOptions, validate
 assert all(importlib.util.find_spec(m) is None for m in ("PIL", "playwright", "pypdf"))
 assert not shutil.which("hugo")
-Domain.objects.create(hostname="shop.example.org")
+# Auch ohne angefordertes Zertifikat muss die Prüfung als Produktionsbenutzer gelingen.
+Domain.objects.create(hostname="shop.example.org", certificate_enabled=False)
+validate(render_caddyfile())
 settings.CADDY_CONFIG_PATH.write_text(render_caddyfile(RenderOptions(https=False)))
 PY
 compose up -d caddy

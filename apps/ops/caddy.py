@@ -49,8 +49,9 @@ def _global(opts: RenderOptions) -> str:
     lines = ["{"]
     if opts.https:
         lines.append(f"\temail {settings.ACME_EMAIL}")
-        # Die eigene Stelle dient nur Domains ohne angefordertes Zertifikat.
-        lines.append("\tskip_install_trust")
+        if Domain.objects.filter(certificate_enabled=False).exists():
+            # Caddys eigene Stelle gehört nicht in den Zertifikatsspeicher des Containers.
+            lines.append("\tskip_install_trust")
         if settings.ACME_DIRECTORY:
             lines.append(f"\tacme_ca {settings.ACME_DIRECTORY}")
         if settings.PREVIEW_TLS_MODE == "on_demand":
@@ -283,9 +284,17 @@ def _run(cmd: list[str]) -> None:
         for field in _DNS_FIELDS.get(settings.DNS_PROVIDER, ()):
             env[f"STATICHUB_DNS_{field.upper()}"] = "test"
     try:
-        result = subprocess.run(  # nosec B603  # noqa: S603
-            cmd, capture_output=True, text=True, timeout=_TIMEOUT, check=False, env=env
-        )
+        # Mit `tls internal` legt schon `validate` Schlüssel an. Das Home-Verzeichnis ist im
+        # Django-Container nicht beschreibbar, und gebraucht werden sie nur im Caddy-Container.
+        with tempfile.TemporaryDirectory() as data:
+            result = subprocess.run(  # nosec B603  # noqa: S603
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=_TIMEOUT,
+                check=False,
+                env={**env, "XDG_DATA_HOME": data},
+            )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise CaddyError(f"Caddy konnte nicht aufgerufen werden: {exc}") from exc
     if result.returncode != 0:
