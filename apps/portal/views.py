@@ -131,10 +131,14 @@ def _tab(
         "can_edit": has_domain_permission(user, domain, DomainPermission.EDIT_SOURCE)
         and SourceRepository.objects.filter(domain=domain, enabled=True).exists(),
     }
-    if tab in {"revisions", "preview"} and context["can_review"] and domain.draft_revision_id:
+    # Unter „Revisionen“ gehören die Zugangsdaten zur Karte des Entwurfs, in der Vorschau auch
+    # zum Live-Stand.
+    shown = domain.draft_revision_id or (tab == "preview" and domain.live_revision_id)
+    if tab in {"revisions", "preview"} and context["can_review"] and shown:
         context.update(
             preview_credentials=access.credentials(domain),
             preview_address=access.address(domain),
+            live_address=access.live_address(domain),
             cover=_cover(domain) if settings.FEATURES.review else None,
             no_store=True,
         )
@@ -148,6 +152,8 @@ def _tab(
 def _done(request: HttpRequest, domain: Domain, tab: str) -> HttpResponse:
     """Nach erfolgreicher Aktion: Fragment bei HTMX, sonst Redirect (Post/Redirect/Get)."""
     if is_htmx(request):
+        # Die Aktion kann Entwurf und Live-Stand gewechselt haben.
+        domain.refresh_from_db()
         return _render_tab(request, domain, tab)
     return redirect(f"portal:{tab}", domain_uuid=domain.uuid)
 
@@ -423,6 +429,7 @@ def _preview_context(domain: Domain) -> dict[str, Any]:
         "report": report,
         "links": active + ended,
         "preview_address": access.address(domain),
+        "live_address": access.live_address(domain),
         "link_form": ShareLinkForm(),
     }
 

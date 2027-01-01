@@ -171,7 +171,7 @@ def _register_revision(
     artifact: templates.Artifact,
     inputs: tuple[sources.Config, sources.Config],
 ) -> UploadResult:
-    report = analyze_site(artifact.path, {token.domain.hostname, token.domain.draft_hostname})
+    report = analyze_site(artifact.path, token.domain.own_hostnames)
     extracted = artifact.result
     job, archive_sha256 = archive.job, archive.digest
     with transaction.atomic():

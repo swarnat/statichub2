@@ -24,14 +24,14 @@ Ein Draft bleibt bis zur Freigabe privat. Mit der ersten Live-Schaltung ersetzt 
 |---|---|
 | Admin-Host | Reverse Proxy zu Django, `/static/` direkt aus dem Dateisystem, `/internal/*` ist gesperrt |
 | API-Host | `POST /api/v1/deployments/` und `GET /api/v1/deployments/<uuid>/` über `deploy-api` (Slim über `django`), alles andere ergibt 404 |
-| `*.<preview-domain>` | Reverse Proxy zu Django, das die Draft-Vorschau ausliefert, `/internal/*` gesperrt |
+| `*.<preview-domain>` | Reverse Proxy zu Django, das Draft und Live-Stand passwortgeschützt ausliefert, `/internal/*` gesperrt |
 | je Produktionsdomain | statische Auslieferung aus `domains/<uuid>/live`, `/api/*` bei aktivierten Funktionen per Reverse Proxy zu Django mit der Domain-Kennung, sonst 404 |
 
-Der Browser für Screenshots läuft intern ohne eigene DNS-Adresse. Auf öffentlichen Vorschauadressen prüft Django die Basic-Auth-Zugangsdaten für den aktiven Draft.
+Der Browser für Screenshots läuft intern ohne eigene DNS-Adresse. Auf öffentlichen Vorschauadressen prüft Django die Basic-Auth-Zugangsdaten für den aktiven Draft und den Live-Stand.
 
 ## DNS
 
-Für den Admin- und den API-Host sowie pro Produktionsdomain ein `A`/`AAAA`-Eintrag auf die VM. Für die öffentliche Draft-Vorschau brauchst du zusätzlich einen Wildcard-Eintrag.
+Für den Admin- und den API-Host sowie pro Produktionsdomain ein `A`/`AAAA`-Eintrag auf die VM. Für die Vorschauadressen von Draft und Live-Stand brauchst du zusätzlich einen Wildcard-Eintrag.
 
 ```text
 *.preview.example.net.   IN  A   203.0.113.10
@@ -45,20 +45,20 @@ Neue Produktionsdomains müssen vor der Auslieferung im Portal registriert sein,
 - **Domain zeigt noch auf einen anderen Server:** Schalte die Anforderung für diese Domain aus, siehe [Website vor der DNS-Umstellung aufbauen](#website-vor-der-dns-umstellung-aufbauen).
 - **Mit Auslieferungsknoten:** Der Master bestellt die Zertifikate der Produktionsdomains ausschließlich über HTTP-01 und verteilt sie. Siehe [Auslieferungsknoten](knoten.md#zertifikate).
 - **Preview-Hosts:** Standardmäßig nutzt Caddy On-Demand-TLS. Vor jeder Zertifikatsanfrage fragt Caddy den internen Endpunkt `/internal/tls/ask`. Django antwortet nur für registrierte Hosts mit 200, für alles andere mit 404. Der Endpunkt verlangt zusätzlich das Token aus `STATICHUB_INTERNAL_TOKEN` und ist öffentlich über Caddy nicht erreichbar. Caddy fragt direkt bei `STATICHUB_UPSTREAM` (im Compose-Betrieb `django:8000`) per HTTP an. Django erlaubt diesen Host deshalb automatisch und leitet diese eine Abfrage nicht auf HTTPS um.
-- **Wildcard für Vorschauen:** Mit dem optionalen DNS-Modus verwaltet Caddy ein Zertifikat für alle direkten Subdomains der Vorschau. Die Konfiguration der anderen Websites bleibt unverändert. Unbekannte Draft-Adressen werden weiterhin von Django abgewiesen.
+- **Wildcard für Vorschauen:** Mit dem optionalen DNS-Modus verwaltet Caddy ein Zertifikat für alle direkten Subdomains der Vorschau. Die Konfiguration der anderen Websites bleibt unverändert. Unbekannte Vorschauadressen werden weiterhin von Django abgewiesen.
 
 ### Website vor der DNS-Umstellung aufbauen
 
 Zeigt eine Produktionsdomain noch auf den bisherigen Server, kann Let's Encrypt sie nicht prüfen. Caddy versucht es trotzdem immer wieder und kann dabei die Limits von Let's Encrypt erreichen.
 
 1. Entferne beim Anlegen der Domain den Haken bei **HTTPS-Zertifikat anfordern**. Bei einer bestehenden Domain findest du ihn als Plattform-Admin unter **Einstellungen**. Laufende Versuche enden sofort. Im Kopf der Domain steht dann **Zertifikat aus**.
-2. Baue die Website auf und prüfe Entwürfe über die Vorschauadresse. Sie hat ein eigenes Zertifikat und ist von der Einstellung nicht betroffen.
+2. Baue die Website auf. Entwürfe und den [Live-Stand](freigabe.md#live-stand-ansehen) öffnest du über ihre Vorschauadressen. Diese haben eigene Zertifikate und sind von der Einstellung nicht betroffen.
 3. Stelle den DNS-Eintrag auf StaticHub um und warte, bis die bisherige Gültigkeitsdauer (TTL) abgelaufen ist.
 4. Setze den Haken unter **Einstellungen** wieder. Caddy bestellt das Zertifikat sofort.
 
 Solange die Anforderung aus ist, verwendet Caddy für die Domain ein selbst ausgestelltes Zertifikat. Browser warnen davor. Schalte sie deshalb nicht für eine Website aus, die bereits über StaticHub erreichbar ist.
 
-Den Live-Stand kannst du vor der Umstellung so ansehen. `-k` übergeht die Zertifikatswarnung:
+Die Auslieferung durch Caddy selbst kannst du vor der Umstellung so prüfen. `-k` übergeht die Zertifikatswarnung:
 
 ```bash
 curl -k --resolve www.example.org:443:<IP-des-Servers> https://www.example.org/

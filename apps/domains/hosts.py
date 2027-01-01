@@ -6,12 +6,13 @@ from enum import StrEnum
 from django.conf import settings
 
 from .hostnames import normalize_hostname
-from .models import Domain
+from .models import Domain, draft_label_of
 
 
 class HostKind(StrEnum):
     PRODUCTION = "production"
     DRAFT = "draft"
+    LIVE_PREVIEW = "live_preview"
     ADMIN = "admin"
     API = "api"
 
@@ -38,6 +39,9 @@ def classify_host(raw_host: str) -> HostMatch | None:
     if host.endswith(base):
         label = host.removesuffix(base)
         domain = Domain.objects.filter(draft_label=label).first()
-        return HostMatch(HostKind.DRAFT, domain) if domain else None
+        if domain:
+            return HostMatch(HostKind.DRAFT, domain)
+        domain = Domain.objects.filter(draft_label=draft_label_of(label)).first()
+        return HostMatch(HostKind.LIVE_PREVIEW, domain) if domain else None
     domain = Domain.objects.filter(hostname=host).first()
     return HostMatch(HostKind.PRODUCTION, domain) if domain else None

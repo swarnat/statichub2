@@ -251,3 +251,53 @@ def test_basic_is_scoped(client: Client, domain: Domain, reviewer: Any) -> None:
     client.cookies["statichub_preview"] = plain
     assert get(client, domain, f"/__share/{plain}/").status_code == 401
     assert get(client, domain, "/api/example").status_code == 401
+
+
+# --- Live-Stand -----------------------------------------------------------------
+
+
+def get_live(client: Client, domain: Domain, path: str = "/") -> Any:
+    return client.get(path, headers={"Host": domain.live_preview_hostname})
+
+
+def test_live_address_follows_the_live_revision(
+    client: Client, domain: Domain, reviewer: Any
+) -> None:
+    assert domain.live_preview_hostname == domain.draft_hostname.replace("d-", "l-", 1)
+    first = upload(domain, b"<h1>Eins</h1>")
+    notice = get_live(client, domain)
+    assert notice.status_code == 200
+    assert "noch nicht veröffentlicht" in notice.content.decode()
+    approve_draft(reviewer, domain, first, None)
+    upload(domain, b"<h1>Zwei</h1>")
+    access = credentials(domain)
+    client.defaults["HTTP_AUTHORIZATION"] = basic(access.password, access.username)
+    live = get_live(client, domain)
+    assert b"<h1>Eins</h1>" in b"".join(live.streaming_content)
+    assert live["X-Robots-Tag"] == "noindex, nofollow"
+    assert live["Cache-Control"] == "no-store"
+    assert b"<h1>Zwei</h1>" in b"".join(get(client, domain).streaming_content)
+
+
+def test_live_address_needs_the_credentials_of_this_domain(
+    client: Client, domain: Domain, reviewer: Any
+) -> None:
+    approve_draft(reviewer, domain, upload(domain, b"<h1>Live</h1>"), None)
+    locked = get_live(client, domain)
+    assert locked.status_code == 401
+    assert "Live" not in locked.content.decode()
+    assert get_live(client, domain, "/kontakt/").status_code == 401
+    assert get_live(client, domain, "/api/contact").status_code == 401
+    client.force_login(reviewer)
+    assert get_live(client, domain).status_code == 401
+
+    link, plain = create_link(reviewer, domain, "Kunde", None)
+    guest = Client(HTTP_AUTHORIZATION=basic(plain))
+    assert get_live(guest, domain).status_code == 200
+    revoke_link(reviewer, domain, link)
+    assert get_live(guest, domain).status_code == 401
+
+    other = Domain.objects.create(hostname="b.example.de")
+    foreign = credentials(other)
+    stranger = Client(HTTP_AUTHORIZATION=basic(foreign.password, foreign.username))
+    assert get_live(stranger, domain).status_code == 401

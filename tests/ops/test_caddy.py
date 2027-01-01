@@ -105,6 +105,8 @@ def test_tls_ask(client: Client, domains: tuple[Domain, Domain], settings: Any) 
     assert client.get("/internal/tls/ask", {**ok, "domain": "a.example.de"}).status_code == 200
     assert client.get("/internal/tls/ask", {**ok, "domain": "A.Example.DE"}).status_code == 200
     assert client.get("/internal/tls/ask", {**ok, "domain": a.draft_hostname}).status_code == 200
+    live = {**ok, "domain": a.live_preview_hostname}
+    assert client.get("/internal/tls/ask", live).status_code == 200
     assert client.get("/internal/tls/ask", {**ok, "domain": "admin.example.net"}).status_code == 200
     assert client.get("/internal/tls/ask", {**ok, "domain": "fremd.example.org"}).status_code == 404
     assert (
@@ -135,6 +137,11 @@ def test_classify_host(domains: tuple[Domain, Domain]) -> None:
     draft = classify_host(a.draft_hostname)
     assert draft is not None
     assert draft.kind == HostKind.DRAFT
+    live = classify_host(a.live_preview_hostname)
+    assert live is not None
+    assert (live.kind, live.domain) == (HostKind.LIVE_PREVIEW, a)
+    assert classify_host("l-nope12.preview.example.net") is None
+    assert classify_host("l-.preview.example.net") is None
     assert classify_host("review.example.net") is None
     assert classify_host("api.example.net").kind == HostKind.API  # type: ignore[union-attr]
     assert classify_host("a b") is None

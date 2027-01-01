@@ -55,6 +55,8 @@ Mit beiden Editorrechten klickst du nach der Prüfung auf **Änderungen überneh
 
 ## Vorschau öffnen
 
+Unter **Vorschau und Freigabe** findest du die Adressen für den Entwurf und den [Live-Stand](freigabe.md#live-stand-ansehen). Den Live-Stand kannst du dort auch ansehen, solange die Domain noch auf einen anderen Server zeigt.
+
 Bei einem aktiven Entwurf zeigen **Revisionen** und **Vorschau und Freigabe** die [Vorschau-Zugangsdaten](freigabe.md#zugriffsschutz-der-vorschau) für Mitglieder mit Freigaberecht und Plattform-Admins. Das Passwort ist verdeckt: **Anzeigen** blendet es ein, **Kopieren** legt es in die Zwischenablage. Liegt ein [visueller Review](review.md) des Entwurfs vor, steht daneben die Aufnahme der Startseite. Externe Prüfer erhalten dieselbe Adresse mit eigenem, einzeln widerrufbarem Gastpasswort.
 
 ## Revisionen und Rollback

@@ -1,6 +1,7 @@
 """Vorschau-Modi ohne Produktionsaktionen und der Import einer routes.yaml."""
 
 import io
+import json
 import smtplib
 from datetime import timedelta
 from typing import Any
@@ -42,8 +43,6 @@ def preview_client(approval: Domain, user: Any) -> Client:
 
 
 def post(client: Client, approval: Domain, path: str, data: Any, **extra: str) -> Any:
-    import json  # noqa: PLC0415
-
     headers = {**host(approval), "Origin": f"https://{approval.draft_hostname}", **extra}
     return client.post(path, json.dumps(data), content_type="application/json", headers=headers)
 
@@ -70,6 +69,28 @@ def test_preview_form_test_sends_no_production_mail(
 
     assert run_next_job() is False  # der Worker fasst Simulationen nie an
     assert response["X-Robots-Tag"] == "noindex, nofollow"
+
+
+def test_live_preview_form_sends_no_production_mail(
+    domain: Domain, admin_user: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def forbid(*_a: Any, **_k: Any) -> None:
+        raise AssertionError("In der Vorschau darf nichts versendet werden")
+
+    monkeypatch.setattr(smtplib, "SMTP", forbid)
+    mail_endpoint(admin_user, domain)
+    deploy(domain)  # Direktmodus: sofort live
+    host_name = domain.live_preview_hostname
+    response = preview_client(domain, admin_user).post(
+        "/api/contact",
+        json.dumps(GOOD),
+        content_type="application/json",
+        headers={"Host": host_name, "Origin": f"https://{host_name}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "simulated"
+    job = MailJob.objects.get()
+    assert (job.status, job.environment) == ("simulated", "preview")
 
 
 def test_preview_api_requires_a_share_link_and_own_origin(

@@ -14,6 +14,8 @@ from .hostnames import validate_production_hostname
 
 _DRAFT_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 _DRAFT_LABEL_LENGTH = 6
+_DRAFT_PREFIX = "d-"
+_LIVE_PREFIX = "l-"
 _PLAINTEXT_PREFIX = "sh_"
 _TOKEN_LOOKUP_LENGTH = 11
 
@@ -21,7 +23,14 @@ _TOKEN_LOOKUP_LENGTH = 11
 def generate_draft_label() -> str:
     """Zufälliges Label für die feste Draft-Subdomain, z. B. `d-k7m4qx`."""
     suffix = "".join(secrets.choice(_DRAFT_ALPHABET) for _ in range(_DRAFT_LABEL_LENGTH))
-    return f"d-{suffix}"
+    return f"{_DRAFT_PREFIX}{suffix}"
+
+
+def draft_label_of(label: str) -> str:
+    """Draft-Label zum Label einer Live-Vorschau, sonst leer."""
+    if not label.startswith(_LIVE_PREFIX):
+        return ""
+    return _DRAFT_PREFIX + label.removeprefix(_LIVE_PREFIX)
 
 
 def hash_token(plaintext: str) -> str:
@@ -71,6 +80,17 @@ class Domain(models.Model):
     def draft_hostname(self) -> str:
         """Feste Draft-Adresse dieser Domain."""
         return f"{self.draft_label}.{settings.PREVIEW_BASE_DOMAIN}"
+
+    @property
+    def live_preview_hostname(self) -> str:
+        """Feste Adresse des Live-Stands, auch wenn die Domain noch auf einen anderen Host zeigt."""
+        label = _LIVE_PREFIX + self.draft_label.removeprefix(_DRAFT_PREFIX)
+        return f"{label}.{settings.PREVIEW_BASE_DOMAIN}"
+
+    @property
+    def own_hostnames(self) -> set[str]:
+        """Alle Adressen, unter denen diese Website ausgeliefert wird."""
+        return {self.hostname, self.draft_hostname, self.live_preview_hostname}
 
     def clean(self) -> None:
         """Normalisiert den Hostnamen und prüft reservierte Hosts."""
