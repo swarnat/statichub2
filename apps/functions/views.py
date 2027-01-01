@@ -17,7 +17,7 @@ from apps.nodes.protocol import ANSWER_HEADER, NODE_HEADER, REVISION_HEADER, Pro
 from apps.nodes.sealing import MAX_ENTRY_BYTES, Envelope
 from apps.releases import storage
 from apps.releases.models import ReleaseEvent, Revision
-from apps.releases.services import PUBLICATIONS
+from apps.releases.services import PUBLICATIONS, live_revision_for
 from config.errorlog import log_failure
 
 from . import crypto, deferred, dispatch, http
@@ -30,14 +30,6 @@ _METHODS = ["GET", "POST"]
 
 def _reject(status: int, code: str, message: str) -> JsonResponse:
     return JsonResponse({"error": code, "message": message}, status=status)
-
-
-def live_revision_for(domain: Domain) -> Revision | None:
-    """Release-ID aus derselben Quelle wie die statischen Dateien: der Live-Zeiger."""
-    pointer = storage.read_live_pointer(domain.uuid)
-    if pointer is None:
-        return None
-    return Revision.objects.filter(domain=domain, uuid=pointer).first()
 
 
 # Kein Cookie-Login: Schutz sind Herkunftsprüfung und Zugriffsregel im Dispatcher.

@@ -15,6 +15,7 @@ from apps.domains.models import Domain
 from apps.releases import storage
 from apps.releases.models import Revision
 from apps.releases.serve import serve_revision_file
+from apps.releases.services import live_revision_for
 
 from .access import credentials
 from .services import lookup_link
@@ -46,10 +47,7 @@ class _Target(NamedTuple):
 
     domain: Domain
     live: bool
-
-    @property
-    def revision(self) -> Revision | None:
-        return self.domain.live_revision if self.live else self.domain.draft_revision
+    revision: Revision | None
 
 
 def _target_for_host(request: HttpRequest) -> _Target:
@@ -60,7 +58,11 @@ def _target_for_host(request: HttpRequest) -> _Target:
         or match.kind not in {HostKind.DRAFT, HostKind.LIVE_PREVIEW}
     ):
         raise Http404
-    return _Target(match.domain, live=match.kind == HostKind.LIVE_PREVIEW)
+    domain = match.domain
+    if match.kind == HostKind.LIVE_PREVIEW:
+        # Wie bei Caddy zählt der Live-Zeiger, auch wenn eine Veröffentlichung abgebrochen ist.
+        return _Target(domain, live=True, revision=live_revision_for(domain))
+    return _Target(domain, live=False, revision=domain.draft_revision)
 
 
 def _guest_access(domain: Domain, header: str) -> bool:

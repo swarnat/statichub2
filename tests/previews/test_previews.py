@@ -19,6 +19,7 @@ from apps.previews.services import (
     lookup_link,
     revoke_link,
 )
+from apps.releases import storage
 from apps.releases.models import Revision
 from apps.releases.services import UploadMeta, accept_upload, approve_draft, discard_draft
 from tests.previews.helpers import basic
@@ -277,6 +278,21 @@ def test_live_address_follows_the_live_revision(
     assert live["X-Robots-Tag"] == "noindex, nofollow"
     assert live["Cache-Control"] == "no-store"
     assert b"<h1>Zwei</h1>" in b"".join(get(client, domain).streaming_content)
+
+
+def test_live_address_uses_the_same_pointer_as_caddy(
+    client: Client, domain: Domain, reviewer: Any
+) -> None:
+    first = upload(domain, b"<h1>Eins</h1>")
+    approve_draft(reviewer, domain, first, None)
+    second = upload(domain, b"<h1>Zwei</h1>")
+    # Abbruch nach dem Umschalten der Dateien, bevor die Datenbank den neuen Stand kennt
+    storage.set_live_pointer(domain.uuid, second.uuid)
+    domain.refresh_from_db()
+    assert domain.live_revision == first
+    access = credentials(domain)
+    client.defaults["HTTP_AUTHORIZATION"] = basic(access.password, access.username)
+    assert b"<h1>Zwei</h1>" in b"".join(get_live(client, domain).streaming_content)
 
 
 def test_live_address_needs_the_credentials_of_this_domain(

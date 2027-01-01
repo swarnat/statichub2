@@ -430,6 +430,14 @@ def _extra_blockers(domain: Domain, draft: Revision, baseline: Revision | None) 
     return blockers
 
 
+def live_revision_for(domain: Domain) -> Revision | None:
+    """Release-ID aus derselben Quelle wie die statischen Dateien: der Live-Zeiger."""
+    pointer = storage.read_live_pointer(domain.uuid)
+    if pointer is None:
+        return None
+    return Revision.objects.filter(domain=domain, uuid=pointer).first()
+
+
 def approve_draft(
     user: User, domain: Domain, draft: Revision, baseline: Revision | None
 ) -> Revision:
