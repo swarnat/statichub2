@@ -428,3 +428,8 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [x] Schalter je Domain, auch beim Anlegen: ohne Anforderung stellt Caddy selbst ein Zertifikat aus, Knoten erhalten es nicht
 - [x] Mit echtem Caddy geprüft, dass das Ausschalten laufende Versuche beendet und das Einschalten sofort bestellt
 - [ ] Praktische Abnahme mit einer Domain, die noch auf einen anderen Server zeigt
+
+## Vorschauadresse für den Live-Stand
+
+- [x] Zweite feste Adresse je Domain mit denselben Zugängen, Funktionen nur simuliert, im Portal unter „Vorschau und Freigabe“
+- [ ] Praktische Abnahme mit einer Domain, die noch auf einen anderen Server zeigt

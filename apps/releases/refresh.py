@@ -137,7 +137,7 @@ def execute(source: DataSource, base: Revision) -> None:
     if pending or sources.digest(values) != previous:
         with storage.staging_dir() as staging:
             artifact = rebuild(base, values, staging)
-            report = analyze_site(artifact.path, {base.domain.hostname, base.domain.draft_hostname})
+            report = analyze_site(artifact.path, base.domain.own_hostnames)
     with transaction.atomic():
         domain = current(source, base)
         if domain:

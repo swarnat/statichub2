@@ -310,3 +310,24 @@ def test_renew_preview_password_requires_review_right(domain: Domain) -> None:
     client.force_login(admin)
     assert client.get(url(domain, "password/renew/")).status_code == 405
     assert client.post(url(domain, "password/renew/")).status_code == 302
+
+
+def test_live_address_appears_after_approval(
+    domain: Domain, reviewer_client: tuple[Client, Any]
+) -> None:
+    client, _ = reviewer_client
+    draft = upload(domain, b"<h1>Live</h1>")
+    assert "Live-Stand öffnen" not in client.get(url(domain)).content.decode()
+    approved = client.post(
+        url(domain, "approve/"), {"draft": str(draft.uuid), "baseline": ""}, headers=HX
+    )
+    # Schon die Antwort auf die Freigabe nennt den neuen Stand, nicht erst das nächste Laden.
+    for response in (approved, client.get(url(domain))):
+        body = response.content.decode()
+        assert f'href="https://{domain.live_preview_hostname}/"' in body
+        assert "Live-Stand öffnen" in body
+        assert "Vorschau öffnen" not in body
+        assert credentials(domain).password in body
+        assert response["Cache-Control"] == "no-store"
+    revisions = client.get(f"/domains/{domain.uuid}/").content.decode()
+    assert credentials(domain).password not in revisions

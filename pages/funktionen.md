@@ -127,7 +127,7 @@ uv run python -c "from apps.functions.crypto import generate_key; print(generate
 
 ## Vorschau
 
-In der Draft-Vorschau gelten die Konfiguration des Drafts und die Umgebung „Vorschau“. Es passiert nichts Schreibendes in Produktion:
+In der Draft-Vorschau gelten die Konfiguration des Drafts und die Umgebung „Vorschau“. Die [Vorschauadresse des Live-Stands](freigabe.md#live-stand-ansehen) verwendet die Konfiguration der Live-Revision, ebenfalls in der Umgebung „Vorschau“. Es passiert nichts Schreibendes in Produktion:
 
 | Funktionstyp | Verhalten in der Vorschau |
 |---|---|

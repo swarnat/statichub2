@@ -33,6 +33,14 @@ def credentials(domain: Domain) -> Credentials:
     return Credentials("preview", password)
 
 
-def address(domain: Domain) -> str:
+def _address(hostname: str) -> str:
     port = f":{settings.PREVIEW_PORT}" if settings.PREVIEW_PORT else ""
-    return f"{settings.PREVIEW_SCHEME}://{domain.draft_hostname}{port}/"
+    return f"{settings.PREVIEW_SCHEME}://{hostname}{port}/"
+
+
+def address(domain: Domain) -> str:
+    return _address(domain.draft_hostname)
+
+
+def live_address(domain: Domain) -> str:
+    return _address(domain.live_preview_hostname)

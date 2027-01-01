@@ -40,7 +40,8 @@
     {% if guest_password %}
       <div class="secret" role="alert" hx-history="false">
         <p><strong>Gastzugang jetzt kopieren. Das Passwort wird nicht noch einmal angezeigt.</strong></p>
-        <p>Adresse <code>{{ preview_address }}</code></p>
+        <p>Entwurf <code>{{ preview_address }}</code></p>
+        <p>Live-Stand <code>{{ live_address }}</code></p>
         <p>Benutzername <code>guest</code> · Passwort <code class="token">{{ guest_password }}</code></p>
       </div>
     {% endif %}
@@ -154,13 +155,26 @@
             <h2 id="preview-access">Vorschau</h2>
             {% if preview_credentials %}
               {% include "portal/_credentials.html" %}
-              <a class="button secondary"
-                 href="{{ preview_address }}"
-                 target="_blank"
-                 rel="noopener noreferrer">Vorschau öffnen</a>
+              <div class="actions">
+                {% if draft %}
+                  <a class="button secondary"
+                     href="{{ preview_address }}"
+                     target="_blank"
+                     rel="noopener noreferrer">Vorschau öffnen</a>
+                {% endif %}
+                {% if baseline %}
+                  <a class="button secondary"
+                     href="{{ live_address }}"
+                     target="_blank"
+                     rel="noopener noreferrer">Live-Stand öffnen</a>
+                {% endif %}
+              </div>
+              {% if baseline %}
+                <p class="hint">Der Live-Stand ist hier auch erreichbar, solange <code>{{ domain.hostname }}</code> noch auf einen anderen Server zeigt. Formulare werden nur simuliert.</p>
+              {% endif %}
             {% endif %}
             <div class="{% if preview_credentials %}split{% else %}group{% endif %}">
-              <p class="hint">Das Passwort für den Benutzer <code>preview</code> gilt für alle Entwürfe dieser Domain. Erneuere es, wenn jemand keinen Zugriff mehr haben soll. Gastzugänge bleiben gültig.</p>
+              <p class="hint">Das Passwort für den Benutzer <code>preview</code> gilt für alle Entwürfe und den Live-Stand dieser Domain. Erneuere es, wenn jemand keinen Zugriff mehr haben soll. Gastzugänge bleiben gültig.</p>
               <form method="post"
                     class="inline"
                     action="{% url 'portal:preview_password_renew' domain.uuid %}"
@@ -176,7 +190,7 @@
         <section class="card" aria-labelledby="guests">
           <div>
             <h2 id="guests">Gastzugänge</h2>
-            <p class="hint">Ein Gastzugang gilt für alle Entwürfe dieser Domain, bis er abläuft oder widerrufen wird.</p>
+            <p class="hint">Ein Gastzugang gilt für alle Entwürfe und den Live-Stand dieser Domain, bis er abläuft oder widerrufen wird.</p>
           </div>
           <form method="post"
                 class="stack"

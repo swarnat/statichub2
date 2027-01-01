@@ -33,7 +33,7 @@ Ersetze die Beispielzone `example.com` und die Serveradresse `203.0.113.10` durc
 |---|---|---|
 | `admin` | **Pflicht** | Portal unter `https://admin.example.com/` |
 | `api` | **Pflicht für Uploads** | `https://api.example.com/api/v1/deployments/` |
-| `*.preview` | **Ist optional** | Öffentliche Draft-Vorschau, z. B. `d-k7m4qx.preview.example.com` |
+| `*.preview` | **Ist optional** | Vorschau von Draft und Live-Stand mit Passwort, z. B. `d-k7m4qx.preview.example.com` und `l-k7m4qx.preview.example.com` |
 
 Die Startseite der API liefert erwartungsgemäß 404. Für die Basisdomain selbst und den internen Review brauchst du keinen DNS-Eintrag. Ergänze AAAA-Einträge nur bei funktionierender IPv6-Anbindung. Jede veröffentlichte Website erhält später einen eigenen DNS-Eintrag auf denselben Server. [Mehr zu DNS und TLS](caddy.md)
 
