@@ -13,7 +13,7 @@ Für [Datenquellen](datenquellen.md) kannst du reine Datenänderungen automatisc
 
 ## Zugriffsschutz der Vorschau
 
-Öffne im Portal die Domain. Bei einem aktiven Draft sehen Mitglieder mit Freigaberecht und Plattform-Admins oben unter **Revisionen** und **Vorschau und Freigabe** die feste Adresse, den Benutzernamen `preview` und das Passwort. Öffne den Link und trage beide Werte im Anmeldedialog des Browsers ein. Das Passwort gilt je Domain und bleibt bei jedem neuen Draft gleich. Alle Prüfer der Domain nutzen dasselbe Passwort. Es ändert sich, wenn du es erneuerst oder der Django-Schlüssel wechselt.
+Öffne im Portal die Domain. Bei einem aktiven Draft (im Portal **Entwurf**) sehen Mitglieder mit Freigaberecht und Plattform-Admins unter **Revisionen** und **Vorschau und Freigabe** die feste Adresse, den Benutzernamen `preview` und das verdeckte Passwort, das du anzeigen oder kopieren kannst. Öffne den Link und trage beide Werte im Anmeldedialog des Browsers ein. Das Passwort gilt je Domain und bleibt bei jedem neuen Draft gleich. Alle Prüfer der Domain nutzen dasselbe Passwort. Es ändert sich, wenn du es erneuerst oder der Django-Schlüssel wechselt.
 
 !!! warning "Bekanntes Passwort bleibt gültig"
     Ein Rechteentzug im Portal sperrt ein bereits bekanntes Vorschaupasswort nicht. Klicke danach unter **Vorschau und Freigabe** auf **Passwort erneuern**. Das bisherige Passwort ist sofort ungültig, Gastzugänge bleiben bestehen. Teile den übrigen Prüfern mit, dass sie im Portal das neue Passwort finden. Gib externen Personen deshalb einen eigenen Gastzugang. Diesen kannst du einzeln widerrufen.
@@ -42,7 +42,7 @@ Bei einer geänderten Funktionskonfiguration kannst du unter [Funktionen → Kon
 
 ## Hinweise zur Revision
 
-Beim Upload wertet StaticHub alle HTML-Dateien aus und zeigt im Draft-Bereich:
+Beim Upload wertet StaticHub alle HTML-Dateien aus und zeigt unter **Vorschau und Freigabe**:
 
 - **Canonical-URLs** (`rel=canonical`, `og:url`), je Seite und Ziel einmal,
 - **absolute Links auf die eigene Domain** – diese führen aus der Vorschau auf die Live-Site, ein unbeabsichtigter Wechsel wird so sichtbar,

@@ -4,10 +4,14 @@
   {% url 'portal:editor_shot' domain.uuid shot.pk 'difference' as difference_url %}
   <div class="compare compare-{{ shot.device }}" data-mode="slider">
     <div class="compare-controls">
-      <div role="group" aria-label="Darstellung des Vergleichs">
+      <div class="seg" role="group" aria-label="Darstellung des Vergleichs">
         <button type="button" data-compare-mode="slider" aria-pressed="true">Slider</button>
         <button type="button" data-compare-mode="side" aria-pressed="false">Nebeneinander</button>
         <button type="button" data-compare-mode="difference" aria-pressed="false">Unterschiede</button>
+      </div>
+      <div class="seg" role="group" aria-label="Ausschnitt">
+        <button type="button" data-compare-crop="off" aria-pressed="true">Ganze Seite</button>
+        <button type="button" data-compare-crop="on" aria-pressed="false">Geänderte Stelle</button>
       </div>
       <label class="compare-range">
         Vorher
@@ -19,40 +23,44 @@
         Nachher
       </label>
     </div>
-    <div class="compare-view">
-      <figure class="compare-before">
-        <figcaption>
-          <a target="_blank" rel="noopener" href="{{ before_url }}">Vorher</a>
-        </figcaption>
-        <img loading="lazy"
-             draggable="false"
-             src="{{ before_url }}"
-             alt="{{ shot.url }} vor der Änderung">
-      </figure>
-      <figure class="compare-after">
-        <figcaption>
-          <a target="_blank" rel="noopener" href="{{ after_url }}">Nachher</a>
-        </figcaption>
-        <img loading="lazy"
-             draggable="false"
-             src="{{ after_url }}"
-             alt="{{ shot.url }} nach der Änderung">
-      </figure>
-      <figure class="compare-difference">
-        <figcaption>
-          <a target="_blank" rel="noopener" href="{{ difference_url }}">Unterschiede</a>
-        </figcaption>
-        <img loading="lazy"
-             src="{{ difference_url }}"
-             alt="{{ shot.url }}, geänderte Stellen rot markiert">
-      </figure>
+    <div class="proof">
+      <div class="compare-view">
+        <figure class="compare-before">
+          <figcaption>
+            <a target="_blank" rel="noopener" href="{{ before_url }}">Vorher</a>
+          </figcaption>
+          <img loading="lazy"
+               draggable="false"
+               src="{{ before_url }}"
+               alt="{{ shot.url }} vor der Änderung">
+        </figure>
+        <figure class="compare-after">
+          <figcaption>
+            <a target="_blank" rel="noopener" href="{{ after_url }}">Nachher</a>
+          </figcaption>
+          <img loading="lazy"
+               draggable="false"
+               src="{{ after_url }}"
+               alt="{{ shot.url }} nach der Änderung">
+        </figure>
+        <figure class="compare-difference">
+          <figcaption>
+            <a target="_blank" rel="noopener" href="{{ difference_url }}">Unterschiede</a>
+          </figcaption>
+          <img loading="lazy"
+               src="{{ difference_url }}"
+               alt="{{ shot.url }}, geänderte Stellen rot markiert">
+        </figure>
+      </div>
     </div>
   </div>
 {% else %}
-  <figure class="compare compare-{{ shot.device }}">
-    <figcaption>
-      <a target="_blank" rel="noopener" href="{{ after_url }}">Nachher</a>
-    </figcaption>
-    <img loading="lazy" src="{{ after_url }}" alt="Neue Seite {{ shot.url }}">
-  </figure>
+  <div class="compare proof">
+    <figure class="compare-single compare-{{ shot.device }}">
+      <figcaption>
+        <a target="_blank" rel="noopener" href="{{ after_url }}">Nachher</a>
+      </figcaption>
+      <img loading="lazy" src="{{ after_url }}" alt="Neue Seite {{ shot.url }}">
+    </figure>
+  </div>
 {% endif %}

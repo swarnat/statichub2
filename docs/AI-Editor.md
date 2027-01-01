@@ -6,7 +6,7 @@ Der Editor unterstützt außerdem ein festes Hugo-Extended-Profil und ein pro Qu
 
 ## Arbeitsablauf im Portal
 
-Für eine konfigurierte Domain öffnet ein Mitglied den Reiter **KI-Editor**.
+Für eine konfigurierte Domain öffnet ein Mitglied den Bereich **KI-Editor**.
 Das HTML-Inventar stammt aus dem festgehaltenen Commit des Zielbranches.
 
 | Auswahl | Eingabe und Schreibbereich |

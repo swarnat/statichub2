@@ -1,5 +1,6 @@
 """Portal: Tab "Visueller Review" mit Rechten, Filtern, Bildauslieferung und Bestätigung."""
 
+import dataclasses
 import io
 from pathlib import Path
 from typing import Any
@@ -94,7 +95,7 @@ def test_tab_visible_only_with_review_right(domain: Domain, client: Client) -> N
 
 
 def test_without_draft_and_start_flow(domain: Domain, client: Client) -> None:
-    assert "keinen aktiven Draft" in client.get(base(domain)).content.decode()
+    assert "keinen aktiven Entwurf" in client.get(base(domain)).content.decode()
     client.post(base(domain, "start/"), follow=True)  # ohne Draft: Fehlermeldung, kein Job
     assert ReviewJob.objects.count() == 0
     deploy(domain, site())
@@ -180,11 +181,22 @@ def test_other_domains_review_is_not_reachable(domain: Domain, finished: ReviewJ
     assert client.get(base(domain, f"shots/{shot.pk}/draft.png")).status_code in {403, 404}
 
 
+def test_start_page_shot_appears_next_to_the_draft(
+    domain: Domain, client: Client, finished: ReviewJob, settings: Any
+) -> None:
+    shot = ReviewShot.objects.get(page__job=finished, page__url="/", device="desktop")
+    image = base(domain, f"shots/{shot.pk}/draft.png")
+    for path in ("", "preview/"):
+        assert image in client.get(f"/domains/{domain.uuid}/{path}").content.decode()
+    settings.FEATURES = dataclasses.replace(settings.FEATURES, review=False)
+    assert image not in client.get(f"/domains/{domain.uuid}/").content.decode()
+
+
 def test_page_detail_and_images(domain: Domain, client: Client, finished: ReviewJob) -> None:
     page_obj = finished.pages.get(url="/")
     detail = client.get(base(domain, f"pages/{page_obj.pk}/")).content.decode()
     assert "Live" in detail
-    assert "Draft" in detail
+    assert "Entwurf" in detail
     assert "Differenz" in detail
     shot = ReviewShot.objects.get(page=page_obj, device="desktop")
     for kind in ("baseline", "draft", "diff"):

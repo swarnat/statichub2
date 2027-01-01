@@ -122,6 +122,37 @@ def test_revision_history_states(client: Client, domain_a: Domain, admin: Any) -
     assert "Upload live geschaltet" in body
 
 
+def test_file_count_difference_across_pages(
+    client: Client, domain_a: Domain, admin: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    upload(domain_a, b"v1")
+    upload(domain_a, b"v2")
+    Revision.objects.filter(domain=domain_a, number=2).update(file_count=9)
+    Revision.objects.filter(domain=domain_a, number=1).update(file_count=5)
+    monkeypatch.setattr("apps.portal.views._PAGE_SIZE", 1)
+    client.force_login(admin)
+    first = client.get(f"/domains/{domain_a.uuid}/")
+    assert [(rev.number, delta) for rev, _state, delta in first.context["rows"]] == [(2, 4)]
+    last = client.get(f"/domains/{domain_a.uuid}/?page=2")
+    assert [(rev.number, delta) for rev, _state, delta in last.context["rows"]] == [(1, None)]
+
+
+def test_navigation_follows_only_navigation_clicks(
+    client: Client, domain_a: Domain, admin: Any
+) -> None:
+    client.force_login(admin)
+    url = f"/domains/{domain_a.uuid}/members/"
+    clicked = client.get(url, headers={**HX, "HX-Trigger": "nav-members"}).content.decode()
+    assert 'id="domain-nav" hx-swap-oob="true"' in clicked
+    assert 'id="domain-nav"' not in client.get(url, headers=HX).content.decode()
+    full = client.get(url).content.decode()
+    assert 'id="domain-nav"' in full
+    assert "hx-swap-oob" not in full
+    restored = client.get(url, headers={**HX, "HX-History-Restore-Request": "true"})
+    assert "<html" in restored.content.decode()
+    assert "HX-History-Restore-Request" in restored["Vary"]
+
+
 def test_fragment_vs_full_page_and_vary(client: Client, domain_a: Domain, admin: Any) -> None:
     client.force_login(admin)
     url = f"/domains/{domain_a.uuid}/"

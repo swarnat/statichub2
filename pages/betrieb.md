@@ -105,7 +105,7 @@ Alle Dienste schreiben Fehler in das Docker-Log. Die Zeile nennt Auftrag, Meldun
 | Deployment gibt 507 | freier Platz unter `STATICHUB_RELEASE_ROOT` (`STATICHUB_MIN_FREE_BYTES`) |
 | Website zeigt alten Stand | `manage.py reconcile_releases`, `verify_restore` (jeweils mit `docker compose exec django python`) |
 | Review bleibt „Wartet“ | `docker compose logs --tail 100 review-worker` (Chromium ist im Image enthalten) |
-| Mails kommen nicht an | Mail-Jobs im Tab „Funktionen“ ansehen: „Ausgang unklar“ nie blind wiederholen, erst im Mailserver nachsehen |
+| Mails kommen nicht an | Mail-Jobs im Bereich „Funktionen“ ansehen: „Ausgang unklar“ nie blind wiederholen, erst im Mailserver nachsehen |
 | Endpunkt antwortet 503 | Fehlercode in der Antwort: `secret_missing`, `secret_disabled`, `secret_unreadable`, `function_misconfigured` |
 | Statistik fehlt | siehe [Statistik](statistik.md) |
 | Vorschau meldet `ERR_SSL_PROTOCOL_ERROR` | Caddy hat kein Zertifikat bestellt. `docker compose logs --tail 100 caddy` nach `ask` durchsuchen. Bei Status 400 oder 301 Image aktualisieren, bei 403 `STATICHUB_INTERNAL_TOKEN` prüfen und Django sowie Caddy neu erstellen, bei 404 ist die Adresse keiner Domain zugeordnet |

@@ -92,7 +92,7 @@ def test_portal_shows_steps(run, client, site):
     assert "Antwort: &lt;b&gt;Hallo&lt;/b&gt;" in html
     assert "beispiel" not in html
     assert "xyz" not in html
-    assert '<details class="editor-trace" id="editor-trace">' in html
+    assert 'id="editor-trace"' in html
 
 
 def test_mismatched_answers_are_left_out(run):
@@ -116,7 +116,9 @@ def test_open_details_survive_polling(live_server, run, client, site):
             page.goto(f"{base}/domains/{site.domain.uuid}/editor/")
             protocol = page.locator("#editor-trace")
             expect(protocol).not_to_have_attribute("open", "")
-            protocol.locator("summary").first.click()
+            # Der Verweis in der Übersicht öffnet das zugeklappte Protokoll.
+            page.get_by_role("link", name="KI-Protokoll mit 2 Einträgen").click()
+            expect(protocol).to_have_attribute("open", "")
             page.evaluate("document.querySelector('#editor-trace').dataset.old = '1'")
             with page.expect_response(lambda response: "/editor/" in response.url, timeout=9000):
                 pass

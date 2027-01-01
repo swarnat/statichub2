@@ -1,149 +1,178 @@
 <div id="domain-content">
   {% include "portal/_domain_header.html" %}
-  <h2>Statistik</h2>
-  {% if stats.status == "disabled" %}
-    <output class="msg">
-      Für diese Domain ist die Erfassung abgeschaltet. Ein Plattform-Admin kann sie unter „Einstellungen“ aktivieren.
-      Es werden nur Zugriffe gezählt, die nach dem Einschalten stattfinden.
-    </output>
-  {% elif stats.status == "unavailable" %}
-    <output class="msg msg-error">
-      Die Statistik ist gerade nicht erreichbar. Alle anderen Funktionen des Portals sind davon nicht betroffen. Bitte später erneut versuchen.
-    </output>
-  {% else %}
-    <nav class="tabs" aria-label="Zeitraum">
-      {% for p in periods %}
-        <a href="?period={{ p }}"
-           hx-get="{% url 'portal:stats' domain.uuid %}?period={{ p }}"
-           hx-target="#domain-content"
-           hx-push-url="true"{% if p == period %} aria-current="page"{% endif %}>{{ p }}</a>
-      {% endfor %}
-    </nav>
-    <h3>Zusammenfassung ({{ period }})</h3>
-    <table>
-      <caption class="sr">Kennzahlen</caption>
-      <tbody>
-        <tr>
-          <th scope="row">Anfragen</th>
-          <td>{{ stats.summary.total_requests|floatformat:0 }}</td>
-        </tr>
-        <tr>
-          <th scope="row">Besucher (eindeutige IP-Adressen)</th>
-          <td>{{ stats.summary.unique_visitors|floatformat:0 }}</td>
-        </tr>
-        <tr>
-          <th scope="row">Fehlgeschlagene Anfragen (4xx, 5xx)</th>
-          <td>{{ stats.summary.failed_requests|floatformat:0 }}</td>
-        </tr>
-        <tr>
-          <th scope="row">Erfolgsquote</th>
-          <td>{{ stats.summary.success_rate|floatformat:1 }} %</td>
-        </tr>
-        <tr>
-          <th scope="row">Datenvolumen</th>
-          <td>{{ stats.summary.total_bandwidth|filesizeformat }}</td>
-        </tr>
-        <tr>
-          <th scope="row">Mittlere Antwortzeit</th>
-          <td>{{ stats.summary.avg_response_time|floatformat:0 }} ms</td>
-        </tr>
-      </tbody>
-    </table>
-    <h3 id="verlauf">Anfragen im Verlauf</h3>
-    {% with chart=stats.chart %}
-      {% if chart %}
-        <figure class="chart">
-          <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}"
-               role="img"
-               aria-labelledby="verlauf chart-desc"
-               focusable="false">
-            <desc id="chart-desc">Säulendiagramm der Anfragen je {% if period == "24h" %}Stunde{% else %}Tag{% endif %}, Höchstwert {{ chart.peak.label }}. Die Werte stehen auch in der Tabelle unter dem Diagramm.</desc>
-            <g class="chart-grid">
-            {% for t in chart.ticks %}
-              <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ t.y|stringformat:'.1f' }}" y2="{{ t.y|stringformat:'.1f' }}" />
-              <text x="{{ chart.left|add:'-6' }}" y="{{ t.y|stringformat:'.1f' }}" class="chart-y">{{ t.label }}</text>
-            {% endfor %}
-            </g>
-            <g class="chart-bars">
-            {% for bar in chart.bars %}
-              <g class="chart-slot">
-              <title>{{ bar.tooltip }}</title>
-              <rect class="chart-hit" x="{{ bar.slot_x|stringformat:'.1f' }}" y="0" width="{{ bar.slot_width|stringformat:'.1f' }}" height="{{ chart.baseline }}" />
-              {% if bar.path %}<path d="{{ bar.path }}" />{% endif %}
-              </g>
-            {% endfor %}
-            </g>
-            <line class="chart-axis" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.baseline }}" y2="{{ chart.baseline }}" />
-            {% for l in chart.x_labels %}
-              <text x="{{ l.x|stringformat:'.1f' }}" y="{{ chart.height|add:'-8' }}" class="chart-x">{{ l.label }}</text>
-            {% endfor %}
-            {% if chart.peak %}
-              <text x="{{ chart.peak.x|stringformat:'.1f' }}" y="{{ chart.peak_y|stringformat:'.1f' }}" class="chart-peak">{{ chart.peak.label }}</text>
-            {% endif %}
-          </svg>
-          <figcaption class="muted">
-            Anfragen je {% if period == "24h" %}Stunde{% else %}Tag{% endif %}, Zeiten in UTC. Mit der Maus über eine Säule fahren zeigt den genauen Wert.
-          </figcaption>
-        </figure>
-      {% else %}
-        <p class="muted">Noch keine Daten im Zeitraum.</p>
-      {% endif %}
-    {% endwith %}
-    <details>
-      <summary>Verlauf als Tabelle</summary>
-      <table>
-        <caption class="sr">Anfragen im Zeitverlauf</caption>
-        <thead>
-          <tr>
-            <th scope="col">Zeitpunkt (UTC)</th>
-            <th scope="col">Anfragen</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in stats.timeline %}
-            <tr>
-              <th scope="row">{{ row.label }}</th>
-              <td>{{ row.requests }}</td>
-            </tr>
-          {% empty %}
-            <tr>
-              <td colspan="2" class="muted">Noch keine Daten im Zeitraum.</td>
-            </tr>
+  <div class="body">
+    <header class="head">
+      <div>
+        <h1>Statistik</h1>
+      {% if stats.status == "ok" %}<p>Letzte {{ period_label }}, Zeiten in UTC</p>{% endif %}</div>
+      {% if stats.status == "ok" %}
+        <nav class="seg" aria-label="Zeitraum">
+          {% for p, label in periods.items %}
+            <a href="?period={{ p }}"
+               hx-get="{% url 'portal:stats' domain.uuid %}?period={{ p }}"
+               hx-target="#domain-content"
+               hx-push-url="true"{% if p == period %} aria-current="page"{% endif %}>{{ label }}</a>
           {% endfor %}
-        </tbody>
-      </table>
-    </details>
-    <div class="pair">
-      <section aria-labelledby="top-pages">
-        <h3 id="top-pages">Häufigste Seiten</h3>
-        {% include "portal/tabs/_stats_paths.html" with rows=stats.top_pages caption="Häufigste Seiten (HTML und Verzeichnisse)" %}
+        </nav>
+      {% endif %}
+    </header>
+    {% include "portal/_messages.html" %}
+    {% if stats.status == "disabled" %}
+      <output class="msg">
+        Für diese Domain ist die Erfassung abgeschaltet. Ein Plattform-Admin kann sie unter „Einstellungen“ aktivieren.
+        Es werden nur Zugriffe gezählt, die nach dem Einschalten stattfinden.
+      </output>
+    {% elif stats.status == "unavailable" %}
+      <output class="msg msg-error">
+        Die Statistik ist gerade nicht erreichbar. Alle anderen Funktionen des Portals sind davon nicht betroffen. Bitte später erneut versuchen.
+      </output>
+    {% else %}
+      <section class="card summary" aria-label="Zusammenfassung ({{ period }})">
+        <div class="summary-main">
+          <p><span class="big">{{ stats.summary.total_requests|floatformat:"0g" }}</span> <span class="muted">Anfragen</span></p>
+          {% if stats.summary.total_requests %}
+            <svg class="share"
+                 viewBox="0 0 100 4"
+                 preserveAspectRatio="none"
+                 aria-hidden="true">
+              <rect class="bad" width="100" height="4" />
+              <rect class="ok" width="{{ stats.summary.success_rate|stringformat:'.1f' }}" height="4" />
+            </svg>
+          {% endif %}
+          <p class="legend">
+            <span>{{ stats.summary.success_rate|floatformat:1 }} % erfolgreich</span>
+            <span class="bad">{{ stats.summary.failed_requests|floatformat:"0g" }} fehlgeschlagen (4xx, 5xx)</span>
+          </p>
+        </div>
+        <dl>
+          <div>
+            <dt>Besucher (eindeutige IP-Adressen)</dt>
+            <dd>
+              {{ stats.summary.unique_visitors|floatformat:"0g" }}
+            </dd>
+          </div>
+          <div>
+            <dt>Datenvolumen</dt>
+            <dd>
+              {{ stats.summary.total_bandwidth|filesizeformat }}
+            </dd>
+          </div>
+          <div>
+            <dt>Mittlere Antwortzeit</dt>
+            <dd>
+              {{ stats.summary.avg_response_time|floatformat:0 }} ms
+            </dd>
+          </div>
+        </dl>
       </section>
-      <section aria-labelledby="top-files">
-        <h3 id="top-files">Häufigste Dateien</h3>
-        {% include "portal/tabs/_stats_paths.html" with rows=stats.top_files caption="Häufigste Dateien (Bilder, Skripte, Stylesheets und andere)" %}
+      <section class="card flush" aria-labelledby="verlauf">
+        <div class="card-head"><h2 id="verlauf">Anfragen je {% if period == "24h" %}Stunde{% else %}Tag{% endif %}</h2></div>
+        {% with chart=stats.chart %}
+          {% if chart %}
+            <figure class="chart">
+              <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}"
+                   role="img"
+                   aria-labelledby="verlauf chart-desc"
+                   focusable="false">
+                <desc id="chart-desc">Säulendiagramm der Anfragen je {% if period == "24h" %}Stunde{% else %}Tag{% endif %}, Höchstwert {{ chart.peak.label }}. Die Werte stehen auch in der Tabelle unter dem Diagramm.</desc>
+                <g class="chart-grid">
+                {% for t in chart.ticks %}
+                  <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ t.y|stringformat:'.1f' }}" y2="{{ t.y|stringformat:'.1f' }}" />
+                  <text x="{{ chart.left|add:'-6' }}" y="{{ t.y|stringformat:'.1f' }}" class="chart-y">{{ t.label }}</text>
+                {% endfor %}
+                </g>
+                <g class="chart-bars">
+                {% for bar in chart.bars %}
+                  <g class="chart-slot{% if bar.top %} chart-top{% endif %}">
+                  <title>{{ bar.tooltip }}</title>
+                  <rect class="chart-hit" x="{{ bar.slot_x|stringformat:'.1f' }}" y="0" width="{{ bar.slot_width|stringformat:'.1f' }}" height="{{ chart.baseline }}" />
+                  {% if bar.path %}<path d="{{ bar.path }}" />{% endif %}
+                  </g>
+                {% endfor %}
+                </g>
+                <line class="chart-axis" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.baseline }}" y2="{{ chart.baseline }}" />
+                {% for l in chart.x_labels %}
+                  <text x="{{ l.x|stringformat:'.1f' }}" y="{{ chart.height|add:'-8' }}" class="chart-x">{{ l.label }}</text>
+                {% endfor %}
+                {% if chart.peak %}
+                  <text x="{{ chart.peak.x|stringformat:'.1f' }}" y="{{ chart.peak_y|stringformat:'.1f' }}" class="chart-peak">{{ chart.peak.label }}</text>
+                {% endif %}
+              </svg>
+              <figcaption class="muted">
+                Anfragen je {% if period == "24h" %}Stunde{% else %}Tag{% endif %}, Zeiten in UTC. Mit der Maus über eine Säule fahren zeigt den genauen Wert.
+              </figcaption>
+            </figure>
+          {% else %}
+            <p class="muted card-text">Noch keine Daten im Zeitraum.</p>
+          {% endif %}
+        {% endwith %}
+        <details class="acc">
+          <summary>Verlauf als Tabelle</summary>
+          <div class="acc-body">
+            <table>
+              <caption class="sr">Anfragen im Zeitverlauf</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Zeitpunkt (UTC)</th>
+                  <th scope="col" class="r">Anfragen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in stats.timeline %}
+                  <tr>
+                    <th scope="row">{{ row.label }}</th>
+                    <td class="r">{{ row.requests|floatformat:"0g" }}</td>
+                  </tr>
+                {% empty %}
+                  <tr>
+                    <td colspan="2" class="muted">Noch keine Daten im Zeitraum.</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
       </section>
-    </div>
-    {% if stats.status_filter %}
-      <p class="muted">
-        Gezählt werden nur erfolgreiche Aufrufe (Status 200). Seiten sind Adressen mit <code>/</code> am Ende, mit <code>.html</code> oder ohne Dateiendung. Alle anderen Adressen zählen als Dateien.
-      </p>
-      <div class="pair">
-        <section aria-labelledby="not-found">
-          <h3 id="not-found">404-Fehler</h3>
-          {% include "portal/tabs/_stats_paths.html" with rows=stats.not_found caption="Häufigste Adressen, die nicht gefunden wurden" empty="Keine 404-Fehler im Zeitraum." %}
+      <div class="cols-even">
+        <section class="card flush" aria-labelledby="top-pages">
+          <div class="card-head">
+            <h2 id="top-pages">Häufigste Seiten</h2>
+          </div>
+          {% include "portal/tabs/_stats_paths.html" with rows=stats.top_pages caption="Häufigste Seiten (HTML und Verzeichnisse)" %}
         </section>
-        <section aria-labelledby="server-errors">
-          <h3 id="server-errors">Serverfehler</h3>
-          {% include "portal/tabs/_stats_paths.html" with rows=stats.server_errors caption="Häufigste Adressen mit Serverfehler (5xx)" empty="Keine Serverfehler im Zeitraum." show_status=True %}
+        <section class="card flush" aria-labelledby="top-files">
+          <div class="card-head">
+            <h2 id="top-files">Häufigste Dateien</h2>
+          </div>
+          {% include "portal/tabs/_stats_paths.html" with rows=stats.top_files caption="Häufigste Dateien (Bilder, Skripte, Stylesheets und andere)" %}
         </section>
       </div>
-    {% else %}
-      <p class="muted">
-        Seiten sind Adressen mit <code>/</code> am Ende, mit <code>.html</code> oder ohne Dateiendung. Alle anderen Adressen zählen als Dateien. Mitgezählt werden auch Aufrufe, die mit einem Fehler endeten.
-      </p>
-      <output class="msg">
-        Die Listen „404-Fehler“ und „Serverfehler“ brauchen eine LogLynx-Version mit Statusfilter. Ein Plattform-Admin findet die Details in der Dokumentation unter „Statistik“.
-      </output>
+      {% if stats.status_filter %}
+        <p class="muted">
+          Gezählt werden nur erfolgreiche Aufrufe (Status 200). Seiten sind Adressen mit <code>/</code> am Ende, mit <code>.html</code> oder ohne Dateiendung. Alle anderen Adressen zählen als Dateien.
+        </p>
+        <div class="cols-even">
+          <section class="card flush" aria-labelledby="not-found">
+            <div class="card-head">
+              <h2 id="not-found">404-Fehler</h2>
+            </div>
+            {% include "portal/tabs/_stats_paths.html" with rows=stats.not_found caption="Häufigste Adressen, die nicht gefunden wurden" empty="Keine 404-Fehler im Zeitraum." %}
+          </section>
+          <section class="card flush" aria-labelledby="server-errors">
+            <div class="card-head">
+              <h2 id="server-errors">Serverfehler</h2>
+            </div>
+            {% include "portal/tabs/_stats_paths.html" with rows=stats.server_errors caption="Häufigste Adressen mit Serverfehler (5xx)" empty="Keine Serverfehler im Zeitraum." show_status=True %}
+          </section>
+        </div>
+      {% else %}
+        <p class="muted">
+          Seiten sind Adressen mit <code>/</code> am Ende, mit <code>.html</code> oder ohne Dateiendung. Alle anderen Adressen zählen als Dateien. Mitgezählt werden auch Aufrufe, die mit einem Fehler endeten.
+        </p>
+        <output class="msg">
+          Die Listen „404-Fehler“ und „Serverfehler“ brauchen eine LogLynx-Version mit Statusfilter. Ein Plattform-Admin findet die Details in der Dokumentation unter „Statistik“.
+        </output>
+      {% endif %}
     {% endif %}
-  {% endif %}
+  </div>
 </div>

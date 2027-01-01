@@ -1,0 +1,27 @@
+<div id="domain-nav"{% if nav_oob %} hx-swap-oob="true"{% endif %}>
+  <div class="side-domain">{{ domain.hostname }}</div>
+  <nav class="side-nav" aria-label="Bereiche der Domain">
+    {% include "portal/_nav_link.html" with name="revisions" label="Revisionen" path="M12 3 3 8l9 5 9-5-9-5ZM3 12.5l9 5 9-5M3 17l9 5 9-5" %}
+    {% if can_review %}
+      {% include "portal/_nav_link.html" with name="preview" label="Vorschau und Freigabe" path="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" %}
+      {% if visual_review %}
+        {% include "portal/_nav_link.html" with name="review" label="Visueller Review" path="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 2v20" %}
+      {% endif %}
+    {% endif %}
+    {% if can_edit %}
+      {% include "portal/_nav_link.html" with name="editor" label="KI-Editor" path="M4 20h4L20 8l-4-4L4 16v4ZM13.5 6.5l4 4" %}
+    {% endif %}
+    {% if can_stats %}
+      {% include "portal/_nav_link.html" with name="stats" label="Statistik" path="M3 21h18M6 17v-5M12 17V4M18 17V9" %}
+    {% endif %}
+    {% if can_functions %}
+      {% include "portal/_nav_link.html" with name="functions" label="Funktionen" path="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" %}
+      {% include "portal/_nav_link.html" with name="sources" label="Datenquellen" path="M20 5c0 1.7-3.6 3-8 3S4 6.7 4 5s3.6-3 8-3 8 1.3 8 3ZM4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" %}
+    {% endif %}
+    {% if is_admin %}
+      {% include "portal/_nav_link.html" with name="tokens" label="Deploy-Tokens" path="M12 16a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM11 13l9-9M16 8l3 3" %}
+      {% include "portal/_nav_link.html" with name="members" label="Mitglieder" path="M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 21c0-4 3-7 7-7s7 3 7 7M16 4.3a4 4 0 0 1 0 7.4M18.5 14.5c2.2 1 3.5 3.4 3.5 6.5" %}
+      {% include "portal/_nav_link.html" with name="settings" label="Einstellungen" path="M3 6h11M18 6h3M3 12h3M10 12h11M3 18h11M18 18h3M18 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM10 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM18 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" %}
+    {% endif %}
+  </nav>
+</div>

@@ -1,94 +1,133 @@
 <div id="domain-content" hx-history="false">
   {% include "portal/_domain_header.html" %}
-  <h2>KI-Editor</h2>
-  {% if run %}
-    {% include "portal/_editor_run.html" %}
-  {% elif form %}
-    <p>Beschreibe deinen Auftrag und starte dann die KI. Der Auftrag ist privat, die Website bleibt vorerst unverändert.</p>
-    <p class="muted">{{ pages|length }} Seiten · Stand vom {{ probe.finished }}</p>
-    {% if probe.can_write is False %}
-      <p class="msg">StaticHub darf hier noch keine Änderungen übernehmen. Du kannst sie vorbereiten, bitte informiere aber einen Admin.</p>
-    {% endif %}
-    {% if draft %}
-      <p aria-live="polite">Zuletzt gespeichert am {{ draft.updated }}.</p>
-      {% if draft.commit != probe.commit %}
-        <p class="msg">Die Website wurde inzwischen aktualisiert. Prüfe vor dem Speichern die Seitenauswahl.</p>
-      {% endif %}
-    {% endif %}
-    <form method="post"
-          id="editor-form"
-          class="stack editor-form"
-          enctype="multipart/form-data"
-          hx-encoding="multipart/form-data"
-          action="{% url 'portal:editor' domain.uuid %}"
-          hx-post="{% url 'portal:editor' domain.uuid %}"
-          hx-target="#domain-content"
-          hx-swap="outerHTML">
-      {% csrf_token %}
-      {{ form.inventory }} {{ form.version }} {{ form.non_field_errors }}
-      {# Eingabetaste in einem Textfeld speichert und löst keinen Entfernen-Knopf aus. #}
-      <button type="submit" name="action" value="save" hidden></button>
-      <fieldset class="editor-scope">
-        <legend>Wo möchtest du etwas ändern?</legend>
-        {{ form.scope }} {{ form.scope.errors }}
-        <p class="muted">„Keine Einschränkung“ gilt für die gesamte Website, zum Beispiel für Änderungen am Footer.</p>
-      </fieldset>
-      <p class="for-page for-new">
-        {{ form.path.label_tag }} {{ form.path }} {{ form.path.errors }}
-        <datalist id="editor-pages">
-          {% for page in pages %}<option value="{{ page }}"></option>{% endfor %}
-        </datalist>
-        <small class="for-page">Vorhandene Seite auswählen.</small>
-        <small class="for-new">Neuen Pfad wie /team/ angeben.</small>
-      </p>
-      <p class="for-page for-site">{{ form.location.label_tag }} {{ form.location }} {{ form.location.errors }}</p>
-      <p class="for-new">{{ form.title.label_tag }} {{ form.title }} {{ form.title.errors }}</p>
-      <p class="editor-instruction">{{ form.instruction.label_tag }} {{ form.instruction }} {{ form.instruction.errors }}</p>
-      {% include "portal/_editor_references.html" %}
-      {% include "portal/_editor_media.html" %}
-      {% if image_enabled %}
-        <label class="check"
-               for="{{ form.allow_images.id_for_label }}">{{ form.allow_images }} {{ form.allow_images.label }}</label>
-        <p class="muted">Verbleibende Bildanfragen: {{ image_remaining }}.</p>
-      {% endif %}
-      <div class="editor-actions">
-        <button type="submit" name="action" value="start">Änderung mit KI vorbereiten</button>
-        <button type="submit" class="secondary" name="action" value="save">Für später speichern</button>
-      </div>
-      <p class="muted">„Änderung mit KI vorbereiten“ übernimmt alle Eingaben und startet sofort. Die KI erhält den Auftrag, Medienangaben und angeforderte Quelltexte. Das kann Kosten verursachen. Die Website bleibt unverändert.</p>
-      <p class="muted">„Für später speichern“ ist nur nötig, wenn du den Auftrag erst später starten möchtest. Es geht dabei nichts an die KI. Hochgeladene Dateien sind bereits gespeichert.</p>
-      {% if draft.image_request %}
-        <output class="msg" aria-live="polite">
-          {% if draft.image_request.error %}
-            {{ draft.image_request.error }}
-          {% elif not draft.image_request.finished %}
-            Bildanfrage in Bearbeitung. Bitte später neu laden. Änderungen am Entwurf können die Anfrage verwerfen.
+  <div class="body">
+    {% if run %}
+      {% include "portal/_editor_run.html" %}
+    {% else %}
+      <header class="head">
+        <div>
+          <h1>KI-Editor</h1>
+          {% if form %}<p>Beschreibe deinen Auftrag und starte dann die KI. Der Auftrag ist privat, die Website bleibt vorerst unverändert.</p>{% endif %}
+        </div>
+      </header>
+      {% include "portal/_messages.html" %}
+      {% if form %}
+        {% if probe.can_write is False %}
+          <p class="msg msg-warning">StaticHub darf hier noch keine Änderungen übernehmen. Du kannst sie vorbereiten, bitte informiere aber einen Admin.</p>
+        {% endif %}
+        {% if draft and draft.commit != probe.commit %}
+          <p class="msg msg-warning">Die Website wurde inzwischen aktualisiert. Prüfe vor dem Speichern die Seitenauswahl.</p>
+        {% endif %}
+        <div class="cols editor-cols">
+          <form method="post"
+                id="editor-form"
+                class="editor-form"
+                enctype="multipart/form-data"
+                hx-encoding="multipart/form-data"
+                action="{% url 'portal:editor' domain.uuid %}"
+                hx-post="{% url 'portal:editor' domain.uuid %}"
+                hx-target="#domain-content"
+                hx-swap="outerHTML">
+            {% csrf_token %}
+            {{ form.inventory }} {{ form.version }}
+            {# Eingabetaste in einem Textfeld speichert und löst keinen Entfernen-Knopf aus. #}
+            <button type="submit" name="action" value="save" hidden></button>
+            <div class="wide">
+              {{ form.non_field_errors }}
+              <div class="card">
+                <fieldset class="choices">
+                  <legend>Wo möchtest du etwas ändern?</legend>
+                  {{ form.scope }} {{ form.scope.errors }}
+                  <p class="hint">„Keine Einschränkung“ gilt für die gesamte Website, zum Beispiel für Änderungen am Footer.</p>
+                </fieldset>
+                <div class="fields">
+                  <div class="for-page for-new">
+                    {{ form.path.label_tag }} {{ form.path }} {{ form.path.errors }}
+                    <datalist id="editor-pages">
+                      {% for page in pages %}<option value="{{ page }}"></option>{% endfor %}
+                    </datalist>
+                    <small class="for-page">Vorhandene Seite auswählen.</small>
+                    <small class="for-new">Neuen Pfad wie /team/ angeben.</small>
+                  </div>
+                  <div class="for-page for-site">{{ form.location.label_tag }} {{ form.location }} {{ form.location.errors }}</div>
+                  <div class="for-new">{{ form.title.label_tag }} {{ form.title }} {{ form.title.errors }}</div>
+                </div>
+                <div class="editor-instruction">{{ form.instruction.label_tag }} {{ form.instruction }} {{ form.instruction.errors }}</div>
+              </div>
+              {% include "portal/_editor_media.html" %}
+              {% include "portal/_editor_references.html" %}
+              {% if image_enabled %}
+                <div class="card">
+                  <h2>KI-Bilder</h2>
+                  <label class="check"
+                         for="{{ form.allow_images.id_for_label }}">{{ form.allow_images }} {{ form.allow_images.label }}</label>
+                  <p class="muted">Verbleibende Bildanfragen: {{ image_remaining }}.</p>
+                  {% if draft.image_request %}
+                    <output class="msg" aria-live="polite">
+                      {% if draft.image_request.error %}
+                        {{ draft.image_request.error }}
+                      {% elif not draft.image_request.finished %}
+                        Bildanfrage in Bearbeitung. Bitte später neu laden. Änderungen am Entwurf können die Anfrage verwerfen.
+                      {% else %}
+                        Die letzte Bildanfrage wurde abgeschlossen.
+                      {% endif %}
+                    </output>
+                  {% endif %}
+                  {% if image_remaining %}
+                    <details{% if image_prompt %} open{% endif %}>
+                      <summary>Ein Bild für diesen Entwurf generieren</summary>
+                      <div class="group">
+                        <p>Nur der Bildprompt geht an den konfigurierten Bilddienst. Die Anfrage kann Kosten verursachen und zählt zum Kontingent. Deine bisherigen Eingaben werden dabei gespeichert.</p>
+                        <label for="image-prompt">Bildprompt auf Englisch</label>
+                        <textarea id="image-prompt"
+                                  rows="4"
+                                  name="image_prompt"
+                                  maxlength="8000">{{ image_prompt }}</textarea>
+                        <button type="submit" name="action" value="generate">Bild jetzt anfordern</button>
+                      </div>
+                    </details>
+                  {% endif %}
+                </div>
+              {% endif %}
+            </div>
+            <section class="card narrow-card" aria-labelledby="editor-start">
+              <h2 id="editor-start">Auftrag starten</h2>
+              <p class="muted">Übernimmt alle Eingaben und startet sofort. Die KI erhält den Auftrag, Medienangaben und angeforderte Quelltexte. Das kann Kosten verursachen. Die Website bleibt unverändert.</p>
+              <button type="submit" class="block" name="action" value="start">Änderung mit KI vorbereiten</button>
+              <div class="split">
+                <button type="submit" class="secondary block" name="action" value="save">Für später speichern</button>
+                <p class="hint">Nur nötig, wenn du den Auftrag erst später starten möchtest. Es geht dabei nichts an die KI. Hochgeladene Dateien sind bereits gespeichert.</p>
+              </div>
+            </section>
+          </form>
+          <section class="card narrow-card" aria-labelledby="editor-state">
+            <h3 id="editor-state">Stand</h3>
+            <dl class="facts">
+              <dt>Website</dt>
+              <dd>
+                {{ probe.finished|date:"d.m.Y, H:i" }}
+              </dd>
+              <dt>Seiten</dt>
+              <dd>
+                {{ pages|length }}
+              </dd>
+              {% if draft %}<dt>Gespeichert</dt><dd>{{ draft.updated|date:"d.m.Y, H:i" }}</dd>{% endif %}
+            </dl>
+            {% include "portal/_editor_discard.html" %}
+          </section>
+        </div>
+      {% else %}
+        <output class="msg">
+          {% if probe and not probe.finished %}
+            <span hx-get="{% url 'portal:editor' domain.uuid %}"
+                  hx-trigger="every 5s"
+                  hx-target="#domain-content"
+                  hx-swap="outerHTML">Der aktuelle Stand der Website wird eingelesen. Das dauert meist weniger als eine Minute.</span>
           {% else %}
-            Die letzte Bildanfrage wurde abgeschlossen.
+            Die Seitenliste ist nicht verfügbar. Bitte einen Plattform-Admin, das Quellrepository zu prüfen.
           {% endif %}
         </output>
       {% endif %}
-      {% if image_enabled and image_remaining %}
-        <details{% if image_prompt %} open{% endif %}>
-          <summary>Ein Bild für diesen Entwurf generieren</summary>
-          <p>Nur der Bildprompt geht an den konfigurierten Bilddienst. Die Anfrage kann Kosten verursachen und zählt zum Kontingent. Deine bisherigen Eingaben werden dabei gespeichert.</p>
-          <label for="image-prompt">Bildprompt auf Englisch</label>
-          <textarea id="image-prompt" rows="4" name="image_prompt" maxlength="8000">{{ image_prompt }}</textarea>
-          <button type="submit" name="action" value="generate">Bild jetzt anfordern</button>
-        </details>
-      {% endif %}
-    </form>
-    {% include "portal/_editor_discard.html" %}
-  {% else %}
-    <output class="msg">
-      {% if probe and not probe.finished %}
-        <span hx-get="{% url 'portal:editor' domain.uuid %}"
-              hx-trigger="every 5s"
-              hx-target="#domain-content"
-              hx-swap="outerHTML">Der aktuelle Stand der Website wird eingelesen. Das dauert meist weniger als eine Minute.</span>
-      {% else %}
-        Die Seitenliste ist nicht verfügbar. Bitte einen Plattform-Admin, das Quellrepository zu prüfen.
-      {% endif %}
-    </output>
-  {% endif %}
+    {% endif %}
+  </div>
 </div>

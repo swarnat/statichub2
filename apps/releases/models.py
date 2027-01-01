@@ -70,14 +70,14 @@ class ReleaseEvent(models.Model):
 
     class Action(models.TextChoices):
         UPLOAD_LIVE = "upload_live", "Upload live geschaltet"
-        UPLOAD_DRAFT = "upload_draft", "Upload als Draft bereitgestellt"
+        UPLOAD_DRAFT = "upload_draft", "Upload als Entwurf bereitgestellt"
         CONFIG_LIVE = "config_live", "Funktionskonfiguration live geschaltet"
         CONFIG_DRAFT = "config_draft", "Funktionskonfiguration als Entwurf übernommen"
         ROLLBACK = "rollback", "Rollback"
         RECOVERED = "recovered", "Live-Stand aus Zeiger wiederhergestellt"
         REPAIRED = "repaired", "Live-Zeiger aus Datenbank wiederhergestellt"
-        APPROVED = "approved", "Draft freigegeben"
-        DISCARDED = "discarded", "Draft verworfen"
+        APPROVED = "approved", "Entwurf freigegeben"
+        DISCARDED = "discarded", "Entwurf verworfen"
 
     domain = models.ForeignKey(Domain, on_delete=models.PROTECT, related_name="release_events")
     action = models.CharField(max_length=32, choices=Action.choices)

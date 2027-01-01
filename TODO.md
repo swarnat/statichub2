@@ -416,3 +416,9 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [ ] LogLynx überspringt beim Einlesen die erste neue Zeile, im Fork `swarnat/loglynx` beheben (betrifft das Log des Masters)
 - [ ] Standardimage `swarnat/loglynx:latest` veröffentlichen, ohne Anmeldung lässt es sich nicht laden. Der Containertest nutzt deshalb `k0lin/loglynx`
 - [ ] Praktische Abnahme mit echtem Knoten und DNS-Health-Check
+
+## Neue Portaloberfläche
+
+- [x] Portal auf den Entwurf „StaticHub Verwaltung“ umstellen: Seitenleiste, Karten, Revisionen mit Dateidifferenz, Vorschau und Freigabe, KI-Editor, Funktionen, Statistik und alle übrigen Bereiche
+- [x] Browsertests für Seitenleiste, Zurück, Passwortanzeige, Bildausschnitt und Übernahme im Seitenkopf
+- [ ] Praktische Abnahme durch Stefan

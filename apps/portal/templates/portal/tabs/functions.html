@@ -4,417 +4,459 @@
      hx-history="false">
   {% include "portal/_domain_header.html" %}
   {% url 'portal:functions' domain.uuid as overview %}
-  <h2>Funktionen</h2>
-  {% if wizard %}
-    <section class="fn-panel" aria-live="polite">
-      <a href="{{ overview }}"
-         hx-get="{{ overview }}"
-         hx-target="#domain-content">← Zur Übersicht</a>
-      <h3>{% if wizard.endpoint %}Endpunkt bearbeiten{% else %}Schritt 2 von 2 · {{ wizard.kind.title }}{% endif %}</h3>
-      <p>
-        <code>{{ wizard.kind.methods.0 }} {{ wizard.endpoint.path|default:"/api/…" }}</code>
-      {% if not wizard.endpoint %}Der genaue Pfad wird beim Speichern erzeugt.{% endif %}</p>
-      <p class="muted">Vorschau · {{ wizard.kind.preview }}</p>
-      {% if wizard.kind.id == "send_mail.v1" %}
-        <p>Wähle ein freigegebenes <a href="#profiles">Zustellprofil</a>. Die Antwortadresse und alle Pflichtfelder müssen in den erlaubten Formularfeldern stehen.</p>
+  <div class="body">
+    <header class="head">
+      <div>
+        {% if wizard %}<p class="crumb"><a href="{{ overview }}"
+                                           hx-get="{{ overview }}"
+                                           hx-target="#domain-content">Funktionen</a></p>{% endif %}
+        <h1>{% if wizard.endpoint %}Endpunkt bearbeiten{% elif wizard %}{{ wizard.kind.title }}{% else %}Funktionen{% endif %}</h1>
+        {% if wizard and not wizard.endpoint %}<p>Schritt 2 von 2</p>
+        {% elif wizard %}
+        {% elif not config_plan %}<p>Beim ersten Upload wird die gespeicherte Konfiguration automatisch übernommen.</p>
+        {% elif not config_plan.changed %}<p>Die Konfiguration entspricht {% if config_plan.from_draft %}Entwurf{% else %}Live-Revision{% endif %} {{ config_plan.base.number }}</p>{% endif %}
+      </div>
+    </header>
+    {% include "portal/_messages.html" %}
+    {% if wizard %}
+      <section class="card" aria-live="polite">
+        <p>
+          <code>{{ wizard.kind.methods.0 }} {{ wizard.endpoint.path|default:"/api/…" }}</code>
+        {% if not wizard.endpoint %}Der genaue Pfad wird beim Speichern erzeugt.{% endif %}</p>
+        <p class="muted">Vorschau · {{ wizard.kind.preview }}</p>
+        {% if wizard.kind.id == "send_mail.v1" %}
+          <p>Wähle ein freigegebenes <a href="#profiles">Zustellprofil</a>. Die Antwortadresse und alle Pflichtfelder müssen in den erlaubten Formularfeldern stehen.</p>
+        {% endif %}
+        <form method="post"
+              class="stack"
+              action="{% url 'portal:fn_endpoint_save' domain.uuid %}"
+              hx-post="{% url 'portal:fn_endpoint_save' domain.uuid %}"
+              hx-target="#domain-content">
+          {% csrf_token %}
+          <input type="hidden" name="function" value="{{ wizard.kind.id }}">
+          {% if wizard.endpoint %}<input type="hidden" name="endpoint" value="{{ wizard.endpoint.pk }}">{% endif %}
+          {{ wizard.non_field_errors }}
+          <p class="muted">* Pflichtfeld</p>
+          <div class="fn-grid">
+            {% for field in wizard %}
+              <div>
+                <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+                {{ field }}
+                {% if field.help_text %}<small id="{{ field.auto_id }}_helptext"
+                                               class="muted">{{ field.help_text }}</small>{% endif %}
+                {{ field.errors }}
+              </div>
+            {% endfor %}
+          </div>
+          <button type="submit">Endpunkt speichern</button>
+        </form>
+      </section>
+    {% else %}
+      {% if config_plan.changed %}
+        <section class="card" aria-labelledby="config-changes">
+          <h2 id="config-changes">Änderungen übernehmen</h2>
+          <p>Alle gespeicherten Änderungen an Endpunkten und Zustellprofilen werden zusammen übernommen. Die Dateien bleiben unverändert.</p>
+          <ul class="bullets">
+            {% for item in config_plan.changes %}<li>{{ item }}</li>{% endfor %}
+          </ul>
+          {% if config_plan.direct %}
+            <p>Aus Live-Revision {{ config_plan.base.number }} entsteht eine neue Revision, die <strong>sofort live</strong> geht.</p>
+          {% elif config_plan.from_draft %}
+            <p>Ein neuer Entwurf ersetzt Entwurf {{ config_plan.base.number }} mit denselben Dateien. Die Prüfung startet neu, die Vorschauzugänge bleiben gleich. Die Live-Website bleibt unverändert.</p>
+          {% else %}
+            <p>Aus Live-Revision {{ config_plan.base.number }} entsteht ein neuer Entwurf. Die Live-Website bleibt bis zur Freigabe unverändert.</p>
+          {% endif %}
+          {% if not config_plan.direct or can_review %}
+            <form method="post"
+                  action="{% url 'portal:fn_configuration_apply' domain.uuid %}"
+                  hx-post="{% url 'portal:fn_configuration_apply' domain.uuid %}"
+                  hx-target="#domain-content">
+              {% csrf_token %}
+              <input type="hidden" name="stamp" value="{{ config_plan.stamp }}">
+              <button type="submit">Konfiguration übernehmen</button>
+            </form>
+          {% else %}
+            <p class="muted">Für die sofortige Live-Schaltung ist zusätzlich das Freigaberecht erforderlich.</p>
+          {% endif %}
+        </section>
       {% endif %}
-      <form method="post"
-            class="stack"
-            action="{% url 'portal:fn_endpoint_save' domain.uuid %}"
-            hx-post="{% url 'portal:fn_endpoint_save' domain.uuid %}"
-            hx-target="#domain-content">
-        {% csrf_token %}
-        <input type="hidden" name="function" value="{{ wizard.kind.id }}">
-        {% if wizard.endpoint %}<input type="hidden" name="endpoint" value="{{ wizard.endpoint.pk }}">{% endif %}
-        {{ wizard.non_field_errors }}
-        <p class="muted">* Pflichtfeld</p>
-        <div class="fn-grid">
-          {% for field in wizard %}
-            <div>
-              <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
-              {{ field }}
-              {% if field.help_text %}<small id="{{ field.auto_id }}_helptext"
-                                             class="muted">{{ field.help_text }}</small>{% endif %}
-              {{ field.errors }}
-            </div>
+      <section class="group" aria-labelledby="new-function">
+        <div class="group-head">
+          <h2 id="new-function">Neue Funktion</h2>
+          <span class="muted">Schritt 1 von 2</span>
+        </div>
+        <div class="cols-even">
+          {% for t in types %}
+            <a class="fn-choice"
+               href="{{ overview }}?new={{ t.id }}"
+               hx-get="{{ overview }}?new={{ t.id }}"
+               hx-target="#domain-content">
+              <span><strong>{{ t.title }}</strong><code class="muted">{{ t.methods.0 }} {{ t.id }}</code></span>
+              {% include "portal/_icon.html" with path="M5 12h14M13 6l6 6-6 6" %}
+            </a>
           {% endfor %}
         </div>
-        <button type="submit">Endpunkt speichern</button>
-      </form>
-    </section>
-  {% else %}
-    {% if config_plan.changed %}
-      <section class="fn-panel" aria-labelledby="config-changes">
-        <h3 id="config-changes">Änderungen übernehmen</h3>
-        <p>Alle gespeicherten Änderungen an Endpunkten und Zustellprofilen werden zusammen übernommen. Die Dateien bleiben unverändert.</p>
-        <ul>
-          {% for item in config_plan.changes %}<li>{{ item }}</li>{% endfor %}
-        </ul>
-        {% if config_plan.direct %}
-          <p>Aus Live-Revision {{ config_plan.base.number }} entsteht eine neue Revision, die <strong>sofort live</strong> geht.</p>
-        {% elif config_plan.from_draft %}
-          <p>Ein neuer Entwurf ersetzt Entwurf {{ config_plan.base.number }} mit denselben Dateien. Die Prüfung startet neu, die Vorschauzugänge bleiben gleich. Die Live-Website bleibt unverändert.</p>
-        {% else %}
-          <p>Aus Live-Revision {{ config_plan.base.number }} entsteht ein neuer Entwurf. Die Live-Website bleibt bis zur Freigabe unverändert.</p>
-        {% endif %}
-        {% if not config_plan.direct or can_review %}
-          <form method="post"
-                action="{% url 'portal:fn_configuration_apply' domain.uuid %}"
-                hx-post="{% url 'portal:fn_configuration_apply' domain.uuid %}"
-                hx-target="#domain-content">
-            {% csrf_token %}
-            <input type="hidden" name="stamp" value="{{ config_plan.stamp }}">
-            <button type="submit">Konfiguration übernehmen</button>
-          </form>
-        {% else %}
-          <p class="muted">Für die sofortige Live-Schaltung ist zusätzlich das Freigaberecht erforderlich.</p>
-        {% endif %}
+        {% if not profiles %}<p class="muted">Für E-Mails zuerst unter „Einrichtung“ ein Zustellprofil anlegen.</p>{% endif %}
       </section>
-    {% elif not config_plan %}
-      <p class="muted">Beim ersten Upload wird die gespeicherte Konfiguration automatisch übernommen.</p>
-    {% else %}
-      <p class="muted">Die Konfiguration entspricht {% if config_plan.from_draft %}Entwurf{% else %}Live-Revision{% endif %} {{ config_plan.base.number }}.</p>
+      <section class="card flush" aria-labelledby="endpoints">
+        <div class="card-head">
+          <h2 id="endpoints">Endpunkte</h2>
+          <span class="muted">Live: {% if live_paths %}<code>{{ live_paths|join:", " }}</code>{% else %}keine Endpunkte{% endif %}</span></div>
+        <div class="scroll">
+          <table>
+            <caption class="sr">Konfigurierte Endpunkte</caption>
+            <thead>
+              <tr>
+                <th scope="col">Endpunkt</th>
+                <th scope="col">Funktion</th>
+                <th scope="col">Zugriff</th>
+                <th scope="col" class="r">Limit/min</th>
+                <th scope="col">Status</th>
+                <th scope="col">Aktion</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for e in endpoints %}
+                <tr>
+                  <th scope="row"><code class="muted">{{ e.method }}</code> <code>{{ e.path }}</code></th>
+                  <td>{% firstof e.config.subject e.config.url %}<br><small class="muted">{{ e.function }}</small></td>
+                  <td>{{ e.get_access_display }}</td>
+                  <td class="r">{{ e.rate_limit_per_minute }}</td>
+                  <td>{% if e.enabled %}<span class="badge badge-live">aktiv</span>{% else %}deaktiviert{% endif %}</td>
+                  <td>
+                    <div class="actions">
+                      <a class="button secondary"
+                         href="{{ overview }}?edit={{ e.pk }}"
+                         hx-get="{{ overview }}?edit={{ e.pk }}"
+                         hx-target="#domain-content">Bearbeiten</a>
+                      <form method="post"
+                            class="inline"
+                            action="{% url 'portal:fn_endpoint_delete' domain.uuid e.pk %}"
+                            hx-post="{% url 'portal:fn_endpoint_delete' domain.uuid e.pk %}"
+                            hx-target="#domain-content"
+                            hx-confirm="Endpunkt {{ e.method }} {{ e.path }} löschen?">
+                        {% csrf_token %}
+                        <button type="submit" class="danger">Löschen</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="6" class="muted">Noch keine Endpunkte.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
     {% endif %}
-    <h3>Neue Funktion · Schritt 1 von 2</h3>
-    {% if not profiles %}<p class="muted">Für E-Mails zuerst unter „Einrichtung“ ein Zustellprofil anlegen.</p>{% endif %}
-    <div class="fn-grid">
-      {% for t in types %}
-        <a class="fn-choice"
-           href="{{ overview }}?new={{ t.id }}"
-           hx-get="{{ overview }}?new={{ t.id }}"
-           hx-target="#domain-content">
-          <strong>{{ t.title }} →</strong>
-          <small>{{ t.methods.0 }} · {{ t.id }}</small>
-        </a>
-      {% endfor %}
-    </div>
-    <h3>Endpunkte</h3>
-    <p>Live · {% if live_paths %}<code>{{ live_paths|join:", " }}</code>{% else %}keine Endpunkte{% endif %}</p>
-    <div class="fn-scroll">
-      <table>
-        <caption class="sr">Konfigurierte Endpunkte</caption>
-        <thead>
-          <tr>
-            <th scope="col">Endpunkt</th>
-            <th scope="col">Funktion</th>
-            <th scope="col">Zugriff</th>
-            <th scope="col">Limit/min</th>
-            <th scope="col">Status</th>
-            <th scope="col">Aktion</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for e in endpoints %}
-            <tr>
-              <th scope="row"><span class="badge">{{ e.method }}</span> <code>{{ e.path }}</code></th>
-              <td>{% firstof e.config.subject e.config.url %}<br><small class="muted">{{ e.function }}</small></td>
-              <td>{{ e.get_access_display }}</td>
-              <td>{{ e.rate_limit_per_minute }}</td>
-              <td>{% if e.enabled %}<span class="badge badge-live">aktiv</span>{% else %}deaktiviert{% endif %}</td>
-              <td>
-                <a class="button"
-                   href="{{ overview }}?edit={{ e.pk }}"
-                   hx-get="{{ overview }}?edit={{ e.pk }}"
-                   hx-target="#domain-content">Bearbeiten</a>
-                <form method="post"
-                      class="inline"
-                      action="{% url 'portal:fn_endpoint_delete' domain.uuid e.pk %}"
-                      hx-post="{% url 'portal:fn_endpoint_delete' domain.uuid e.pk %}"
-                      hx-target="#domain-content"
-                      hx-confirm="Endpunkt {{ e.method }} {{ e.path }} löschen?">
-                  {% csrf_token %}
-                  <button type="submit" class="danger">Löschen</button>
-                </form>
-              </td>
-            </tr>
-          {% empty %}
-            <tr>
-              <td colspan="6" class="muted">Noch keine Endpunkte.</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% endif %}
-  <h3>Einrichtung</h3>
-  <details class="fn-panel" {% if provider_form.errors %}open{% endif %}>
-    <summary>SMTP-Provider</summary>
-    {% for provider in providers %}
-      <form class="row"
-            method="post"
-            action="{% url 'portal:fn_provider_toggle' domain.uuid provider.pk %}"
-            hx-post="{% url 'portal:fn_provider_toggle' domain.uuid provider.pk %}"
-            hx-target="#domain-content">
-        {% csrf_token %}
-        <p>{{ provider.name }} · {% if provider.enabled %}aktiv{% else %}deaktiviert{% endif %}</p>
-        <button type="submit">{% if provider.enabled %}Deaktivieren{% else %}Aktivieren{% endif %}</button>
-      </form>
-    {% endfor %}
-    <p>Verbindungsdaten werden verschlüsselt gespeichert. Ein vorhandener Name ersetzt die Daten und aktiviert den Provider sofort für alle zugehörigen Profile, auch in älteren Revisionen.</p>
-    <form method="post"
-          class="stack narrow"
-          autocomplete="off"
-          action="{% url 'portal:fn_provider_save' domain.uuid %}"
-          hx-post="{% url 'portal:fn_provider_save' domain.uuid %}"
-          hx-target="#domain-content">
-      {% csrf_token %}
-      {{ provider_form.as_p }}
-      <button type="submit">SMTP-Provider speichern</button>
-    </form>
-  </details>
-  <details class="fn-panel"
-           id="profiles"
-           {% if wizard.kind.id == "send_mail.v1" and not profiles %}open{% endif %}>
-    <summary>Zustellprofile (E-Mail)</summary>
-    <p>Ein vorhandener Name aktualisiert das Profil. Wähle dabei den gewünschten SMTP-Provider erneut aus.</p>
-    <table>
-      <caption class="sr">Zustellprofile</caption>
-      <thead>
-        <tr>
-          <th scope="col">Name</th>
-          <th scope="col">SMTP</th>
-          <th scope="col">Absender</th>
-          <th scope="col">Empfänger</th>
-          <th scope="col">Aktion</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for p in profiles %}
-          <tr>
-            <th scope="row">{{ p.name }}{% if not p.enabled %} (deaktiviert){% endif %}</th>
-            <td>{{ p.provider|default:"Standard" }}{% if p.provider and not p.provider.enabled %} (gesperrt){% endif %}</td>
-            <td>{{ p.sender }}</td>
-            <td>{{ p.recipients|join:", " }}</td>
-            <td>
-              <form method="post"
-                    class="inline"
-                    action="{% url 'portal:fn_profile_delete' domain.uuid p.pk %}"
-                    hx-post="{% url 'portal:fn_profile_delete' domain.uuid p.pk %}"
-                    hx-target="#domain-content"
-                    hx-confirm="Zustellprofil {{ p.name }} löschen?">
-                {% csrf_token %}
-                <button type="submit" class="danger">Löschen</button>
-              </form>
-            </td>
-          </tr>
-        {% empty %}
-          <tr>
-            <td colspan="5" class="muted">Noch keine Zustellprofile.</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    <form method="post"
-          class="stack narrow"
-          action="{% url 'portal:fn_profile_save' domain.uuid %}"
-          hx-post="{% url 'portal:fn_profile_save' domain.uuid %}"
-          hx-target="#domain-content">
-      {% csrf_token %}
-      <p>
-        <label for="pf-name">Name (Kleinbuchstaben, Ziffern, _)</label>
-        <input id="pf-name" name="name" required maxlength="40">
-      </p>
-      <p>
-        <label for="pf-provider">SMTP-Provider</label>
-        <select id="pf-provider" name="provider">
-          <option value="">Standard des Servers</option>
-          {% for provider in providers %}
-            {% if provider.enabled %}<option value="{{ provider.pk }}">{{ provider.name }}</option>{% endif %}
-          {% endfor %}
-        </select>
-      </p>
-      <p>
-        <label for="pf-sender">Freigegebene Absenderadresse</label>
-        <input id="pf-sender" name="sender" type="email" required>
-      </p>
-      <p>
-        <label for="pf-rcpt">Empfänger (einer pro Zeile)</label>
-        <textarea id="pf-rcpt" name="recipients" rows="3" required></textarea>
-      </p>
-      <p>
-        <label class="check">
-          <input type="checkbox" name="enabled" checked>
-          aktiv
-        </label>
-      </p>
-      <button type="submit">Profil speichern</button>
-    </form>
-  </details>
-  <details class="fn-panel">
-    <summary>Secrets</summary>
-    <p class="muted">Werte werden verschlüsselt gespeichert und nie wieder angezeigt. Ein erneutes Speichern ersetzt den Wert.</p>
-    <table>
-      <caption class="sr">Secrets ohne Werte</caption>
-      <thead>
-        <tr>
-          <th scope="col">Name</th>
-          <th scope="col">Umgebung</th>
-          <th scope="col">Status</th>
-          <th scope="col">Geändert</th>
-          <th scope="col">Aktion</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for s in secrets %}
-          <tr>
-            <th scope="row"><code>{{ s.name }}</code></th>
-            <td>{{ s.get_environment_display }}</td>
-            <td>{% if s.enabled %}aktiv{% else %}deaktiviert{% endif %}</td>
-            <td>{{ s.updated_at|date:"d.m.Y H:i" }}</td>
-            <td>
-              <form method="post"
-                    class="inline"
-                    action="{% url 'portal:fn_secret_toggle' domain.uuid s.pk %}"
-                    hx-post="{% url 'portal:fn_secret_toggle' domain.uuid s.pk %}"
+    <section class="group" aria-labelledby="setup">
+      <h2 id="setup">Einrichtung</h2>
+      <div class="card flush">
+        <details class="acc" {% if provider_form.errors %}open{% endif %}>
+          <summary>SMTP-Provider</summary>
+          <div class="acc-body">
+            {% for provider in providers %}
+              <form class="provider"
+                    method="post"
+                    action="{% url 'portal:fn_provider_toggle' domain.uuid provider.pk %}"
+                    hx-post="{% url 'portal:fn_provider_toggle' domain.uuid provider.pk %}"
                     hx-target="#domain-content">
                 {% csrf_token %}
-                <button type="submit">{% if s.enabled %}Deaktivieren{% else %}Aktivieren{% endif %}</button>
+                <p>{{ provider.name }} · {% if provider.enabled %}aktiv{% else %}deaktiviert{% endif %}</p>
+                <button type="submit"
+                        class="secondary">{% if provider.enabled %}Deaktivieren{% else %}Aktivieren{% endif %}</button>
               </form>
-              <form method="post"
-                    class="inline"
-                    action="{% url 'portal:fn_secret_delete' domain.uuid s.pk %}"
-                    hx-post="{% url 'portal:fn_secret_delete' domain.uuid s.pk %}"
-                    hx-target="#domain-content"
-                    hx-confirm="Secret {{ s.name }} löschen?">
-                {% csrf_token %}
-                <button type="submit" class="danger">Löschen</button>
-              </form>
-            </td>
-          </tr>
-        {% empty %}
-          <tr>
-            <td colspan="5" class="muted">Noch keine Secrets.</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    <form method="post"
-          class="stack narrow"
-          autocomplete="off"
-          action="{% url 'portal:fn_secret_set' domain.uuid %}"
-          hx-post="{% url 'portal:fn_secret_set' domain.uuid %}"
-          hx-target="#domain-content">
-      {% csrf_token %}
-      <p>
-        <label for="sc-name">Name</label>
-        <input id="sc-name" name="name" required maxlength="40">
-      </p>
-      <p>
-        <label for="sc-env">Umgebung</label>
-        <select id="sc-env" name="environment">
-          <option value="production">Produktion</option>
-          <option value="preview">Vorschau</option>
-        </select>
-      </p>
-      <p>
-        <label for="sc-value">Wert</label>
-        <input id="sc-value"
-               name="value"
-               type="password"
-               required
-               autocomplete="new-password">
-      </p>
-      <button type="submit">Secret speichern</button>
-    </form>
-  </details>
-  <details class="fn-panel">
-    <summary>routes.yaml importieren</summary>
-    <p class="muted">
-      Optional. Wird nur hier von einem berechtigten Menschen importiert. Eine <code>routes.yaml</code> im Deploy-Archiv wird ignoriert.
-    </p>
-    <form method="post"
-          class="stack"
-          action="{% url 'portal:fn_routes_import' domain.uuid %}"
-          hx-post="{% url 'portal:fn_routes_import' domain.uuid %}"
-          hx-target="#domain-content">
-      {% csrf_token %}
-      <p>
-        <label for="routes-text">Inhalt der routes.yaml</label>
-        <textarea id="routes-text"
-                  name="routes"
-                  rows="8"
-                  cols="60"
-                  spellcheck="false"
-                  required></textarea>
-      </p>
-      <button type="submit">Importieren</button>
-    </form>
-  </details>
-  <h3>Aktivität</h3>
-  <details class="fn-panel">
-    <summary>Letzte Aufrufe</summary>
-    <table>
-      <caption class="sr">Letzte Funktionsaufrufe</caption>
-      <thead>
-        <tr>
-          <th scope="col">Zeit</th>
-          <th scope="col">Endpunkt</th>
-          <th scope="col">Umgebung</th>
-          <th scope="col">Status</th>
-          <th scope="col">Ergebnis</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for x in executions %}
-          <tr>
-            <td>{{ x.created_at|date:"d.m.Y H:i:s" }}</td>
-            <td><code>{{ x.method }} {{ x.path }}</code></td>
-            <td>{{ x.get_environment_display }}</td>
-            <td>{{ x.status_code }}</td>
-            <td>{{ x.outcome }}{% if x.detail %}: {{ x.detail }}{% endif %}</td>
-          </tr>
-        {% empty %}
-          <tr>
-            <td colspan="5" class="muted">Noch keine Aufrufe.</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </details>
-  <details class="fn-panel">
-    <summary>E-Mail-Zustellung</summary>
-    <table>
-      <caption class="sr">Letzte E-Mail-Jobs</caption>
-      <thead>
-        <tr>
-          <th scope="col">Zeit</th>
-          <th scope="col">Pfad</th>
-          <th scope="col">Zustand</th>
-          <th scope="col">Hinweis</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for j in mail_jobs %}
-          <tr>
-            <td>{{ j.created_at|date:"d.m.Y H:i:s" }}</td>
-            <td><code>{{ j.path }}</code></td>
-            <td>{{ j.get_status_display }}</td>
-            <td>
-              {{ j.error }}
-              {% if j.message.rejected and j.message.body %}
-                <details>
-                  <summary>Eingabe anzeigen</summary>
-                  <p>{{ j.message.body|linebreaksbr }}</p>
-                </details>
-              {% endif %}
-            </td>
-          </tr>
-        {% empty %}
-          <tr>
-            <td colspan="4" class="muted">Noch keine Zustellungen.</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </details>
-  <details class="fn-panel">
-    <summary>Änderungsprotokoll</summary>
-    <ul>
-      {% for a in audit %}
-        <li>{{ a.created_at|date:"d.m.Y H:i" }} · {{ a.user|default:"–" }} · {{ a.action }} · <code>{{ a.target }}</code></li>
-      {% empty %}
-        <li class="muted">Noch keine Änderungen.</li>
-      {% endfor %}
-    </ul>
-  </details>
+            {% endfor %}
+            <p>Verbindungsdaten werden verschlüsselt gespeichert. Ein vorhandener Name ersetzt die Daten und aktiviert den Provider sofort für alle zugehörigen Profile, auch in älteren Revisionen.</p>
+            <form method="post"
+                  class="stack narrow"
+                  autocomplete="off"
+                  action="{% url 'portal:fn_provider_save' domain.uuid %}"
+                  hx-post="{% url 'portal:fn_provider_save' domain.uuid %}"
+                  hx-target="#domain-content">
+              {% csrf_token %}
+              <div class="fields">{{ provider_form.as_div }}</div>
+              <button type="submit">SMTP-Provider speichern</button>
+            </form>
+          </div>
+        </details>
+        <details class="acc"
+                 id="profiles"
+                 {% if wizard.kind.id == "send_mail.v1" and not profiles %}open{% endif %}>
+          <summary>Zustellprofile (E-Mail)</summary>
+          <div class="acc-body">
+            <p>Ein vorhandener Name aktualisiert das Profil. Wähle dabei den gewünschten SMTP-Provider erneut aus.</p>
+            <table>
+              <caption class="sr">Zustellprofile</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">SMTP</th>
+                  <th scope="col">Absender</th>
+                  <th scope="col">Empfänger</th>
+                  <th scope="col">Aktion</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for p in profiles %}
+                  <tr>
+                    <th scope="row">{{ p.name }}{% if not p.enabled %} (deaktiviert){% endif %}</th>
+                    <td>{{ p.provider|default:"Standard" }}{% if p.provider and not p.provider.enabled %} (gesperrt){% endif %}</td>
+                    <td>{{ p.sender }}</td>
+                    <td>{{ p.recipients|join:", " }}</td>
+                    <td>
+                      <form method="post"
+                            class="inline"
+                            action="{% url 'portal:fn_profile_delete' domain.uuid p.pk %}"
+                            hx-post="{% url 'portal:fn_profile_delete' domain.uuid p.pk %}"
+                            hx-target="#domain-content"
+                            hx-confirm="Zustellprofil {{ p.name }} löschen?">
+                        {% csrf_token %}
+                        <button type="submit" class="danger">Löschen</button>
+                      </form>
+                    </td>
+                  </tr>
+                {% empty %}
+                  <tr>
+                    <td colspan="5" class="muted">Noch keine Zustellprofile.</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            <form method="post"
+                  class="stack narrow"
+                  action="{% url 'portal:fn_profile_save' domain.uuid %}"
+                  hx-post="{% url 'portal:fn_profile_save' domain.uuid %}"
+                  hx-target="#domain-content">
+              {% csrf_token %}
+              <div>
+                <label for="pf-name">Name (Kleinbuchstaben, Ziffern, _)</label>
+                <input id="pf-name" name="name" required maxlength="40">
+              </div>
+              <div>
+                <label for="pf-provider">SMTP-Provider</label>
+                <select id="pf-provider" name="provider">
+                  <option value="">Standard des Servers</option>
+                  {% for provider in providers %}
+                    {% if provider.enabled %}<option value="{{ provider.pk }}">{{ provider.name }}</option>{% endif %}
+                  {% endfor %}
+                </select>
+              </div>
+              <div>
+                <label for="pf-sender">Freigegebene Absenderadresse</label>
+                <input id="pf-sender" name="sender" type="email" required>
+              </div>
+              <div>
+                <label for="pf-rcpt">Empfänger (einer pro Zeile)</label>
+                <textarea id="pf-rcpt" name="recipients" rows="3" required></textarea>
+              </div>
+              <div>
+                <label class="check">
+                  <input type="checkbox" name="enabled" checked>
+                  aktiv
+                </label>
+              </div>
+              <button type="submit">Profil speichern</button>
+            </form>
+          </div>
+        </details>
+        <details class="acc">
+          <summary>Secrets</summary>
+          <div class="acc-body">
+            <p class="muted">Werte werden verschlüsselt gespeichert und nie wieder angezeigt. Ein erneutes Speichern ersetzt den Wert.</p>
+            <table>
+              <caption class="sr">Secrets ohne Werte</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Umgebung</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Geändert</th>
+                  <th scope="col">Aktion</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for s in secrets %}
+                  <tr>
+                    <th scope="row"><code>{{ s.name }}</code></th>
+                    <td>{{ s.get_environment_display }}</td>
+                    <td>{% if s.enabled %}aktiv{% else %}deaktiviert{% endif %}</td>
+                    <td>{{ s.updated_at|date:"d.m.Y H:i" }}</td>
+                    <td>
+                      <div class="actions">
+                        <form method="post"
+                              class="inline"
+                              action="{% url 'portal:fn_secret_toggle' domain.uuid s.pk %}"
+                              hx-post="{% url 'portal:fn_secret_toggle' domain.uuid s.pk %}"
+                              hx-target="#domain-content">
+                          {% csrf_token %}
+                          <button type="submit"
+                                  class="secondary">{% if s.enabled %}Deaktivieren{% else %}Aktivieren{% endif %}</button>
+                        </form>
+                        <form method="post"
+                              class="inline"
+                              action="{% url 'portal:fn_secret_delete' domain.uuid s.pk %}"
+                              hx-post="{% url 'portal:fn_secret_delete' domain.uuid s.pk %}"
+                              hx-target="#domain-content"
+                              hx-confirm="Secret {{ s.name }} löschen?">
+                          {% csrf_token %}
+                          <button type="submit" class="danger">Löschen</button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                {% empty %}
+                  <tr>
+                    <td colspan="5" class="muted">Noch keine Secrets.</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            <form method="post"
+                  class="stack narrow"
+                  autocomplete="off"
+                  action="{% url 'portal:fn_secret_set' domain.uuid %}"
+                  hx-post="{% url 'portal:fn_secret_set' domain.uuid %}"
+                  hx-target="#domain-content">
+              {% csrf_token %}
+              <div>
+                <label for="sc-name">Name</label>
+                <input id="sc-name" name="name" required maxlength="40">
+              </div>
+              <div>
+                <label for="sc-env">Umgebung</label>
+                <select id="sc-env" name="environment">
+                  <option value="production">Produktion</option>
+                  <option value="preview">Vorschau</option>
+                </select>
+              </div>
+              <div>
+                <label for="sc-value">Wert</label>
+                <input id="sc-value"
+                       name="value"
+                       type="password"
+                       required
+                       autocomplete="new-password">
+              </div>
+              <button type="submit">Secret speichern</button>
+            </form>
+          </div>
+        </details>
+        <details class="acc">
+          <summary>routes.yaml importieren</summary>
+          <div class="acc-body">
+            <p class="muted">
+              Optional. Wird nur hier von einem berechtigten Menschen importiert. Eine <code>routes.yaml</code> im Deploy-Archiv wird ignoriert.
+            </p>
+            <form method="post"
+                  class="stack"
+                  action="{% url 'portal:fn_routes_import' domain.uuid %}"
+                  hx-post="{% url 'portal:fn_routes_import' domain.uuid %}"
+                  hx-target="#domain-content">
+              {% csrf_token %}
+              <div>
+                <label for="routes-text">Inhalt der routes.yaml</label>
+                <textarea id="routes-text"
+                          name="routes"
+                          rows="8"
+                          cols="60"
+                          spellcheck="false"
+                          required></textarea>
+              </div>
+              <button type="submit">Importieren</button>
+            </form>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="group" aria-labelledby="activity">
+      <h2 id="activity">Aktivität</h2>
+      <div class="card flush">
+        <details class="acc">
+          <summary>Letzte Aufrufe</summary>
+          <div class="acc-body">
+            <table>
+              <caption class="sr">Letzte Funktionsaufrufe</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Zeit</th>
+                  <th scope="col">Endpunkt</th>
+                  <th scope="col">Umgebung</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Ergebnis</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for x in executions %}
+                  <tr>
+                    <td>{{ x.created_at|date:"d.m.Y H:i:s" }}</td>
+                    <td><code>{{ x.method }} {{ x.path }}</code></td>
+                    <td>{{ x.get_environment_display }}</td>
+                    <td>{{ x.status_code }}</td>
+                    <td>{{ x.outcome }}{% if x.detail %}: {{ x.detail }}{% endif %}</td>
+                  </tr>
+                {% empty %}
+                  <tr>
+                    <td colspan="5" class="muted">Noch keine Aufrufe.</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+        <details class="acc">
+          <summary>E-Mail-Zustellung</summary>
+          <div class="acc-body">
+            <table>
+              <caption class="sr">Letzte E-Mail-Jobs</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Zeit</th>
+                  <th scope="col">Pfad</th>
+                  <th scope="col">Zustand</th>
+                  <th scope="col">Hinweis</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for j in mail_jobs %}
+                  <tr>
+                    <td>{{ j.created_at|date:"d.m.Y H:i:s" }}</td>
+                    <td><code>{{ j.path }}</code></td>
+                    <td>{{ j.get_status_display }}</td>
+                    <td>
+                      {{ j.error }}
+                      {% if j.message.rejected and j.message.body %}
+                        <details>
+                          <summary>Eingabe anzeigen</summary>
+                          <p>{{ j.message.body|linebreaksbr }}</p>
+                        </details>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% empty %}
+                  <tr>
+                    <td colspan="4" class="muted">Noch keine Zustellungen.</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+        <details class="acc">
+          <summary>Änderungsprotokoll</summary>
+          <div class="acc-body">
+            <ul class="log">
+              {% for a in audit %}
+                <li>{{ a.created_at|date:"d.m.Y H:i" }} · {{ a.user|default:"–" }} · {{ a.action }} · <code>{{ a.target }}</code></li>
+              {% empty %}
+                <li class="muted">Noch keine Änderungen.</li>
+              {% endfor %}
+            </ul>
+          </div>
+        </details>
+      </div>
+    </section>
+  </div>
 </div>

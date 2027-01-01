@@ -1,64 +1,67 @@
 {% if traces %}
   {% url 'portal:editor_trace' domain.uuid run.pk as trace_url %}
-  <details class="editor-trace" id="editor-trace">
-    <summary>
-      KI-Protokoll · {{ traces|length }} Einträge
-      {% with latest=traces|last %}
-        {% if latest.info.estimate %}· Letzte Eingabe ca. {{ latest.info.estimate }} / {{ latest.info.limit }} Token ({{ latest.info.percent }} %){% endif %}
-      {% endwith %}
-    </summary>
-    <p><a href="{{ trace_url }}" download>Protokoll als JSON herunterladen</a></p>
-    <p class="muted">Schritte der KI. Lange Angaben und Antworten sind gekürzt.</p>
-    {% for item in traces %}
-      <details id="editor-trace-{{ item.pk }}">
-        <summary>
-          #{{ item.number }} · {{ item.created|date:"H:i:s" }}
-          {% if item.info.error %}· Fehler{% endif %}
-          {% if item.steps %}
-            · {{ item.steps.0.text|truncatechars:90 }}
-            {% if item.steps|length > 1 %}(+{{ item.steps|length|add:"-1" }}){% endif %}
-          {% elif item.info.tools %}
-            · {{ item.info.tools|join:", " }}
-          {% endif %}
-        </summary>
-        {% if item.steps %}
-          <ol class="steps">
-            {% for step in item.steps %}
-              <li>
-                {{ step.text }}
-                {% if step.answer %}
-                  <br>
-                  <small class="muted">Antwort: {{ step.answer }}</small>
-                {% endif %}
-              </li>
-            {% endfor %}
-          </ol>
-        {% endif %}
-        <p class="muted">{{ item.info.model }} · {{ item.info.ms }} ms</p>
-        {% if item.info.removed_groups %}<p>Kontext komprimiert · {{ item.info.removed_groups }} Werkzeuggruppen zusammengefasst · ca. {{ item.info.before }} → {{ item.info.estimate }} Token</p>{% endif %}
-        {% if item.info.obsolete_saved %}<p>Veraltete Dateiinhalte entfernt · ca. {{ item.info.obsolete_saved }} Token</p>{% endif %}
-        {% if item.info.result_bytes %}<p>Letzte Werkzeugergebnisse in Bytes · {{ item.info.result_bytes|join:", " }}</p>{% endif %}
-        {% if item.info.estimate %}
-          <meter value="{{ item.info.estimate }}"
-                 min="0"
-                 max="{{ item.info.limit }}"
-                 aria-label="Geschätzte Kontextauslastung">{{ item.info.percent }} %</meter>
-          <p>Geschätzte Eingabe {{ item.info.estimate }} / {{ item.info.limit }} Token ({{ item.info.percent }} %) · {{ item.info.reserved }} für die Ausgabe reserviert · {{ item.info.size|filesizeformat }}</p>
-        {% endif %}
-        {% if item.info.fixed %}<p>Davon Grundbedarf für Auftrag, Dialog, Werkzeuge und {{ item.info.reference_count }} Referenzbilder · ca. {{ item.info.fixed }} Token</p>{% endif %}
-        {% if item.info.sent %}
-          <p>Gemeldete Token · Eingabe {{ item.info.input|default_if_none:"–" }} · Ausgabe {{ item.info.output|default_if_none:"–" }} · Gesamt {{ item.info.total|default_if_none:"–" }}</p>
-        {% else %}
-          <p>Vor der Übertragung abgebrochen.</p>
-        {% endif %}
-        {% if item.info.error %}<p class="msg msg-error">{{ item.info.error }}</p>{% endif %}
-        {% if item.info.notice %}<p>{{ item.info.notice }}</p>{% endif %}
-        <div>
-          <a href="{{ trace_url }}{{ item.pk }}/"
-             hx-get="{{ trace_url }}{{ item.pk }}/"
-             hx-target="closest div">Details anzeigen</a>
-        </div>
-      </details>
-    {% endfor %}
-  </details>
+  <section class="card flush editor-trace">
+    <details class="acc" id="editor-trace">
+      <summary>
+        <span>KI-Protokoll</span> <span class="muted">{{ traces|length }} Einträge</span>
+      </summary>
+      <div class="acc-body">
+        <p><a href="{{ trace_url }}" download>Protokoll als JSON herunterladen</a></p>
+        <p class="muted">Schritte der KI. Lange Angaben und Antworten sind gekürzt.</p>
+        {% for item in traces %}
+          <details class="acc" id="editor-trace-{{ item.pk }}">
+            <summary>
+              #{{ item.number }} · {{ item.created|date:"H:i:s" }}
+              {% if item.info.error %}· Fehler{% endif %}
+              {% if item.steps %}
+                · {{ item.steps.0.text|truncatechars:90 }}
+                {% if item.steps|length > 1 %}(+{{ item.steps|length|add:"-1" }}){% endif %}
+              {% elif item.info.tools %}
+                · {{ item.info.tools|join:", " }}
+              {% endif %}
+            </summary>
+            <div class="acc-body">
+              {% if item.steps %}
+                <ol class="steps">
+                  {% for step in item.steps %}
+                    <li>
+                      {{ step.text }}
+                      {% if step.answer %}
+                        <br>
+                        <small class="muted">Antwort: {{ step.answer }}</small>
+                      {% endif %}
+                    </li>
+                  {% endfor %}
+                </ol>
+              {% endif %}
+              <p class="muted">{{ item.info.model }} · {{ item.info.ms }} ms</p>
+              {% if item.info.removed_groups %}<p>Kontext komprimiert · {{ item.info.removed_groups }} Werkzeuggruppen zusammengefasst · ca. {{ item.info.before }} → {{ item.info.estimate }} Token</p>{% endif %}
+              {% if item.info.obsolete_saved %}<p>Veraltete Dateiinhalte entfernt · ca. {{ item.info.obsolete_saved }} Token</p>{% endif %}
+              {% if item.info.result_bytes %}<p>Letzte Werkzeugergebnisse in Bytes · {{ item.info.result_bytes|join:", " }}</p>{% endif %}
+              {% if item.info.estimate %}
+                <meter value="{{ item.info.estimate }}"
+                       min="0"
+                       max="{{ item.info.limit }}"
+                       aria-label="Geschätzte Kontextauslastung">{{ item.info.percent }} %</meter>
+                <p>Geschätzte Eingabe {{ item.info.estimate }} / {{ item.info.limit }} Token ({{ item.info.percent }} %) · {{ item.info.reserved }} für die Ausgabe reserviert · {{ item.info.size|filesizeformat }}</p>
+              {% endif %}
+              {% if item.info.fixed %}<p>Davon Grundbedarf für Auftrag, Dialog, Werkzeuge und {{ item.info.reference_count }} Referenzbilder · ca. {{ item.info.fixed }} Token</p>{% endif %}
+              {% if item.info.sent %}
+                <p>Gemeldete Token · Eingabe {{ item.info.input|default_if_none:"–" }} · Ausgabe {{ item.info.output|default_if_none:"–" }} · Gesamt {{ item.info.total|default_if_none:"–" }}</p>
+              {% else %}
+                <p>Vor der Übertragung abgebrochen.</p>
+              {% endif %}
+              {% if item.info.error %}<p class="msg msg-error">{{ item.info.error }}</p>{% endif %}
+              {% if item.info.notice %}<p>{{ item.info.notice }}</p>{% endif %}
+              <div>
+                <a href="{{ trace_url }}{{ item.pk }}/"
+                   hx-get="{{ trace_url }}{{ item.pk }}/"
+                   hx-target="closest div">Details anzeigen</a>
+              </div>
+            </div>
+          </details>
+        {% endfor %}
+      </div>
+    </details>
+  </section>
 {% endif %}

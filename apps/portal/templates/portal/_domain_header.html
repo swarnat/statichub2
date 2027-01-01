@@ -1,72 +1,12 @@
-<h1>{{ domain.hostname }}</h1>
-<p class="muted">
-  {{ domain.get_mode_display }}
-  {% if not preview_credentials %}· Draft-Adresse: <code>{{ domain.draft_hostname }}</code>{% endif %}
-</p>
-{% if preview_credentials %}
-  <section class="secret" hx-history="false" aria-label="Vorschauzugang">
-    <strong>Vorschau für Revision {{ domain.draft_revision.number }}</strong>
-    <p>
-      Benutzername <code>{{ preview_credentials.username }}</code> · Passwort <code>{{ preview_credentials.password }}</code>
-    </p>
-    <a href="{{ preview_address }}"
-       target="_blank"
-       rel="noopener noreferrer">{{ domain.draft_hostname }} öffnen ↗</a>
-    <p class="muted">Die Zugangsdaten gelten für alle Drafts dieser Domain.</p>
-  </section>
+{% if nav_oob %}
+  {% include "portal/_domain_nav.html" %}
 {% endif %}
-<nav class="tabs" aria-label="Bereiche der Domain">
-  <a href="{% url 'portal:revisions' domain.uuid %}"
-     hx-get="{% url 'portal:revisions' domain.uuid %}"
-     hx-target="#domain-content"
-     hx-push-url="true"{% if tab == "revisions" %} aria-current="page"{% endif %}>Revisionen</a>
-  {% if can_review %}
-    <a href="{% url 'portal:preview' domain.uuid %}"
-       hx-get="{% url 'portal:preview' domain.uuid %}"
-       hx-target="#domain-content"
-       hx-push-url="true"{% if tab == "preview" %} aria-current="page"{% endif %}>Vorschau und Freigabe</a>
-    {% if visual_review %}
-      <a href="{% url 'portal:review' domain.uuid %}"
-         hx-get="{% url 'portal:review' domain.uuid %}"
-         hx-target="#domain-content"
-         hx-push-url="true"{% if tab == "review" %} aria-current="page"{% endif %}>Visueller Review</a>
-    {% endif %}
-  {% endif %}
-  {% if can_edit %}
-    <a href="{% url 'portal:editor' domain.uuid %}"
-       hx-get="{% url 'portal:editor' domain.uuid %}"
-       hx-target="#domain-content"
-       hx-push-url="true"{% if tab == "editor" %} aria-current="page"{% endif %}>KI-Editor</a>
-  {% endif %}
-  {% if can_stats %}
-    <a href="{% url 'portal:stats' domain.uuid %}"
-       hx-get="{% url 'portal:stats' domain.uuid %}"
-       hx-target="#domain-content"
-       hx-push-url="true"{% if tab == "stats" %} aria-current="page"{% endif %}>Statistik</a>
-  {% endif %}
-  {% if can_functions %}
-    <a href="{% url 'portal:functions' domain.uuid %}"
-       hx-get="{% url 'portal:functions' domain.uuid %}"
-       hx-target="#domain-content"
-       hx-push-url="true"{% if tab == "functions" %} aria-current="page"{% endif %}>Funktionen</a>
-    <a href="{% url 'portal:sources' domain.uuid %}"
-       hx-get="{% url 'portal:sources' domain.uuid %}"
-       hx-target="#domain-content"
-       hx-push-url="true"{% if tab == "sources" %} aria-current="page"{% endif %}>Datenquellen</a>
-  {% endif %}
-  {% if is_admin %}
-    <a href="{% url 'portal:tokens' domain.uuid %}"
-       hx-get="{% url 'portal:tokens' domain.uuid %}"
-       hx-target="#domain-content"
-       hx-push-url="true"{% if tab == "tokens" %} aria-current="page"{% endif %}>Deploy-Tokens</a>
-    <a href="{% url 'portal:members' domain.uuid %}"
-       hx-get="{% url 'portal:members' domain.uuid %}"
-       hx-target="#domain-content"
-       hx-push-url="true"{% if tab == "members" %} aria-current="page"{% endif %}>Mitglieder</a>
-    <a href="{% url 'portal:settings' domain.uuid %}"
-       hx-get="{% url 'portal:settings' domain.uuid %}"
-       hx-target="#domain-content"
-       hx-push-url="true"{% if tab == "settings" %} aria-current="page"{% endif %}>Einstellungen</a>
-  {% endif %}
-</nav>
-{% include "portal/_messages.html" %}
+<div class="top">
+  <div>
+    <a href="{% url 'portal:dashboard' %}">Domains</a> <span class="muted">/</span> {{ domain.hostname }}
+  </div>
+  <div class="muted">
+    {{ domain.get_mode_display }}
+    {% if not preview_credentials %}· Entwurfsadresse <code>{{ domain.draft_hostname }}</code>{% endif %}
+  </div>
+</div>

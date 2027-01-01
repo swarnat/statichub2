@@ -1,26 +1,33 @@
 <div id="domain-content">
   {% include "portal/_domain_header.html" %}
-  <h2>Einstellungen</h2>
-  <form method="post"
-        class="stack narrow"
-        action="{% url 'portal:settings' domain.uuid %}"
-        hx-post="{% url 'portal:settings' domain.uuid %}"
-        hx-target="#domain-content">
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    <p>
-      <label for="{{ form.mode.id_for_label }}">{{ form.mode.label }}</label>
-      {{ form.mode }} {{ form.mode.errors }}
-      <small class="muted">Im Freigabemodus wird ein Upload zunächst nur zum Draft, im Direktmodus geht er sofort live.</small>
-    </p>
-    {% if form.loglynx_enabled %}
-      <p>
-        <label class="check"
-               for="{{ form.loglynx_enabled.id_for_label }}">{{ form.loglynx_enabled }} {{ form.loglynx_enabled.label }}</label>
-        {{ form.loglynx_enabled.errors }}
-        <small class="muted">Caddy schreibt dann die Zugriffe dieser Domain in das gemeinsame Log, das LogLynx liest. Beim Abschalten endet die Erfassung neuer Einträge. Bereits importierte Statistik folgt der Aufbewahrung von LogLynx.</small>
-      </p>
-    {% endif %}
-    <button type="submit">Speichern</button>
-  </form>
+  <div class="body">
+    <header class="head">
+      <div>
+        <h1>Einstellungen</h1>
+      </div>
+    </header>
+    {% include "portal/_messages.html" %}
+    <form method="post"
+          class="card stack login"
+          action="{% url 'portal:settings' domain.uuid %}"
+          hx-post="{% url 'portal:settings' domain.uuid %}"
+          hx-target="#domain-content">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div>
+        <label for="{{ form.mode.id_for_label }}">{{ form.mode.label }}</label>
+        {{ form.mode }} {{ form.mode.errors }}
+        <small>Im Freigabemodus wird ein Upload zunächst nur zum Entwurf, im Direktmodus geht er sofort live.</small>
+      </div>
+      {% if form.loglynx_enabled %}
+        <div>
+          <label class="check"
+                 for="{{ form.loglynx_enabled.id_for_label }}">{{ form.loglynx_enabled }} {{ form.loglynx_enabled.label }}</label>
+          {{ form.loglynx_enabled.errors }}
+          <small class="helptext">Caddy schreibt dann die Zugriffe dieser Domain in das gemeinsame Log, das LogLynx liest. Beim Abschalten endet die Erfassung neuer Einträge. Bereits importierte Statistik folgt der Aufbewahrung von LogLynx.</small>
+        </div>
+      {% endif %}
+      <button type="submit">Speichern</button>
+    </form>
+  </div>
 </div>

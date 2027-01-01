@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Callable
 from io import BytesIO
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from django.conf import settings
 from django.contrib import messages
@@ -61,6 +62,7 @@ from .forms import (
 from .function_forms import EndpointForm, ProviderForm
 
 _PAGE_SIZE = 25
+_PERIOD_LABELS = {"24h": "24 Stunden", "7d": "7 Tage", "30d": "30 Tage"}
 _PRIVATE_CACHE_CONTROL = "private, no-store"
 
 
@@ -69,11 +71,15 @@ View = Callable[..., HttpResponseBase]
 
 def portal_view(func: View) -> View:
     """Login erforderlich, und Antworten hängen vom Header `HX-Request` ab."""
-    return login_required(vary_on_headers("HX-Request")(func))
+    return login_required(vary_on_headers("HX-Request", "HX-History-Restore-Request")(func))
 
 
 def is_htmx(request: HttpRequest) -> bool:
-    return request.headers.get("HX-Request") == "true"
+    # Beim Zurückgehen ersetzt HTMX die ganze Seite und braucht deshalb auch die Seitenleiste.
+    return (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-History-Restore-Request") != "true"
+    )
 
 
 def _require_admin(user: User) -> None:
@@ -90,6 +96,21 @@ def _domain_for(request: HttpRequest, domain_uuid: uuid.UUID) -> Domain:
     return domain
 
 
+def _cover(domain: Domain) -> ReviewShot | None:
+    """Startseite des aktuellen Entwurfs aus dem visuellen Review, falls schon aufgenommen."""
+    return (
+        ReviewShot.objects.filter(
+            page__job__domain=domain,
+            page__job__draft_id=domain.draft_revision_id,
+            page__url="/",
+            device="desktop",
+        )
+        .exclude(draft_path="")
+        .order_by("-pk")
+        .first()
+    )
+
+
 def _tab(
     request: HttpRequest, domain: Domain, tab: str, template: str, context: dict[str, Any]
 ) -> HttpResponse:
@@ -102,6 +123,8 @@ def _tab(
         "tab_template": template,
         "is_admin": user.is_superuser,
         "visual_review": settings.FEATURES.review,
+        # Nur ein Klick in der Seitenleiste wechselt den Bereich. Statusabfragen lassen sie stehen.
+        "nav_oob": is_htmx(request) and request.headers.get("HX-Trigger", "").startswith("nav-"),
         "can_review": has_domain_permission(user, domain, DomainPermission.REVIEW),
         "can_functions": has_domain_permission(user, domain, DomainPermission.FUNCTIONS),
         "can_stats": has_domain_permission(user, domain, DomainPermission.STATS),
@@ -112,6 +135,7 @@ def _tab(
         context.update(
             preview_credentials=access.credentials(domain),
             preview_address=access.address(domain),
+            cover=_cover(domain) if settings.FEATURES.review else None,
             no_store=True,
         )
     page = template if is_htmx(request) else "portal/domain.html"
@@ -141,7 +165,6 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         {
             "domains": domains,
             "is_admin": request.user.is_superuser,
-            "nodes_enabled": settings.NODES_ENABLED,
         },
     )
 
@@ -190,13 +213,21 @@ def _revisions_context(request: HttpRequest, domain: Domain) -> dict[str, Any]:
     domain = Domain.objects.select_related("live_revision", "draft_revision").get(pk=domain.pk)
     qs: QuerySet[Revision] = Revision.objects.filter(domain=domain).order_by("-number")
     page = Paginator(qs, _PAGE_SIZE).get_page(request.GET.get("page"))
+    shown = list(page.object_list)
+    # Die nächstältere Revision steht unter Umständen erst auf der folgenden Seite.
+    older = [*shown[1:], qs.filter(number__lt=shown[-1].number).first()] if shown else []
+    rows = [
+        (rev, state, rev.file_count - before.file_count if before else None)
+        for (rev, state), before in zip(_revision_states(domain, shown), older, strict=True)
+    ]
     events = ReleaseEvent.objects.filter(domain=domain).select_related(
         "revision", "previous_revision", "actor_user", "actor_token"
     )[:15]
     return {
         "domain": domain,
         "page": page,
-        "rows": _revision_states(domain, list(page.object_list)),
+        "rows": rows,
+        "rollback_possible": any(state == "früher live" for _rev, state, _delta in rows),
         "events": events,
     }
 
@@ -357,6 +388,17 @@ def _require_review(user: User, domain: Domain) -> None:
         raise PermissionDenied
 
 
+def _shared_origin(canonical: list[dict[str, Any]]) -> str:
+    """Zeigen alle Canonical-URLs auf dieselbe Website, genügt in der Liste der Pfad."""
+    parts = [urlsplit(entry["url"]) for entry in canonical]
+    origins = {f"{part.scheme}://{part.netloc}" for part in parts}
+    if len(origins) != 1:
+        return ""
+    for entry, part in zip(canonical, parts, strict=True):
+        entry["target"] = urlunsplit(("", "", part.path or "/", part.query, part.fragment))
+    return origins.pop()
+
+
 def _preview_context(domain: Domain) -> dict[str, Any]:
     domain = Domain.objects.select_related("draft_revision", "live_revision").get(pk=domain.pk)
     report = None
@@ -366,6 +408,7 @@ def _preview_context(domain: Domain) -> dict[str, Any]:
             # Auch Berichte früherer Uploads können identische Canonical- und OG-Ziele enthalten.
             unique = {(c["page"], c["url"]): c for c in stored.data.get("canonical", [])}
             report = {**stored.data, "canonical": list(unique.values())}
+            report["canonical_origin"] = _shared_origin(report["canonical"])
     links = [
         (link, link.status())
         for link in ShareLink.objects.filter(domain=domain, lookup_prefix__startswith="pg_")
@@ -448,7 +491,7 @@ def draft_approve(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     baseline_raw = request.POST.get("baseline", "")
     baseline = _revision_from_post(domain, baseline_raw) if baseline_raw else None
     if draft is None or (baseline_raw and baseline is None):
-        messages.error(request, "Draft oder Vergleichsbasis ist unbekannt.")
+        messages.error(request, "Entwurf oder Vergleichsbasis ist unbekannt.")
         return _done(request, domain, "preview")
     try:
         approve_draft(request.user, domain, draft, baseline)  # type: ignore[arg-type]
@@ -466,7 +509,7 @@ def draft_discard(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     _require_review(request.user, domain)  # type: ignore[arg-type]
     draft = _revision_from_post(domain, request.POST.get("draft", ""))
     if draft is None:
-        messages.error(request, "Draft ist unbekannt.")
+        messages.error(request, "Entwurf ist unbekannt.")
         return _done(request, domain, "preview")
     try:
         discard_draft(request.user, domain, draft)  # type: ignore[arg-type]
@@ -534,12 +577,18 @@ def _review_context(request: HttpRequest, domain: Domain) -> dict[str, Any]:
     ctx.update(
         {
             "rows": rows,
-            "summary": review_services.summary(job),
+            "summary": {
+                ReviewPage.Change(kind).label: count
+                for kind, count in review_services.summary(job).items()
+            },
             "unexpected": sorted(unexpected),
             "pending": review_services.pending_unexpected(job),
             "filter_type": kind,
             "filter_device": device,
-            "types": ["all", "changed", "new", "removed", "failed", "unchanged"],
+            "types": [
+                ("all", "alle"),
+                *(c for c in ReviewPage.Change.choices if c[0] in _FILTER_TYPES),
+            ],
             "expected_text": "\n".join(job.expected_paths),
         }
     )
@@ -560,7 +609,7 @@ def review_start(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
     _require_review(request.user, domain)  # type: ignore[arg-type]
     domain = Domain.objects.get(pk=domain.pk)
     if domain.draft_revision is None:
-        messages.error(request, "Es gibt keinen aktiven Draft.")
+        messages.error(request, "Es gibt keinen aktiven Entwurf.")
     else:
         review_services.enqueue_review(domain, domain.draft_revision)
         messages.success(request, "Der Review wurde eingereiht.")
@@ -710,15 +759,18 @@ def functions(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
 
 
 def _stats_context(request: HttpRequest, domain: Domain) -> dict[str, Any]:
-    from apps.stats import client as stats_client  # noqa: PLC0415 (nur für diesen Tab nötig)
-    from apps.stats.services import domain_stats, normalize_period  # noqa: PLC0415
+    from apps.stats.services import (  # noqa: PLC0415 (nur für diesen Tab nötig)
+        domain_stats,
+        normalize_period,
+    )
 
     period = normalize_period(request.GET.get("period", ""))
     result = domain_stats(request.user, domain, period)  # type: ignore[arg-type]
     return {
         "stats": result,
         "period": period,
-        "periods": list(stats_client.PERIODS),
+        "periods": _PERIOD_LABELS,
+        "period_label": _PERIOD_LABELS[period],
         "no_store": True,
     }
 
@@ -905,14 +957,22 @@ def _add_run_context(
     publication = Publication.objects.filter(turn=run.turn).first()
     profile = repo.text_profile
     next_calls = allowance(profile, run.calls)
+    can_publish = has_domain_permission(request.user, domain, DomainPermission.PUBLISH_SOURCE)
+    issues = bool(review and review.shots.exclude(issues=[]).exists())
+    probe = context["probe"]
     context.update(
+        publishable=bool(review and review.finished and not review.error)
+        and not issues
+        and not publication
+        and can_publish
+        and not (probe and probe.can_write is False),
         publication=publication,
         revision=Revision.objects.filter(domain=domain, git_commit=publication.merged).first()
         if publication and publication.merged
         else None,
-        can_publish=has_domain_permission(request.user, domain, DomainPermission.PUBLISH_SOURCE),
+        can_publish=can_publish,
         unexpected=review and review.shots.filter(unexpected=True).exists(),
-        issues=review and review.shots.exclude(issues=[]).exists(),
+        issues=issues,
         review=review,
         partial=bool(run.dialog) and run.dialog[-1]["content"] == PARTIAL,
         shots=review.shots.defer("before", "after", "difference")
@@ -931,6 +991,7 @@ def _add_run_context(
         warn_limit=run.turn_calls * 5 >= profile.max_calls * 4
         or (profile.max_session_calls and run.calls * 5 >= profile.max_session_calls * 4),
         suggestions=run.suggestions.defer("changes").order_by("-pk"),
+        has_diff=run.suggestions.exclude(diff="").exists(),
     )
 
 

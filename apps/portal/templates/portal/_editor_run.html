@@ -1,164 +1,67 @@
-{% load portal_markdown %}
+{% load portal_diff portal_markdown %}
 {% url 'portal:editor' domain.uuid as editor_url %}
-<section aria-label="Bearbeitungsauftrag">
-  <h3>{{ draft.get_scope_display }} {{ draft.path }}</h3>
-  {% if not next_calls %}
-    <p class="msg">Aufruflimit der Sitzung erreicht. Für weitere Aufrufe muss ein Admin das Textprofil anpassen.</p>
-  {% elif warn_limit and run.busy %}
-    <p class="msg">Mindestens 80 % des Aufruflimits sind verbraucht. Am Limit pausiert die Bearbeitung.</p>
-  {% endif %}
-  <output class="msg"
-          aria-live="polite"{% if run.busy %} hx-get="{{ editor_url }}" hx-trigger="every 4s" hx-target="#domain-content" hx-swap="outerHTML"{% endif %}>{% if run.state == "ready" %}Fertig · {% endif %}{{ run.get_state_display }}{% if run.error %} · {{ run.error }}{% endif %}</output>
-  {% if run.busy %}<a href="{{ editor_url }}">Status aktualisieren</a>{% endif %}
-  <ol class="chat" aria-label="Dialog">
-    <li class="chat-user">
-      <span class="chat-avatar" aria-hidden="true">DU</span>
-      <div class="chat-bubble">
-        <span class="sr">Dein Auftrag:</span>
-        {{ draft.instruction|linebreaksbr }}
-      </div>
-    </li>
-    {% for entry in run.dialog %}
-      <li class="{% if entry.role == 'user' %}chat-user{% else %}chat-ai{% endif %}">
-        <span class="chat-avatar" aria-hidden="true">{% if entry.role == "user" %}DU{% else %}KI{% endif %}</span>
-        <div class="chat-bubble">
-          <span class="sr">{% if entry.role == "user" %}Du:{% else %}KI:{% endif %}</span>
-          {% if entry.role == "user" %}
-            {{ entry.content|linebreaksbr }}
-          {% else %}
-            {{ entry.content|markdown }}
-          {% endif %}
-        </div>
-      </li>
-    {% endfor %}
-  </ol>
-  {% if publication %}
-    {% include "portal/_editor_publication.html" %}
-  {% endif %}
-  {% if run.state == "ready" and review and not publication %}
-    {% include "portal/_editor_done.html" %}
-  {% endif %}
-  {% if not publication %}
-    {% if run.state == "paused" %}
-      <p>Der Arbeitsstand ist gespeichert. {{ checkpoint_files }} Datei{{ checkpoint_files|pluralize:"en" }} geändert. Es wurde nichts veröffentlicht.</p>
-      <form method="post"
-            action="{{ editor_url }}"
-            hx-post="{{ editor_url }}"
-            hx-target="#domain-content"
-            hx-swap="outerHTML">
+<header class="head" id="editor-head">
+  <div>
+    <h1>{% if run.state == "ready" and review and not publication %}Vorschlag prüfen{% else %}KI-Editor{% endif %}</h1>
+    <p>{{ draft.get_scope_display }}{% if draft.path %} <code>{{ draft.path }}</code>{% endif %}{% if not publication %}. Dieser Vorschlag ist privat. Es wurde nichts veröffentlicht.{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if not publication.busy %}
+      <form method="post" action="{{ editor_url }}" hx-post="{{ editor_url }}" hx-target="#domain-content" hx-swap="outerHTML" {% if not publication.merged %}hx-confirm="{% if publication.waiting %}Übernahme abbrechen und Vorschläge verwerfen?{% else %}Vorschläge verwerfen?{% endif %} Dein Auftragstext bleibt erhalten."{% endif %}>
         {% csrf_token %}
         <input type="hidden" name="turn" value="{{ run.turn }}">
-        {% if next_calls %}
-          <p>Beim Fortsetzen können weitere Kosten entstehen.</p>
-          <button type="submit"
-                  name="action"
-                  value="resume">Fortsetzen · bis zu {{ next_calls }} weitere Modellaufrufe freigeben</button>
+        <input type="hidden" name="action" value="reset">
+        {% if publication.merged %}
+          <button type="submit">Neue Bearbeitung starten</button>
+        {% elif publication.waiting %}
+          <button class="danger" type="submit">Übernahme abbrechen und verwerfen</button>
+        {% else %}
+          <button class="danger" type="submit">Dialog und Vorschläge verwerfen</button>
         {% endif %}
-        {% if run.checkpoint.files %}
-          <button type="submit" name="action" value="finalize">Bearbeitung beenden und Zwischenstand prüfen</button>
-        {% endif %}
-      </form>
-    {% elif run.state == "failed" %}
-      <form method="post"
-            action="{{ editor_url }}"
-            hx-post="{{ editor_url }}"
-            hx-target="#domain-content"
-            hx-swap="outerHTML">
-        {% csrf_token %}
-        <input type="hidden" name="turn" value="{{ run.turn }}">
-        <input type="hidden" name="action" value="retry">
-        <p>Der Editor wiederholt die letzte Eingabe mit dem bisherigen Dialog und dem letzten gespeicherten Stand. Dabei können weitere Kosten entstehen.</p>
-        <button type="submit">Erneut versuchen</button>
-      </form>
-    {% elif run.state == "question" or run.state == "ready" %}
-      <form method="post"
-            class="stack"
-            enctype="multipart/form-data"
-            hx-encoding="multipart/form-data"
-            action="{{ editor_url }}"
-            hx-post="{{ editor_url }}"
-            hx-target="#domain-content"
-            hx-swap="outerHTML">
-        {% csrf_token %}
-        <input type="hidden" name="turn" value="{{ run.turn }}">
-        <input type="hidden" name="action" value="answer">
-        <p>
-          <label for="editor-answer">{% if run.state == "ready" %}Weitere Änderung{% else %}Deine Antwort{% endif %}</label>
-          <textarea id="editor-answer" name="answer" required rows="3" maxlength="8000"></textarea>
-        </p>
-        {% include "portal/_editor_references.html" %}
-        {% include "portal/_editor_folder.html" %}
-        <label for="editor-more-media">Weitere Bilder oder PDF-Dateien für die Website</label>
-        <input type="file"
-               id="editor-more-media"
-               name="media"
-               multiple
-               accept=".png,.jpg,.jpeg,.gif,.webp,.pdf">
-        <button type="submit">Bearbeitung fortsetzen</button>
       </form>
     {% endif %}
-  {% endif %}
-  {% if attachments %}
-    <h3>Medien im Entwurf</h3>
-    {% for item in attachments %}
-      {% if item.ready %}
-        <p><a href="{% url 'portal:editor_media' domain.uuid item.pk %}">{{ item.path }}</a>{% if item.generated %} · KI-generiert{% endif %}</p>
-      {% endif %}
-    {% endfor %}
-  {% endif %}
-  {% if review %}
-    <section id="editor-review" aria-live="polite">
-      <h3>Vorher und Nachher</h3>
-      {% if not review.finished %}
-        <p hx-get="{{ editor_url }}"
-           hx-trigger="every 5s"
-           hx-select="#editor-review"
-           hx-select-oob="#editor-done"
-           hx-target="#editor-review"
-           hx-swap="outerHTML">
-          Browserprüfung ausstehend · <a href="{{ editor_url }}">Status aktualisieren</a>
-        </p>
-      {% elif review.error %}
-        <p>{{ review.error }}</p>
-        <form action="{{ editor_url }}"
-              method="post"
-              hx-post="{{ editor_url }}"
-              hx-target="#domain-content"
-              hx-swap="outerHTML">
-          {% csrf_token %}
-          <input type="hidden" name="turn" value="{{ run.turn }}">
-          <button type="submit" name="action" value="retry_review">Prüfung wiederholen</button>
-        </form>
-      {% else %}
-        <p>Geprüfte Seiten auf Desktop und Mobilgeräten: {{ review.pages }}</p>
-        {% for shot in shots %}
-          <details{% if forloop.first %} open{% endif %}>
-            <summary>{{ shot.url }} · {% if shot.device == "desktop" %}Desktop{% else %}Mobil{% endif %} · {% if shot.url in probe.pages %}{{ shot.pixels }} geänderte Pixel{% else %}Neue Seite{% endif %}{% if shot.unexpected %} · Außerhalb der Zielseite{% endif %}{% if shot.issues %} · Neue Fehler{% endif %}</summary>
-            {% for issue in shot.issues %}<p>{{ issue }}</p>{% endfor %}
-            {% with diff=shot.structure %}
-              {% if diff.title %}<p>Titel · {{ diff.title.old }} → {{ diff.title.new }}</p>{% endif %}
-              {% if diff.redirect %}<p>Weiterleitung · {{ diff.redirect.old }} → {{ diff.redirect.new }}</p>{% endif %}
-              {% for line in diff.text %}<pre class="diff">{{ line }}</pre>{% endfor %}
-              {% for link in diff.links.added %}<p>+ Link {{ link }}</p>{% endfor %}
-              {% for link in diff.links.removed %}<p>− Link {{ link }}</p>{% endfor %}
-              {% for form in diff.forms.added %}<p>+ Formular {{ form }}</p>{% endfor %}
-              {% for form in diff.forms.removed %}<p>− Formular {{ form }}</p>{% endfor %}
-            {% endwith %}
-            {% include "portal/_editor_compare.html" %}
-          </details>
-        {% empty %}
-          <p>Keine sichtbare Änderung festgestellt.</p>
-        {% endfor %}
-      {% endif %}
-      {% if review.finished and not review.error %}
-        {% if issues %}
-          <p>Behebe die neuen Fehler vor der Übernahme.</p>
-        {% elif publication %}
-        {% elif not can_publish %}
-          <p>Zum Übernehmen fehlt dir das Recht. Bitte wende dich an einen Admin.</p>
-        {% elif probe.can_write is False %}
-          <p class="msg">StaticHub darf hier noch keine Änderungen übernehmen. Bitte informiere einen Admin.</p>
-        {% else %}
+    {% if publishable %}<button type="submit" form="editor-publish">Änderungen übernehmen</button>{% endif %}
+  </div>
+</header>
+{% include "portal/_messages.html" %}
+<div class="cols">
+  <section class="wide" aria-label="Bearbeitungsauftrag">
+    {% if not next_calls %}
+      <p class="msg msg-warning">Aufruflimit der Sitzung erreicht. Für weitere Aufrufe muss ein Admin das Textprofil anpassen.</p>
+    {% elif warn_limit and run.busy %}
+      <p class="msg msg-warning">Mindestens 80 % des Aufruflimits sind verbraucht. Am Limit pausiert die Bearbeitung.</p>
+    {% endif %}
+    <output class="msg"
+            aria-live="polite"{% if run.busy %} hx-get="{{ editor_url }}" hx-trigger="every 4s" hx-target="#domain-content" hx-swap="outerHTML"{% endif %}>{% if run.state == "ready" %}Fertig · {% endif %}{{ run.get_state_display }}{% if run.error %} · {{ run.error }}{% endif %}</output>
+    {% if run.busy %}<a href="{{ editor_url }}">Status aktualisieren</a>{% endif %}
+    <ol class="chat" aria-label="Dialog">
+      <li class="chat-user">
+        <span class="hint">Dein Auftrag</span>
+        <div class="chat-bubble">{{ draft.instruction|linebreaksbr }}</div>
+      </li>
+      {% for entry in run.dialog %}
+        <li class="{% if entry.role == 'user' %}chat-user{% else %}chat-ai{% endif %}">
+          <span class="hint">{% if entry.role == "user" %}Du{% else %}KI{% endif %}</span>
+          <div class="chat-bubble">
+            {% if entry.role == "user" %}
+              {{ entry.content|linebreaksbr }}
+            {% else %}
+              {{ entry.content|markdown }}
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ol>
+    {% if publication %}
+      {% include "portal/_editor_publication.html" %}
+    {% endif %}
+    {% if run.state == "ready" and review and not publication %}
+      {% include "portal/_editor_done.html" %}
+    {% endif %}
+    {% if not publication %}
+      {% if run.state == "paused" %}
+        <div class="card">
+          <p>Der Arbeitsstand ist gespeichert. {{ checkpoint_files }} Datei{{ checkpoint_files|pluralize:"en" }} geändert. Es wurde nichts veröffentlicht.</p>
           <form method="post"
                 class="stack"
                 action="{{ editor_url }}"
@@ -167,62 +70,234 @@
                 hx-swap="outerHTML">
             {% csrf_token %}
             <input type="hidden" name="turn" value="{{ run.turn }}">
-            <p>
-              Zufrieden? Dann übernimm die Änderungen mit allen Bildern und Dateien dieses Auftrags.
-              {% if domain.mode == "direct" %}
-                Sie erscheinen danach automatisch auf der Website.
-              {% else %}
-                Sie erscheinen danach als Entwurf zur Freigabe.
+            {% if next_calls %}<p class="muted">Beim Fortsetzen können weitere Kosten entstehen.</p>{% endif %}
+            <div class="actions">
+              {% if next_calls %}
+                <button type="submit"
+                        name="action"
+                        value="resume">Fortsetzen · bis zu {{ next_calls }} weitere Modellaufrufe freigeben</button>
               {% endif %}
-            </p>
-            {% if unexpected %}
-              <label>
-                <input type="checkbox" required name="unexpected" value="yes">
-                Ich bestätige die Änderungen außerhalb der Zielseite.
-              </label>
-            {% endif %}
-            <button type="submit" name="action" value="publish">Änderungen übernehmen</button>
+              {% if run.checkpoint.files %}
+                <button type="submit"
+                        class="secondary"
+                        name="action"
+                        value="finalize">Bearbeitung beenden und Zwischenstand prüfen</button>
+              {% endif %}
+            </div>
           </form>
-        {% endif %}
+        </div>
+      {% elif run.state == "failed" %}
+        <form method="post"
+              class="card stack"
+              action="{{ editor_url }}"
+              hx-post="{{ editor_url }}"
+              hx-target="#domain-content"
+              hx-swap="outerHTML">
+          {% csrf_token %}
+          <input type="hidden" name="turn" value="{{ run.turn }}">
+          <input type="hidden" name="action" value="retry">
+          <p>Der Editor wiederholt die letzte Eingabe mit dem bisherigen Dialog und dem letzten gespeicherten Stand. Dabei können weitere Kosten entstehen.</p>
+          <button type="submit">Erneut versuchen</button>
+        </form>
+      {% elif run.state == "question" or run.state == "ready" %}
+        <form method="post"
+              class="card stack"
+              enctype="multipart/form-data"
+              hx-encoding="multipart/form-data"
+              action="{{ editor_url }}"
+              hx-post="{{ editor_url }}"
+              hx-target="#domain-content"
+              hx-swap="outerHTML">
+          {% csrf_token %}
+          <input type="hidden" name="turn" value="{{ run.turn }}">
+          <input type="hidden" name="action" value="answer">
+          <div>
+            <label for="editor-answer">{% if run.state == "ready" %}Weitere Änderung{% else %}Deine Antwort{% endif %}</label>
+            <textarea id="editor-answer" name="answer" required rows="3" maxlength="8000"></textarea>
+          </div>
+          {% include "portal/_editor_references.html" %}
+          {% include "portal/_editor_folder.html" %}
+          <div>
+            <label for="editor-more-media">Weitere Bilder oder PDF-Dateien für die Website</label>
+            <input type="file"
+                   id="editor-more-media"
+                   name="media"
+                   multiple
+                   accept=".png,.jpg,.jpeg,.gif,.webp,.pdf">
+          </div>
+          <button type="submit">Bearbeitung fortsetzen</button>
+        </form>
       {% endif %}
-    </section>
-  {% endif %}
-  {% for suggestion in suggestions %}
-    {% if suggestion.diff %}
-      <details id="editor-diff-{{ suggestion.pk }}">
-        <summary>Quellcode-Änderungen vom {{ suggestion.created|date:"d.m.Y H:i:s" }}</summary>
-        <pre class="diff">{{ suggestion.diff }}</pre>
+    {% endif %}
+  </section>
+  <div class="narrow-col">
+    <section class="card" aria-labelledby="editor-session">
+      <h3 id="editor-session">Sitzung</h3>
+      <dl class="facts">
+        <dt>Modellaufrufe</dt><dd>{{ run.calls }} von {% if session_limit %}{{ session_limit }}{% else %}unbegrenzt{% endif %}</dd>
+        <dt>Dieser Durchgang</dt>
+        <dd>
+          {{ run.turn_calls }} von {{ call_limit }}
+        </dd>
+        <dt>Gemeldete Token</dt>
+        <dd>
+          {{ run.tokens }}
+        </dd>
+        {% with latest=traces|last %}
+          {% if latest.info.estimate %}<dt>Letzte Eingabe</dt><dd>ca. {{ latest.info.estimate }} von {{ latest.info.limit }} ({{ latest.info.percent }} %)</dd>{% endif %}
+        {% endwith %}
+      </dl>
+      {% if traces %}<a href="#editor-trace">KI-Protokoll mit {{ traces|length }} Einträgen</a>{% endif %}
+      <details id="editor-tech">
+        <summary>Technische Details</summary>
+        <div class="group">
+          <p>Ausgangsstand <code>{{ draft.commit|slice:":12" }}</code></p>
+          {% if run.profile.skills %}
+            <p>Skills · {% for name in run.profile.skills %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+          {% endif %}
+          {% if publication %}
+            <p>{% if publication.number %}PR/MR #{{ publication.number }} · {% endif %}Branch <code>{{ publication.branch }}</code></p>
+            {% if publication.merged %}<p>Commit <code>{{ publication.merged }}</code></p>{% endif %}
+          {% endif %}
+        </div>
       </details>
+    </section>
+    {% if attachments %}
+      <section class="card">
+        <h3>Medien im Entwurf</h3>
+        {% for item in attachments %}
+          {% if item.ready %}
+            <p><a href="{% url 'portal:editor_media' domain.uuid item.pk %}">{{ item.path }}</a>{% if item.generated %} · KI-generiert{% endif %}</p>
+          {% endif %}
+        {% endfor %}
+      </section>
     {% endif %}
-  {% endfor %}
-  {% if not publication %}
-    <p>Dieser Vorschlag ist privat. Es wurde nichts veröffentlicht.</p>
-  {% endif %}
-  <details id="editor-tech">
-    <summary>Technische Details</summary>
-    <p>Ausgangsstand <code>{{ draft.commit|slice:":12" }}</code> · {{ run.tokens }} gemeldete Token</p>
-    <p>Modellaufrufe · Durchgang {{ run.turn_calls }}/{{ call_limit }} · Sitzung {{ run.calls }}/{% if session_limit %}{{ session_limit }}{% else %}unbegrenzt{% endif %}</p>
-    {% if run.profile.skills %}
-      <p>Skills · {% for name in run.profile.skills %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+  </div>
+</div>
+{% if review %}
+  <section id="editor-review" class="group" aria-live="polite">
+    <h2>Vorher und Nachher</h2>
+    {% if not review.finished %}
+      <p class="msg"
+         hx-get="{{ editor_url }}"
+         hx-trigger="every 5s"
+         hx-select="#editor-review"
+         hx-select-oob="#editor-done,#editor-head"
+         hx-target="#editor-review"
+         hx-swap="outerHTML">
+        Browserprüfung ausstehend · <a href="{{ editor_url }}">Status aktualisieren</a>
+      </p>
+    {% elif review.error %}
+      <p class="msg msg-error">{{ review.error }}</p>
+      <form action="{{ editor_url }}"
+            method="post"
+            hx-post="{{ editor_url }}"
+            hx-target="#domain-content"
+            hx-swap="outerHTML">
+        {% csrf_token %}
+        <input type="hidden" name="turn" value="{{ run.turn }}">
+        <button type="submit" name="action" value="retry_review">Prüfung wiederholen</button>
+      </form>
+    {% else %}
+      <p class="muted">Geprüfte Seiten auf Desktop und Mobilgeräten: {{ review.pages }}</p>
+      {% if shots %}<div class="card flush">{% endif %}
+      {% for shot in shots %}
+        <details class="acc"
+                 id="editor-shot-{{ shot.pk }}"{% if forloop.first %} open{% endif %}>
+          <summary>
+            <span><code>{{ shot.url }}</code> auf {% if shot.device == "desktop" %}Desktop{% else %}Mobilgeräten{% endif %}</span>
+            <span class="muted num">{% if shot.url in probe.pages %}{{ shot.pixels }} geänderte Pixel{% else %}Neue Seite{% endif %}</span>
+            {% if shot.unexpected %}<span class="badge badge-draft">Außerhalb der Zielseite</span>{% endif %}
+            {% if shot.issues %}<span class="badge badge-failed">Neue Fehler</span>{% endif %}
+          </summary>
+          {% include "portal/_editor_compare.html" %}
+          {% if shot.issues or shot.structure %}
+            <div class="shot-notes">
+              {% for issue in shot.issues %}<p class="msg msg-error">{{ issue }}</p>{% endfor %}
+              {% with diff=shot.structure %}
+                {% if diff.title %}<p>Titel · {{ diff.title.old }} → {{ diff.title.new }}</p>{% endif %}
+                {% if diff.redirect %}<p>Weiterleitung · {{ diff.redirect.old }} → {{ diff.redirect.new }}</p>{% endif %}
+                {% if diff.text or diff.links or diff.forms %}
+                  <h3>Geänderter Text und Links</h3>
+                  <div class="code"
+                       role="region"
+                       aria-label="Geänderter Text und Links"
+                       tabindex="0">
+                    {% for line in diff.text %}<span class="{% if line.0 == '+' %}add{% elif line.0 == '-' %}del{% endif %}">{{ line }}</span>{% endfor %}
+                    {% for link in diff.links.added %}<span class="add">+ Link {{ link }}</span>{% endfor %}
+                    {% for link in diff.links.removed %}<span class="del">− Link {{ link }}</span>{% endfor %}
+                    {% for form in diff.forms.added %}<span class="add">+ Formular {{ form }}</span>{% endfor %}
+                    {% for form in diff.forms.removed %}<span class="del">− Formular {{ form }}</span>{% endfor %}
+                  </div>
+                {% endif %}
+              {% endwith %}
+            </div>
+          {% endif %}
+        </details>
+      {% empty %}
+        <p class="msg">Keine sichtbare Änderung festgestellt.</p>
+      {% endfor %}
+      {% if shots %}</div>{% endif %}
     {% endif %}
-    {% if publication %}
-      <p>{% if publication.number %}PR/MR #{{ publication.number }} · {% endif %}Branch <code>{{ publication.branch }}</code></p>
-      {% if publication.merged %}<p>Commit <code>{{ publication.merged }}</code></p>{% endif %}
-    {% endif %}
-  </details>
-  {% include "portal/_editor_trace.html" %}
-  {% if not publication.busy %}
-    <form method="post" action="{{ editor_url }}" hx-post="{{ editor_url }}" hx-target="#domain-content" hx-swap="outerHTML" {% if not publication.merged %}hx-confirm="{% if publication.waiting %}Übernahme abbrechen und Vorschläge verwerfen?{% else %}Vorschläge verwerfen?{% endif %} Dein Auftragstext bleibt erhalten."{% endif %}>
-      {% csrf_token %}
-      <input type="hidden" name="turn" value="{{ run.turn }}">
-      <input type="hidden" name="action" value="reset">
-      {% if publication.merged %}
-        <button type="submit">Neue Bearbeitung starten</button>
-      {% elif publication.waiting %}
-        <button class="danger" type="submit">Übernahme abbrechen und verwerfen</button>
+    {% if review.finished and not review.error %}
+      {% if issues %}
+        <p class="msg msg-error">Behebe die neuen Fehler vor der Übernahme.</p>
+      {% elif publication %}
+      {% elif not can_publish %}
+        <p class="msg msg-warning">Zum Übernehmen fehlt dir das Recht. Bitte wende dich an einen Admin.</p>
+      {% elif probe.can_write is False %}
+        <p class="msg msg-warning">StaticHub darf hier noch keine Änderungen übernehmen. Bitte informiere einen Admin.</p>
       {% else %}
-        <button class="danger" type="submit">Dialog und Vorschläge verwerfen</button>
+        <form method="post"
+              id="editor-publish"
+              class="card stack"
+              action="{{ editor_url }}"
+              hx-post="{{ editor_url }}"
+              hx-target="#domain-content"
+              hx-swap="outerHTML">
+          {% csrf_token %}
+          <input type="hidden" name="turn" value="{{ run.turn }}">
+          <input type="hidden" name="action" value="publish">
+          <h2>Übernehmen</h2>
+          <p>
+            Zufrieden? Dann übernimm die Änderungen mit allen Bildern und Dateien dieses Auftrags.
+            {% if domain.mode == "direct" %}
+              Sie erscheinen danach automatisch auf der Website.
+            {% else %}
+              Sie erscheinen danach als Entwurf zur Freigabe.
+            {% endif %}
+          </p>
+          {% if unexpected %}
+            <label class="check">
+              <input type="checkbox" required name="unexpected" value="yes">
+              Ich bestätige die Änderungen außerhalb der Zielseite.
+            </label>
+          {% endif %}
+          <button type="submit">Änderungen übernehmen</button>
+        </form>
       {% endif %}
-    </form>
-  {% endif %}
-</section>
+    {% endif %}
+  </section>
+{% endif %}
+{% if has_diff %}
+  <section class="card flush" aria-labelledby="editor-sources">
+    <div class="card-head">
+      <h2 id="editor-sources">Quellcode-Änderungen</h2>
+    </div>
+    {% for suggestion in suggestions %}
+      {% if suggestion.diff %}
+        <details class="acc" id="editor-diff-{{ suggestion.pk }}">
+          <summary>{% if forloop.first %}Aktueller Vorschlag{% else %}Früherer Vorschlag{% endif %} <span class="muted num">{{ suggestion.created|date:"d.m.Y, H:i:s" }}</span></summary>
+          {% for file in suggestion.diff|diff_files %}
+            {% if file.name %}<div class="code-file"><code>{{ file.name }}</code></div>{% endif %}
+            <div class="code"
+                 role="region"
+                 aria-label="Änderungen in {{ file.name }}"
+                 tabindex="0">{% for kind, line in file.lines %}<span class="{{ kind }}">{{ line }}</span>{% endfor %}</div>
+          {% endfor %}
+        </details>
+      {% endif %}
+    {% endfor %}
+  </section>
+{% endif %}
+{% include "portal/_editor_trace.html" %}

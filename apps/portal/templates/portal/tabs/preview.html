@@ -1,128 +1,218 @@
 <div id="domain-content">
   {% include "portal/_domain_header.html" %}
-  <h2>Vorschau und Freigabe</h2>
-  {% if guest_password %}
-    <div class="secret" role="alert" hx-history="false">
-      <p><strong>Gastzugang jetzt kopieren. Das Passwort wird nicht noch einmal angezeigt.</strong></p>
-      <p>Adresse <code>{{ preview_address }}</code></p>
-      <p>Benutzername <code>guest</code> · Passwort <code class="token">{{ guest_password }}</code></p>
-    </div>
-  {% endif %}
-  {% if draft %}
-    <p>
-      Aktiver Draft: <strong>Revision {{ draft.number }}</strong>
-      ({{ draft.created_at|date:"d.m.Y H:i" }}, {{ draft.file_count }} Dateien).
-      {% if visual_review %}Vergleichsbasis:
-        {% if baseline %}<strong>Revision {{ baseline.number }}</strong> (live){% else %}<em>kein Live-Stand, alle Seiten gelten als neu</em>{% endif %}.{% endif %}
-    </p>
-    <div class="row-actions">
-      <form method="post"
-            class="inline"
-            action="{% url 'portal:draft_approve' domain.uuid %}"
-            hx-post="{% url 'portal:draft_approve' domain.uuid %}"
-            hx-target="#domain-content"
-            hx-confirm="Revision {{ draft.number }} freigeben und live schalten?">
-        {% csrf_token %}
-        <input type="hidden" name="draft" value="{{ draft.uuid }}">
-        <input type="hidden"
-               name="baseline"
-               value="{% if baseline %}{{ baseline.uuid }}{% endif %}">
-        <button type="submit">Freigeben</button>
-      </form>
-      <form method="post"
-            class="inline"
-            action="{% url 'portal:draft_discard' domain.uuid %}"
-            hx-post="{% url 'portal:draft_discard' domain.uuid %}"
-            hx-target="#domain-content"
-            hx-confirm="Revision {{ draft.number }} verwerfen?">
-        {% csrf_token %}
-        <input type="hidden" name="draft" value="{{ draft.uuid }}">
-        <button type="submit" class="danger">Verwerfen</button>
-      </form>
-    </div>
-    <h3>Hinweise zur Revision</h3>
-    {% if report %}
-      <h4>Canonical-URLs</h4>
-      {% if report.canonical %}
-        <ul>{% for c in report.canonical %}<li><code>{{ c.page }}</code> → {{ c.url }}</li>{% endfor %}</ul>
-      {% else %}<p class="muted">Keine absoluten Canonical-URLs.</p>{% endif %}
-      <h4>Absolute Links auf die eigene Domain</h4>
-      {% if report.production_links %}
-        <p class="msg msg-error">Diese Links führen aus der Vorschau auf die Live-Site.</p>
-        <ul>{% for l in report.production_links %}<li><code>{{ l.page }}</code> ({{ l.tag }}) → {{ l.url }}</li>{% endfor %}</ul>
-      {% else %}<p class="muted">Keine.</p>{% endif %}
-      <h4>Externe Abhängigkeiten</h4>
-      {% if report.external %}
-        <ul>{% for e in report.external %}<li><code>{{ e.host }}</code>: {{ e.count }} Verweis{{ e.count|pluralize:"e" }}</li>{% endfor %}</ul>
-      {% else %}<p class="muted">Keine.</p>{% endif %}
-    {% else %}
-      <p class="muted">Für diese Revision liegt kein Bericht vor.</p>
+  <div class="body">
+    <header class="head">
+      <div>
+        <h1>Vorschau und Freigabe</h1>
+        {% if draft %}
+          <p>Aktiver Entwurf: Revision {{ draft.number }} vom {{ draft.created_at|date:"d.m.Y, H:i" }} mit {{ draft.file_count }} Dateien</p>
+        {% endif %}
+      </div>
+      {% if draft %}
+        <div class="actions">
+          <form method="post"
+                class="inline"
+                action="{% url 'portal:draft_discard' domain.uuid %}"
+                hx-post="{% url 'portal:draft_discard' domain.uuid %}"
+                hx-target="#domain-content"
+                hx-confirm="Revision {{ draft.number }} verwerfen?">
+            {% csrf_token %}
+            <input type="hidden" name="draft" value="{{ draft.uuid }}">
+            <button type="submit" class="danger">Verwerfen</button>
+          </form>
+          <form method="post"
+                class="inline"
+                action="{% url 'portal:draft_approve' domain.uuid %}"
+                hx-post="{% url 'portal:draft_approve' domain.uuid %}"
+                hx-target="#domain-content"
+                hx-confirm="Revision {{ draft.number }} freigeben und live schalten?">
+            {% csrf_token %}
+            <input type="hidden" name="draft" value="{{ draft.uuid }}">
+            <input type="hidden"
+                   name="baseline"
+                   value="{% if baseline %}{{ baseline.uuid }}{% endif %}">
+            <button type="submit">Revision {{ draft.number }} freigeben</button>
+          </form>
+        </div>
+      {% endif %}
+    </header>
+    {% include "portal/_messages.html" %}
+    {% if guest_password %}
+      <div class="secret" role="alert" hx-history="false">
+        <p><strong>Gastzugang jetzt kopieren. Das Passwort wird nicht noch einmal angezeigt.</strong></p>
+        <p>Adresse <code>{{ preview_address }}</code></p>
+        <p>Benutzername <code>guest</code> · Passwort <code class="token">{{ guest_password }}</code></p>
+      </div>
     {% endif %}
-  {% else %}
-    <p class="muted">Es gibt aktuell keinen Draft. Die Draft-Adresse <code>{{ domain.draft_hostname }}</code> zeigt einen Hinweis, bis ein neuer Upload im Freigabemodus eintrifft.</p>
-  {% endif %}
-  <h3>Vorschaupasswort</h3>
-  <p class="muted">
-    Das Passwort für den Benutzer <code>preview</code> gilt für alle Drafts dieser Domain. Erneuere es, wenn jemand keinen Zugriff mehr haben soll. Gastzugänge bleiben gültig.
-  </p>
-  <form method="post"
-        class="inline"
-        action="{% url 'portal:preview_password_renew' domain.uuid %}"
-        hx-post="{% url 'portal:preview_password_renew' domain.uuid %}"
-        hx-target="#domain-content"
-        hx-confirm="Vorschaupasswort erneuern? Das bisherige wird sofort ungültig.">
-    {% csrf_token %}
-    <button type="submit" class="danger">Passwort erneuern</button>
-  </form>
-  <h3>Gastzugänge</h3>
-  <p class="muted">Ein Gastzugang gilt für alle Drafts dieser Domain, bis er abläuft oder widerrufen wird.</p>
-  <form method="post"
-        class="stack narrow"
-        action="{% url 'portal:share_create' domain.uuid %}"
-        hx-post="{% url 'portal:share_create' domain.uuid %}"
-        hx-target="#domain-content">
-    {% csrf_token %}
-    {% for field in link_form %}
-      <p>
-        <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }} {{ field.errors }}
+    {% if not draft %}
+      <p class="msg">Es gibt aktuell keinen Entwurf. Die Entwurfsadresse <code>{{ domain.draft_hostname }}</code> zeigt einen Hinweis, bis ein neuer Upload im Freigabemodus eintrifft.</p>
+    {% elif visual_review %}
+      <p class="msg">
+        {% if baseline %}Verglichen wird mit Revision {{ baseline.number }} (live).{% else %}Es gibt noch keinen Live-Stand zum Vergleichen. Alle Seiten gelten deshalb als neu.{% endif %}
       </p>
-    {% endfor %}
-    <button type="submit">Gastzugang erzeugen</button>
-  </form>
-  <table>
-    <caption class="sr">Gastzugänge dieser Domain</caption>
-    <thead>
-      <tr>
-        <th scope="col">Bezeichnung</th>
-        <th scope="col">Läuft ab</th>
-        <th scope="col">Status</th>
-        <th scope="col">Aktion</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for link, status in links %}
-        <tr>
-          <th scope="row">{{ link.label }}</th>
-          <td>{% if link.expires_at %}{{ link.expires_at|date:"d.m.Y H:i" }}{% else %}unbegrenzt{% endif %}</td>
-          <td>{% if status == "ok" %}gültig{% elif status == "revoked" %}widerrufen{% else %}abgelaufen{% endif %}</td>
-          <td>
-            {% if status == "ok" %}
+    {% endif %}
+    <div class="{% if draft %}cols{% else %}cols-even{% endif %}">
+      {% if draft %}
+        <div class="wide">
+          {% if report %}
+            <section class="card flush" aria-labelledby="canonical">
+              <div class="card-head">
+                <h2 id="canonical">Canonical-URLs</h2>
+                <span class="muted">
+                  {% if report.canonical %}{{ report.canonical|length }} Seite{{ report.canonical|length|pluralize:"n" }}{% else %}Keine absoluten{% endif %}
+                </span>
+              </div>
+              {% if report.canonical %}
+                {% if report.canonical_origin %}
+                  <p class="muted card-text">Alle verweisen auf <code>{{ report.canonical_origin }}</code></p>
+                {% endif %}
+                <table class="fixed">
+                  <caption class="sr">Canonical-URLs je Seite</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" class="w-40">Seite</th>
+                      <th scope="col">{% if report.canonical_origin %}Ziel auf der Domain{% else %}Ziel{% endif %}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for c in report.canonical %}
+                      <tr>
+                        <th scope="row"><code>{{ c.page }}</code></th>
+                        <td class="muted"><code>{{ c.target|default:c.url }}</code></td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              {% endif %}
+            </section>
+            <section class="card flush" aria-labelledby="own-links">
+              <div class="card-head">
+                <h2 id="own-links">Absolute Links auf die eigene Domain</h2>
+                {% if not report.production_links %}<span class="muted">Keine</span>{% endif %}
+              </div>
+              {% if report.production_links %}
+                <p class="card-text">Diese Links führen aus der Vorschau auf die Live-Site.</p>
+                <table class="fixed">
+                  <caption class="sr">Absolute Links auf die eigene Domain</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" class="w-40">Seite</th>
+                      <th scope="col">Ziel</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for l in report.production_links %}
+                      <tr>
+                        <th scope="row"><code>{{ l.page }}</code> <small>({{ l.tag }})</small></th>
+                        <td><code>{{ l.url }}</code></td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              {% endif %}
+            </section>
+            <section class="card flush" aria-labelledby="external">
+              <div class="card-head">
+                <h2 id="external">Externe Abhängigkeiten</h2>
+                <span class="muted">{% if report.external %}{{ report.external|length }} Host{{ report.external|length|pluralize:"s" }}{% else %}Keine{% endif %}</span>
+              </div>
+              {% if report.external %}
+                <table class="fixed">
+                  <caption class="sr">Externe Hosts und Zahl der Verweise</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Host</th>
+                      <th scope="col" class="r w-25">Verweise</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for e in report.external %}
+                      <tr>
+                        <th scope="row"><code>{{ e.host }}</code></th>
+                        <td class="r">{{ e.count }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              {% endif %}
+            </section>
+          {% else %}
+            <p class="muted">Für diese Revision liegt kein Bericht vor.</p>
+          {% endif %}
+        </div>
+      {% endif %}
+      <div class="narrow-col">
+        <section class="card flush" aria-labelledby="preview-access">
+          {% if cover %}
+            <div class="proof">
+              <img class="cover"
+                   src="{% url 'portal:review_image' domain.uuid cover.pk 'draft' %}"
+                   alt="Startseite in Revision {{ draft.number }}">
+            </div>
+          {% endif %}
+          <div class="current-text">
+            <h2 id="preview-access">Vorschau</h2>
+            {% if preview_credentials %}
+              {% include "portal/_credentials.html" %}
+              <a class="button secondary"
+                 href="{{ preview_address }}"
+                 target="_blank"
+                 rel="noopener noreferrer">Vorschau öffnen</a>
+            {% endif %}
+            <div class="{% if preview_credentials %}split{% else %}group{% endif %}">
+              <p class="hint">Das Passwort für den Benutzer <code>preview</code> gilt für alle Entwürfe dieser Domain. Erneuere es, wenn jemand keinen Zugriff mehr haben soll. Gastzugänge bleiben gültig.</p>
               <form method="post"
                     class="inline"
-                    action="{% url 'portal:share_revoke' domain.uuid link.pk %}"
-                    hx-post="{% url 'portal:share_revoke' domain.uuid link.pk %}"
+                    action="{% url 'portal:preview_password_renew' domain.uuid %}"
+                    hx-post="{% url 'portal:preview_password_renew' domain.uuid %}"
                     hx-target="#domain-content"
-                    hx-confirm="Gastzugang „{{ link.label }}“ widerrufen?">
-                {% csrf_token %}<button type="submit" class="danger">Widerrufen</button>
+                    hx-confirm="Vorschaupasswort erneuern? Das bisherige wird sofort ungültig.">
+                {% csrf_token %}
+                <button type="submit" class="danger">Passwort erneuern</button>
               </form>
-            {% endif %}
-          </td>
-        </tr>
-      {% empty %}
-        <tr>
-          <td colspan="4" class="muted">Noch keine Gastzugänge.</td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+            </div>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="guests">
+          <div>
+            <h2 id="guests">Gastzugänge</h2>
+            <p class="hint">Ein Gastzugang gilt für alle Entwürfe dieser Domain, bis er abläuft oder widerrufen wird.</p>
+          </div>
+          <form method="post"
+                class="stack"
+                action="{% url 'portal:share_create' domain.uuid %}"
+                hx-post="{% url 'portal:share_create' domain.uuid %}"
+                hx-target="#domain-content">
+            {% csrf_token %}
+            {% include "portal/_fields.html" with form=link_form %}
+            <button type="submit" class="secondary">Gastzugang erzeugen</button>
+          </form>
+          <ul class="guests">
+            {% for link, status in links %}
+              <li>
+                <div>
+                  <h3>{{ link.label }}</h3>
+                  <p class="hint num">{% if link.expires_at %}Gültig bis {{ link.expires_at|date:"d.m.Y, H:i" }}{% else %}Unbegrenzt gültig{% endif %}</p>
+                </div>
+                {% if status == "ok" %}
+                  <form method="post"
+                        class="inline"
+                        action="{% url 'portal:share_revoke' domain.uuid link.pk %}"
+                        hx-post="{% url 'portal:share_revoke' domain.uuid link.pk %}"
+                        hx-target="#domain-content"
+                        hx-confirm="Gastzugang „{{ link.label }}“ widerrufen?">
+                    {% csrf_token %}<button type="submit" class="danger">Widerrufen</button>
+                  </form>
+                {% else %}
+                  <span class="muted">{% if status == "revoked" %}widerrufen{% else %}abgelaufen{% endif %}</span>
+                {% endif %}
+              </li>
+            {% empty %}
+              <li class="muted">Noch keine Gastzugänge.</li>
+            {% endfor %}
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
 </div>
