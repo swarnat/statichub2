@@ -8,7 +8,7 @@ Dieser Branch enthält nur die Projekt-Website und hat keine gemeinsame Historie
 
 Das Deploy-Token der Zieldomain liegt als Actions-Secret `STATICHUB_TOKEN` im Repository oder in der Umgebung `website`.
 
-Nach Änderungen an `style.css` oder `lightbox.js` den Wert hinter `?v=` in `index.html` ändern, sonst zeigen Browser den alten Stand aus dem Cache.
+Nach Änderungen an `style.css`, `lightbox.js` oder einem Bild den Wert hinter `?v=` in `index.html` ändern, sonst zeigen Browser den alten Stand aus dem Cache.
 
 Lokal ansehen: `python3 -m http.server -d public 8090`
 
