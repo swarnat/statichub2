@@ -8,11 +8,12 @@ from typing import IO
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 
 from apps.domains.models import DeployToken, Domain
 from config.errorlog import log_failure
 
-from . import blobs, storage
+from . import blobs, hugo, storage
 from .errors import (
     ChecksumMismatchError,
     IdempotencyConflictError,
@@ -21,10 +22,11 @@ from .errors import (
     UploadTooLargeError,
 )
 from .models import DeploymentJob
-from .services import Archive, UploadMeta, process_archive, save_upload
+from .services import Archive, HandoverError, UploadMeta, process_archive, save_upload
 
 logger = logging.getLogger(__name__)
 _QUEUE_LIMIT = 4
+_OPEN = ["queued", "running"]
 
 
 def spool() -> Path:
@@ -63,7 +65,7 @@ def enqueue(
                     ):
                         raise IdempotencyConflictError("Kennung bereits vergeben.")
                     return prior
-            if jobs.filter(state__in=["queued", "running"]).count() >= _QUEUE_LIMIT:
+            if jobs.filter(state__in=_OPEN).count() >= _QUEUE_LIMIT:
                 raise InsufficientStorageError("Warteschlange dieser Domain ist voll.")
             job = DeploymentJob.objects.create(
                 token=token, mode=domain.mode, digest=digest, meta=asdict(meta)
@@ -72,18 +74,31 @@ def enqueue(
             return job
 
 
-def run_next() -> bool:
-    with (spool() / "worker.lock").open("a") as lock:
+def _next_job(queue: str) -> DeploymentJob | None:
+    """Ältester Auftrag. Er wartet auf frühere Uploads derselben Domain in jeder Warteschlange."""
+    earlier = DeploymentJob.objects.filter(
+        token__domain=OuterRef("token__domain"), pk__lt=OuterRef("pk"), state__in=_OPEN
+    )
+    queues = [queue]
+    if not settings.FEATURES.hugo:
+        # Nach dem Abschalten des Profils meldet der Deployment-Worker den Fehler.
+        queues.append(hugo.QUEUE)
+    return (
+        DeploymentJob.objects.filter(~Exists(earlier), state__in=_OPEN, queue__in=queues)
+        .select_related("token__domain")
+        .order_by("pk")
+        .first()
+    )
+
+
+def run_next(queue: str = "") -> bool:
+    """Verarbeitet einen Auftrag. Jede Warteschlange hat genau einen Worker."""
+    with (spool() / f"{queue or 'worker'}.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return False
-        job = (
-            DeploymentJob.objects.filter(state__in=["queued", "running"])
-            .select_related("token__domain")
-            .order_by("pk")
-            .first()
-        )
+        job = _next_job(queue)
         if job is None:
             return False
         job.state = "running"
@@ -91,6 +106,10 @@ def run_next() -> bool:
         archive = spool() / job.uuid.hex
         try:
             _execute(job, archive)
+        except HandoverError:
+            # Ein Hugo-Bau dauert Minuten. Andere Domains sollen nicht darauf warten.
+            DeploymentJob.objects.filter(pk=job.pk).update(state="queued", queue=hugo.QUEUE)
+            return True
         except Exception as exc:
             if isinstance(exc, ReleaseError):
                 log_failure(logger, exc, "Deployment %s abgelehnt", job.uuid)

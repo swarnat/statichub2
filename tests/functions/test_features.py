@@ -30,8 +30,11 @@ def test_profiles():
     assert features(slim=False, profiles="editor,statistik", workers="") == Features(
         False, True, True, False
     )
+    assert features(slim=False, profiles="hugo", workers="") == Features(
+        False, False, False, False, hugo=True
+    )
     assert (
-        features(slim=True, profiles="review,editor,funktionen", workers="deployment,purge")
+        features(slim=True, profiles="review,editor,funktionen,hugo", workers="deployment,purge")
         == MINIMAL
     )
     assert features(slim=True, profiles="statistik", workers="deployment,functions") == Features(
