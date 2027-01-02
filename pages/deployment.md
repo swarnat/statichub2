@@ -109,7 +109,7 @@ Warte bei `queued` oder `running` zwei Sekunden. Nur `completed` mit Revisionsnu
 
 ## Archivprüfung
 
-Erlaubt sind nur reguläre Dateien und Verzeichnisse. Abgelehnt werden unter anderem Pfade mit `..`, absolute Pfade, Symlinks, Hardlinks, Gerätedateien, doppelte Einträge, verschlüsselte oder beschädigte Archive sowie Archive über den Größen- und Dateilimits. Entpackt wird zuerst in einen privaten Staging-Bereich. Erst nach erfolgreicher Prüfung wird der Stand in den Release-Speicher übernommen.
+Erlaubt sind nur reguläre Dateien und Verzeichnisse. Abgelehnt werden unter anderem Pfade mit `..`, absolute Pfade, Symlinks, Hardlinks, Gerätedateien, doppelte Einträge, verschlüsselte oder beschädigte Archive sowie Archive über den Größen- und Dateilimits. Auch sehr viele Ordner und übergroße Kopfdaten im Archiv führen zur Ablehnung. Entpackt wird zuerst in einen privaten Staging-Bereich. Erst nach erfolgreicher Prüfung wird der Stand in den Release-Speicher übernommen.
 
 Die Grenzen sind über Umgebungsvariablen einstellbar: `STATICHUB_UPLOAD_MAX_BYTES`, `STATICHUB_UNPACKED_MAX_BYTES`, `STATICHUB_UNPACKED_MAX_FILE_BYTES`, `STATICHUB_UNPACKED_MAX_FILES`, `STATICHUB_MIN_FREE_BYTES`.
 

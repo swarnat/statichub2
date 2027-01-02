@@ -82,7 +82,7 @@ LogLynx läuft als optionaler Container (`loglynx`, Compose-Profil `statistik`) 
 
 Caddy schreibt das Log in das Volume `accesslog`, LogLynx bindet es nur lesend ein. Eine Rotation (logrotate oder Caddy-eigene `roll_size`) ist nötig, damit das Log nicht unbegrenzt wächst. LogLynx beschreibt in seiner Dokumentation den Umgang mit Log-Rotation.
 
-`BATCH_SIZE` steht in `docker-compose.yml` auf 10.000. Beim Standardwert 1.000 überspringt LogLynx Zeilen, wenn viele auf einmal eintreffen.
+`BATCH_SIZE` steht in `docker-compose.yml` auf 10.000. Beim Standardwert 1.000 überspringt LogLynx Zeilen, wenn viele auf einmal eintreffen. Nach einem Neustart von LogLynx fehlt jeweils der erste neue Zugriff, das ist ein Fehler in LogLynx.
 
 !!! warning "LogLynx zählt einzelne Zugriffe auf den Master nicht"
     Die geprüfte Version von `swarnat/loglynx` lässt bei jedem Einlesen die erste neue Zeile aus. Kommen Zugriffe einzeln, fehlt in einem Test jeder zweite. Betroffen ist das Log des Masters. Zugriffe über Knoten sind durch eine Leerzeile vor jedem Block geschützt. Beheben lässt sich das nur in LogLynx selbst.

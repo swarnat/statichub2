@@ -446,9 +446,24 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [x] Statistik nach Ländern mit der freien Datenbank von DB-IP und eigener Zeitraum bis 365 Tage, mit echtem LogLynx geprüft
 - [x] Werkzeuge aus der CI und abgemeldete eigene Browser nicht mitzählen
 - [x] Machbarkeit geprüft: IP-Sperre nach Aufruf von `/wp-admin/` mit dem Standard-Caddy über eine Datei je IP-Adresse
-- [ ] Entscheidung zur IP-Sperre, danach Umsetzung samt Ausnahmen, Ablauf nach 30 Minuten und Verteilung auf Knoten
+- [x] Entscheidung von Stefan: Die IP-Sperre wird nicht gebaut
 - [ ] Statusfilter und mehr als 50 Adressen für eigene Zeiträume, braucht eine Erweiterung im LogLynx-Fork
 - [ ] Praktische Abnahme durch Stefan
+
+## Härtung und Optimierung
+
+- [x] Anmeldung in Portal und Django-Admin nach Fehlversuchen für 15 Minuten bremsen
+- [x] Formulareingaben, Archive und abstürzende Aufträge dürfen keinen Worker dauerhaft lahmlegen
+- [x] Rate-Limit je IPv6-Netz, abgewiesene Aufrufe füllen die Datenbank nicht
+- [x] Datenbankverbindungen wiederverwenden, Quelldaten nur bei Bedarf laden, Caddy-Abgleich gegen gleichzeitige Änderungen sichern
+- [x] Caddy sammelt Requests vor Django, `/internal/*` ist auf der Portal-Adresse wirklich gesperrt
+- [x] Container ohne unnötige Systemrechte, Admin-Schnittstelle von Caddy nur als Socket, eigenes Netz für LogLynx, begrenzte Docker-Logs
+- [x] Restore ersetzt die Datenbank vollständig oder gar nicht, Worker beenden laufende Aufträge vor dem Stopp
+- [x] GitHub Actions auf Commits festgelegt
+- [x] Review-Jobs, die ohne Fortschritt immer wieder abbrechen, halten andere nicht mehr auf
+- [x] Update einer bestehenden Installation mit allen Profilen lokal durchgespielt
+- [ ] LogLynx-Fork: Nach einem Neustart geht die erste neue Logzeile verloren
+- [ ] Praktische Abnahme des Updates auf dem Server durch Stefan
 
 ## Hugo-Projekte bauen und ChurchTools abfragen
 

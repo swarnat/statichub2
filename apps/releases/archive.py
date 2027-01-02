@@ -5,6 +5,7 @@ Zielverzeichnisses angelegt. Grenzen gelten für die tatsächlich geschriebenen
 Bytes, nicht für Angaben im Archiv.
 """
 
+import gzip
 import hashlib
 import os
 import re
@@ -14,17 +15,19 @@ import zipfile
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
-from gzip import BadGzipFile
 from pathlib import Path, PurePosixPath
 from typing import IO
 
 from django.conf import settings
 
 from .errors import InvalidArchiveError
+from .tarstream import TarReader
 
 _CHUNK = 1024 * 1024
 _MAX_PATH_LENGTH = 1024
 _MAX_DEPTH = 32
+_ENTRIES_PER_FILE = 4
+_EXTRA_ENTRIES = 100
 _DRIVE = re.compile(r"^[A-Za-z]:")
 _ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06")
 _GZIP_MAGIC = b"\x1f\x8b"
@@ -67,16 +70,19 @@ def safe_relative_path(name: str) -> PurePosixPath:
     return PurePosixPath(*parts)
 
 
-def _make_dirs(target: Path, directory: Path) -> None:
+def _make_dirs(target: Path, directory: Path) -> int:
     """Legt `directory` unterhalb von `target` an, jede Ebene mit festem Modus.
 
+    Liefert die Zahl der neuen Ordner.
     `mkdir(parents=True, mode=...)` setzt den Modus nur auf die letzte Ebene.
     """
-    current = target
+    current, created = target, 0
     for part in directory.relative_to(target).parts:
         current = current / part
         if not current.exists():
             current.mkdir(mode=_DIR_MODE)
+            created += 1
+    return created
 
 
 @dataclass(frozen=True)
@@ -102,10 +108,17 @@ class _Extractor:
         self.limits = limits
         self.files: dict[str, tuple[int, str]] = {}
         self.total = 0
+        self.entries = 0
+
+    def _count(self, entries: int) -> None:
+        """Auch Ordner belegen Platz und Inodes, gezählt als Eintrag und als neuer Ordner."""
+        self.entries += entries
+        if self.entries > _ENTRIES_PER_FILE * self.limits.files + _EXTRA_ENTRIES:
+            raise InvalidArchiveError("Zu viele Ordner im Archiv.")
 
     def add_directory(self, name: str) -> None:
         rel = safe_relative_path(name)
-        _make_dirs(self.target, self.target / rel)
+        self._count(1 + _make_dirs(self.target, self.target / rel))
 
     def add_file(self, name: str, source: IO[bytes]) -> None:
         rel = safe_relative_path(name)
@@ -115,7 +128,7 @@ class _Extractor:
         if len(self.files) >= self.limits.files:
             raise InvalidArchiveError("Zu viele Dateien im Archiv.")
         destination = self.target / rel
-        _make_dirs(self.target, destination.parent)
+        self._count(1 + _make_dirs(self.target, destination.parent))
         digest = hashlib.sha256()
         size = 0
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
@@ -165,12 +178,12 @@ def _extract_zip(archive: Path, ex: _Extractor) -> None:
                     ex.add_file(info.filename, source)
 
 
-def _extract_tar(tf: tarfile.TarFile, ex: _Extractor) -> None:
-    for member in tf:
+def _extract_tar(reader: TarReader, ex: _Extractor) -> None:
+    for member in reader:
         if member.isdir():
             ex.add_directory(member.name)
         elif member.isreg():
-            source = tf.extractfile(member)
+            source = reader.tar.extractfile(member)
             if source is None:  # pragma: no cover - reguläre Dateien liefern immer ein Objekt
                 raise InvalidArchiveError(f"Nicht lesbarer Eintrag: {member.name!r}")
             with source:
@@ -183,8 +196,7 @@ def extract_stream(stream: IO[bytes], target: Path, limits: Limits) -> ExtractRe
     """Entpackt einen unkomprimierten tar-Strom mit denselben Prüfungen wie einen Upload."""
     ex = _Extractor(target, limits)
     try:
-        with tarfile.open(fileobj=stream, mode="r|") as tf:
-            _extract_tar(tf, ex)
+        _extract_tar(TarReader(stream, seekable=False), ex)
     except (tarfile.TarError, EOFError, UnicodeError) as exc:
         raise InvalidArchiveError("Der Datenstrom ist beschädigt oder unvollständig.") from exc
     return ex.result()
@@ -226,12 +238,12 @@ def extract_archive(archive: Path, target: Path) -> ExtractResult:
         if kind == "zip":
             _extract_zip(archive, ex)
         else:
-            with tarfile.open(archive, mode="r:gz") as tf:
-                _extract_tar(tf, ex)
+            with gzip.open(archive) as raw:
+                _extract_tar(TarReader(raw, seekable=True), ex)
     except (
         zipfile.BadZipFile,
         tarfile.TarError,
-        BadGzipFile,
+        gzip.BadGzipFile,
         zlib.error,
         EOFError,
         UnicodeError,

@@ -45,9 +45,11 @@ Fehlen einer Revision heute Voraussetzungen (gelöschtes oder deaktiviertes Secr
 2. Funktionstyp verfügbar (`503`)
 3. Größe der Anfrage (`413`)
 4. Zugriffsregel: *nur von der eigenen Website* (Origin oder Referer muss zur Domain passen, `403`) oder *öffentlich*
-5. Rate-Limit je Besucher und Endpunkt (`429`, `Retry-After`)
+5. Rate-Limit je Besucher und Endpunkt (`429`, `Retry-After`). IPv6-Besucher zählen je Anschluss (/64-Netz)
 6. Eingabeschema, unbekannte Felder werden abgelehnt (`422`)
 7. Ausführung, Audit-Eintrag mit Ergebnis (ohne Eingabedaten und ohne Secrets)
+
+Aufrufe unbekannter Endpunkte stehen nicht im Audit, abgewiesene Aufrufe über dem Rate-Limit nur einmal je Zeitfenster. So füllen Scanner nicht die Datenbank.
 
 Absender, Empfänger und Ziel stehen **nie** im Request, sondern in Zustellprofil und Endpunktkonfiguration.
 

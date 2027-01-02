@@ -26,6 +26,7 @@ from .services import Archive, HandoverError, UploadMeta, process_archive, save_
 
 logger = logging.getLogger(__name__)
 _QUEUE_LIMIT = 4
+_MAX_ATTEMPTS = 3
 _OPEN = ["queued", "running"]
 
 
@@ -91,6 +92,15 @@ def _next_job(queue: str) -> DeploymentJob | None:
     )
 
 
+def _give_up(job: DeploymentJob) -> None:
+    """Bricht der Prozess immer wieder ab, blockiert der Auftrag sonst alle Domains."""
+    logger.error("Deployment %s nach %s abgebrochenen Versuchen beendet", job.uuid, job.attempts)
+    message = "Die Verarbeitung wurde mehrfach abgebrochen, zum Beispiel aus Speichermangel."
+    DeploymentJob.objects.filter(pk=job.pk).update(
+        state="failed", result={"error": "worker_aborted", "message": message}
+    )
+
+
 def run_next(queue: str = "") -> bool:
     """Verarbeitet einen Auftrag. Jede Warteschlange hat genau einen Worker."""
     with (spool() / f"{queue or 'worker'}.lock").open("a") as lock:
@@ -101,14 +111,21 @@ def run_next(queue: str = "") -> bool:
         job = _next_job(queue)
         if job is None:
             return False
-        job.state = "running"
-        job.save(update_fields=["state"])
         archive = spool() / job.uuid.hex
+        if job.attempts >= _MAX_ATTEMPTS:
+            _give_up(job)
+            archive.unlink(missing_ok=True)
+            return True
+        job.state = "running"
+        job.attempts += 1
+        job.save(update_fields=["state", "attempts"])
         try:
             _execute(job, archive)
         except HandoverError:
             # Ein Hugo-Bau dauert Minuten. Andere Domains sollen nicht darauf warten.
-            DeploymentJob.objects.filter(pk=job.pk).update(state="queued", queue=hugo.QUEUE)
+            DeploymentJob.objects.filter(pk=job.pk).update(
+                state="queued", queue=hugo.QUEUE, attempts=0
+            )
             return True
         except Exception as exc:
             if isinstance(exc, ReleaseError):

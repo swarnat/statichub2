@@ -1,8 +1,21 @@
 # Minimalbetrieb mit den gleichen Daten-Volumes wie compose.yaml.
 name: statichub-prod
 
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "5"}
+
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+
 services:
   postgres:
+    <<: [*logging, *hardened]
+    # Für den Erststart und den Wechsel zum Benutzer postgres.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     image: postgres:16
     restart: unless-stopped
     environment:
@@ -39,7 +52,10 @@ services:
       retries: 20
 
   django:
+    <<: [*logging, *hardened]
     image: swarnat/statichub:slim
+    pids_limit: 512
+    networks: [default, stats]
     env_file: .env
     restart: unless-stopped
     init: true
@@ -48,6 +64,8 @@ services:
     command: ["/app/deploy/slim.sh"]
     environment:
       STATICHUB_SLIM: "true"
+      # Steht in der .env, gehört aber nur PostgreSQL.
+      POSTGRES_PASSWORD: ""
       STATICHUB_PROFILES: "${COMPOSE_PROFILES:-}"
       STATICHUB_WORKERS: "${STATICHUB_WORKERS:-deployment,purge}"
       STATICHUB_DEPLOY_UPSTREAM: django:8000
@@ -57,7 +75,7 @@ services:
       STATICHUB_UPSTREAM: django:8000
       STATICHUB_CADDY_BIN: /usr/local/bin/caddy
       STATICHUB_CADDY_CONFIG: /caddy-config/Caddyfile
-      STATICHUB_CADDY_ADMIN: caddy:2019
+      STATICHUB_CADDY_ADMIN: unix//run/caddy-admin/admin.sock
       STATICHUB_CADDY_AUTO_SYNC: "true"
       STATICHUB_ACCESS_LOG: /var/log/statichub/access.log
       STATICHUB_LOGLYNX_URL: http://loglynx:8080/api/v1
@@ -68,6 +86,7 @@ services:
       - releases:/data/releases
       - static:/app/var/static
       - caddy-config:/caddy-config
+      - caddy-admin:/run/caddy-admin:ro
       - accesslog:/var/log/statichub
     healthcheck:
       test: ["CMD", "python", "-m", "deploy.healthcheck"]
@@ -77,6 +96,13 @@ services:
       start_period: 30s
 
   caddy:
+    <<: [*logging, *hardened]
+    # DAC_OVERRIDE: Das Log und die Zertifikate gehören je nach Alter verschiedenen Benutzern.
+    cap_add: [NET_BIND_SERVICE, DAC_OVERRIDE]
+    read_only: true
+    tmpfs:
+      - /config
+      - /tmp
     image: caddy:2
     restart: unless-stopped
     command: ["caddy", "run", "--config", "/caddy-config/Caddyfile", "--adapter", "caddyfile"]
@@ -95,9 +121,16 @@ services:
       - static:/app/var/static:ro
       - accesslog:/var/log/statichub
       - caddy-data:/data
+      - caddy-admin:/run/caddy-admin
+    # Nur zur Anzeige in `docker compose ps`, Docker startet deshalb nichts neu.
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "80"]
+      interval: 30s
+      timeout: 3s
 
   # Lädt vor LogLynx die freie Länderdatenbank von DB-IP. Ein Fehler hält LogLynx nicht auf.
   geoip:
+    <<: *logging
     image: swarnat/statichub:slim
     profiles: ["statistik"]
     user: "10001"
@@ -112,6 +145,12 @@ services:
 
   # Optional: Zugriffsstatistik. In COMPOSE_PROFILES mit „statistik“ aktivieren.
   loglynx:
+    <<: [*logging, *hardened]
+    cap_add: [DAC_OVERRIDE]
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks: [stats]
     # Eigenes Image mit Statusfilter für die Pfadlisten (siehe pages/statistik.md).
     image: ${STATICHUB_LOGLYNX_IMAGE:-swarnat/loglynx:latest}
     profiles: ["statistik"]
@@ -133,7 +172,14 @@ services:
       - loglynx-data:/app/data
       - geoip:/var/lib/geoip:ro
 
+networks:
+  default:
+  # LogLynx verarbeitet fremde Eingaben und erreicht weder Datenbank noch Caddy oder Internet.
+  stats:
+    internal: true
+
 volumes:
+  caddy-admin:
   pgdata:
   releases:
   static:

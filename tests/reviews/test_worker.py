@@ -352,6 +352,28 @@ def test_worker_queue_semantics(domain: Domain) -> None:
     assert job.attempts == 2
 
 
+def test_job_without_progress_is_given_up(domain: Domain, reviewer: Any, settings: Any) -> None:
+    settings.REVIEW_GATE_ENABLED = True
+    job = services.enqueue_review(domain, deploy(domain, site()))
+
+    def crash() -> int:
+        assert claim_next() is not None
+        ReviewJob.objects.update(heartbeat_at=timezone.now() - timedelta(hours=1))
+        return requeue_stale_jobs()
+
+    assert [crash(), crash(), crash()] == [1, 1, 0]
+    job.refresh_from_db()
+    assert job.status == ReviewJob.Status.FAILED
+    assert "ohne Fortschritt" in job.error
+    assert claim_next() is None
+    # Von Hand neu gestartet beginnt die Zählung von vorn, jede fertige Seite setzt sie zurück.
+    services.rerun(reviewer, job)
+    assert crash() == 1
+    assert run_next_job(make_factory())
+    job.refresh_from_db()
+    assert (job.status, job.crashes) == (ReviewJob.Status.DONE, 0)
+
+
 def test_infrastructure_error_marks_job_failed(
     domain: Domain, reviewer: Any, settings: Any
 ) -> None:

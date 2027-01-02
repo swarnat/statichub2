@@ -9,7 +9,7 @@ stop() {
 }
 trap 'stop; exit 0' TERM INT
 gunicorn config.wsgi:application --bind=0.0.0.0:8000 --workers=2 --threads=2 \
-    --no-control-socket --timeout=120 --graceful-timeout=30 &
+    --preload --no-control-socket --timeout=120 --graceful-timeout=30 &
 children+=("$!")
 STATICHUB_CADDY_AUTO_SYNC=false python manage.py run_deployment_worker &
 children+=("$!")

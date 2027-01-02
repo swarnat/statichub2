@@ -1,5 +1,10 @@
 # Zusatz für den Master, wenn Auslieferungsknoten Websites ausliefern. Siehe pages/knoten.md.
 # In .env: COMPOSE_FILE=docker-compose.yml:compose.nodes.yaml und STATICHUB_NODE_BIND=<VPN-Adresse>
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "5"}
+
 services:
   django:
     environment:
@@ -7,6 +12,7 @@ services:
 
   # Eigener Dienst, weil nur er die privaten Schlüssel der Zertifikate lesen darf.
   node-sync:
+    <<: *logging
     image: swarnat/statichub:slim
     command:
       - gunicorn

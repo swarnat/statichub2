@@ -204,6 +204,8 @@ docker compose ps
 
 In der Standardvariante vor dem Update die Compose-Datei und das [Seccomp-Profil](https://github.com/swarnat/statichub2/blob/main/deploy/seccomp_profile.json) gemeinsam aktualisieren. Die CI muss ab jetzt den Auftragsstatus prüfen. Caddy nach der Migration neu starten, damit die neuen API-Routen greifen.
 
+**Übernimm eine neue Compose-Datei immer zusammen mit dem neuen Image**, also nach `docker compose pull django`. Die aktuelle Vorlage steuert Caddy über einen Socket, den ältere Images nicht kennen: Mit altem Image und neuer Datei kommen Änderungen an Domains nicht bei Caddy an. Umgekehrt läuft das neue Image mit der bisherigen Datei weiter, dann aber ohne begrenzte Logs und ohne die eingeschränkten Systemrechte. Sichere eigene Änderungen an der Datei und lade auch `restore.sh` neu. Beim Update werden alle Container neu erstellt, ihre bisherigen Logs entfallen.
+
 Django und die Worker verwenden dasselbe Image. Prüfe bei Änderungen an der Compose-Datei oder neuen Umgebungsvariablen auch die [aktuellen Vorlagen](https://github.com/swarnat/statichub2/tree/main/deploy).
 
 ## Daten und Volumes
@@ -219,6 +221,7 @@ Alle Daten liegen in benannten Docker-Volumes (Projektname `statichub-prod`). Ei
 | `statichub-prod_render-ipc` | Unix-Socket für den Browser |
 | `statichub-prod_static` | statische Dateien des Portals und Baustellenseite |
 | `statichub-prod_caddy-config` | von StaticHub erzeugte Caddyfile |
+| `statichub-prod_caddy-admin` | Socket, über den Django die Konfiguration von Caddy neu lädt |
 | `statichub-prod_caddy-data` | Zertifikate und ACME-Konto von Caddy |
 | `statichub-prod_accesslog` | Access-Log von Caddy, mit Auslieferungsknoten auch deren Zugriffe |
 | `statichub-prod_loglynx-data` | Statistik-Datenbank (nur mit Statistik) |

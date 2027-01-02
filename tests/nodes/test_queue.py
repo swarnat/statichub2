@@ -203,6 +203,15 @@ def test_rate_limit_per_visitor(node: Setup) -> None:
     assert node.post(X_StaticHub_Client="192.0.2.8").status_code == 202
 
 
+def test_rate_limit_counts_an_ipv6_network_once(node: Setup) -> None:
+    node.offline()
+    codes = [
+        node.post(X_StaticHub_Client=f"2606:4700:1:2::{number}").status_code
+        for number in range(1, 12)
+    ]
+    assert codes == [202] * 10 + [429]
+
+
 def test_rate_limit_window_and_memory(monkeypatch: pytest.MonkeyPatch) -> None:
     limits = gateway.RateLimit()
     monkeypatch.setattr(gateway, "_MAX_CLIENTS", 2)

@@ -6,10 +6,12 @@ project="sh-slim-test-$$"
 compose() {
     docker compose -p "$project" -f "$tmp/compose.yaml" --env-file "$tmp/.env" "$@"
 }
+# Auch das Standardnetz bekommt im Test keinen Internetzugang.
+internal_network() { sed -i 's/^  default:$/  default: {internal: true}/' "$tmp/compose.yaml"; }
 unset COMPOSE_PROFILES
 sed -e 's@swarnat/statichub:slim@statichub:slim-local@' -e '/^    ports:/,+3d' \
     deploy/compose.slim.yaml > "$tmp/compose.yaml"
-printf '\nnetworks:\n  default:\n    internal: true\n' >> "$tmp/compose.yaml"
+internal_network
 sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' deploy/env.example | bash scripts/test-credentials.sh > "$tmp/.env"
 echo DJANGO_SSL_REDIRECT=false >> "$tmp/.env"
 test "$(compose config --services | sort | xargs)" = "caddy django postgres"
@@ -70,6 +72,28 @@ assert request(domain.hostname, "/") == b"Slim OK"
 request(domain.hostname, "/api/contact", expected=404)
 PY
 
+# Reload über den Socket, den nur Django und Caddy teilen. Mit TLS, denn nur dann gibt es ihn.
+compose exec -T -e STATICHUB_CADDY_AUTO_SYNC=false django python manage.py sync_caddy --no-reload
+compose restart caddy
+compose exec -T django python - <<'PY'
+import django, time
+from pathlib import Path
+django.setup()
+from apps.domains.models import Domain
+from apps.ops import caddy
+for _ in range(60):
+    if Path("/run/caddy-admin/admin.sock").exists():
+        break
+    time.sleep(0.5)
+# Der Signalempfänger schreibt, prüft und lädt neu.
+Domain.objects.create(hostname="neu.example.org", certificate_enabled=False)
+assert caddy.is_applied()
+Domain.objects.get(hostname="neu.example.org").delete()
+assert caddy.is_applied()
+PY
+compose exec -T caddy sh -c '! nc -z caddy 2019'
+compose exec -T django sh -c 'test -z "$POSTGRES_PASSWORD"'
+
 # Optionaler Mail-Worker im Django-Container. Keine echten Zustellversuche.
 compose stop caddy
 echo STATICHUB_WORKERS=deployment,purge,functions >> "$tmp/.env"
@@ -88,7 +112,7 @@ PY
 compose down
 sed -e 's@swarnat/statichub:latest@statichub:ci@g' -e '/^    ports:/,+3d' \
     deploy/compose.yaml > "$tmp/compose.yaml"
-printf '\nnetworks:\n  default:\n    internal: true\n' >> "$tmp/compose.yaml"
+internal_network
 cp deploy/seccomp_profile.json "$tmp/"
 sed -i 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=review,funktionen/' "$tmp/.env"
 test "$(compose config --services | wc -l)" -eq 9
@@ -104,3 +128,22 @@ domain = Domain.objects.get()
 assert domain.live_revision_id
 assert (settings.RELEASE_ROOT / "domains" / str(domain.uuid) / "live/index.html").read_bytes() == b"Slim OK"
 PY
+
+# Rückkehr nach einem Update: Die Datenbank enthält Tabellen, die das Backup nicht kennt.
+cp deploy/backup.sh deploy/restore.sh "$tmp/"
+export COMPOSE_PROJECT_NAME="$project"
+(cd "$tmp" && ./backup.sh "$tmp/backup")
+stamp=$(basename "$tmp"/backup/db-*.dump .dump)
+sql() { compose exec -T postgres psql -qAt -U statichub_app -d statichub -c "$1"; }
+sql "CREATE TABLE neuer (id int PRIMARY KEY, domain bigint REFERENCES domains_domain(id)); DELETE FROM releases_releaseevent;"
+compose down
+(cd "$tmp" && ./restore.sh "$tmp/backup" "${stamp#db-}")
+test "$(sql "SELECT count(*) FROM pg_tables WHERE tablename = 'neuer'")" = 0
+test "$(sql "SELECT count(*) > 0 FROM releases_releaseevent")" = t
+# Ein unvollständiger Dump ändert nichts.
+head -c 20000 "$tmp/backup/$stamp.dump" > "$tmp/backup/db-kaputt.dump"
+cp "$tmp/backup/keys-${stamp#db-}.env" "$tmp/backup/keys-kaputt.env"
+(cd "$tmp/backup" && sha256sum db-kaputt.dump keys-kaputt.env > SHA256SUMS-kaputt)
+if (cd "$tmp" && ./restore.sh "$tmp/backup" kaputt); then echo "Beschädigter Dump angenommen" >&2; exit 1; fi
+test "$(sql "SELECT count(*) > 0 FROM releases_releaseevent")" = t
+echo "Alle Prüfungen bestanden."

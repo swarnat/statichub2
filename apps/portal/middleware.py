@@ -4,6 +4,8 @@ from collections.abc import Callable
 from typing import Any
 
 from django.conf import settings
+from django.contrib.auth import SESSION_KEY
+from django.contrib.auth.views import redirect_to_login
 from django.http import Http404, HttpRequest, HttpResponse
 from django.utils.deprecation import MiddlewareMixin
 
@@ -43,6 +45,8 @@ class EditorUploadLimit:
             and request.path_info.startswith("/domains/")
             and "/editor/" in request.path_info
         ):
+            if SESSION_KEY not in request.session:
+                return redirect_to_login(request.get_full_path())
             try:
                 length = int(request.META.get("CONTENT_LENGTH") or "0")
             except ValueError:

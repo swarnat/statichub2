@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -54,7 +55,7 @@ def test_access_log_only_for_enabled_domains(domains: tuple[Domain, Domain]) -> 
 
 def test_internal_paths_blocked_on_public_hosts(db: None) -> None:
     text = render_caddyfile()
-    assert text.count("@internal path /internal/*") == 2
+    assert text.count("@internal path /internal /internal/*") == 2
 
 
 @pytest.mark.parametrize("nodes", [False, True])
@@ -164,6 +165,33 @@ def test_sync_writes_only_validated_config(
     assert len(calls) == 2
 
 
+def test_parallel_changes_do_not_restore_an_older_state(
+    tmp_path: Path, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.CADDY_CONFIG_PATH = tmp_path / "Caddyfile"
+    settings.CADDY_BIN = "caddy"
+    state, entered, release = ["alt"], threading.Event(), threading.Event()
+    monkeypatch.setattr(caddy, "render_caddyfile", lambda: state[0])
+
+    def slow(_cmd: list[str]) -> None:
+        entered.set()
+        release.wait(5)
+
+    monkeypatch.setattr(caddy, "_run", slow)
+    first = threading.Thread(target=caddy.sync)
+    first.start()
+    assert entered.wait(5)
+    state[0] = "neu"
+    second = threading.Thread(target=caddy.sync)
+    second.start()
+    second.join(0.2)
+    assert second.is_alive()
+    release.set()
+    first.join(5)
+    second.join(5)
+    assert (tmp_path / "Caddyfile").read_text() == "neu"
+
+
 def test_reload_uses_admin_address_between_containers(
     domains: tuple[Domain, Domain], tmp_path: Path, settings: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -178,6 +206,68 @@ def test_reload_uses_admin_address_between_containers(
     text = (tmp_path / "Caddyfile").read_text()
     assert "admin 0.0.0.0:2019" in text
     assert "origins caddy:2019 localhost:2019" in text
+
+
+def test_admin_socket_is_valid_for_real_caddy(
+    domains: tuple[Domain, Domain], settings: Any, tmp_path: Path
+) -> None:
+    settings.CADDY_ADMIN = "unix//run/caddy-admin/admin.sock"
+    text = render_caddyfile()
+    assert "\tadmin unix//run/caddy-admin/admin.sock|0222\n" in text
+    assert ":2019" not in text
+    if shutil.which("docker") is None:
+        pytest.skip("Docker nicht verfügbar")
+    (tmp_path / "Caddyfile").write_text(text)
+    command = ["docker", "run", "--rm", "-v", f"{tmp_path}:/c:ro", "caddy:2", "caddy", "validate"]
+    command += ["--adapter", "caddyfile", "--config", "/c/Caddyfile"]
+    result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=60)
+    assert result.returncode == 0, result.stderr
+
+
+def test_startup_reloads_a_running_caddy_and_tolerates_a_missing_one(
+    domains: tuple[Domain, Domain],
+    tmp_path: Path,
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: Any,
+) -> None:
+    settings.CADDY_CONFIG_PATH = tmp_path / "Caddyfile"
+    settings.CADDY_BIN = "caddy"
+    calls: list[str] = []
+
+    def run(cmd: list[str]) -> None:
+        calls.append(cmd[1])
+        if cmd[1] == "reload" and len(calls) == 3:
+            raise caddy.CaddyError("connection refused")
+
+    monkeypatch.setattr(caddy, "_run", run)
+    with caplog.at_level("INFO"):
+        call_command("sync_caddy", "--startup")
+    assert "liest die Konfiguration beim Start" in caplog.text
+    assert (tmp_path / "Caddyfile").exists()
+    # Der offene Stand wird beim nächsten Start nachgeholt, danach ist nichts mehr zu tun.
+    assert not caddy.is_applied()
+    call_command("sync_caddy", "--startup")
+    assert caddy.is_applied()
+    assert calls == ["validate", "validate", "reload", "validate", "reload"]
+    call_command("sync_caddy", "--startup")
+    assert len(calls) == 5
+
+
+def test_log_visible_address_contains_only_a_derived_token(
+    client: Client, domains: tuple[Domain, Domain], settings: Any
+) -> None:
+    settings.INTERNAL_TOKEN = "geheimes-token"
+    text = render_caddyfile()
+    ask = next(line for line in text.splitlines() if "/internal/tls/ask" in line)
+    token = ask.split("token=")[1]
+    assert "geheimes-token" not in text
+    assert "INTERNAL_TOKEN" not in ask
+    query = {"token": token, "domain": "a.example.de"}
+    assert client.get("/internal/tls/ask", query).status_code == 200
+    # Für Funktionsaufrufe gilt das abgeleitete Token nicht.
+    headers = {"X-StaticHub-Internal": token}
+    assert client.get("/internal/functions/api/x", headers=headers).status_code == 403
 
 
 def test_admin_interface_stays_local_by_default(domains: tuple[Domain, Domain]) -> None:
@@ -249,6 +339,22 @@ def test_run_keeps_caddy_keys_out_of_the_home_directory(
 def test_run_reports_failure(tmp_path: Path) -> None:
     with pytest.raises(caddy.CaddyError):
         caddy._run(["false"])
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        (
+            '{"level":"info","msg":"using config"}\n{"level":"error","msg":"dial unix: kaputt"}\n',
+            "dial unix: kaputt",
+        ),
+        ("Error: unrecognized directive\n", "Error: unrecognized directive"),
+        ("", ""),
+        ("[1]", "[1]"),
+    ],
+)
+def test_only_the_reason_is_reported(output: str, expected: str) -> None:
+    assert caddy._reason(output) == expected
 
 
 def test_domain_changes_trigger_sync_only_when_enabled(

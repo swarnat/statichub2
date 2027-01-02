@@ -7,6 +7,7 @@ import pytest
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
 from django.urls import reverse
 from PIL import Image
 from pypdf import PdfWriter
@@ -179,6 +180,15 @@ def test_request_size_before_multipart(client, site, settings):
     res = client.post(url, {"media": SimpleUploadedFile("test.png", b"x" * 1100000)})
     assert res.status_code == 413
     assert not EditMedia.objects.exists()
+
+
+def test_anonymous_upload_is_rejected_before_reading_it(site, settings):
+    settings.EDITOR_MEDIA_TOTAL_BYTES = 1
+    url = reverse("portal:editor", args=[site.domain.uuid])
+    upload = {"media": SimpleUploadedFile("test.png", b"x" * 1100000)}
+    response = Client(enforce_csrf_checks=True).post(url, upload)
+    assert response.status_code == 302
+    assert response["Location"].startswith("/login/")
 
 
 def test_pdf_links():

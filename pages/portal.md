@@ -16,6 +16,8 @@ Ein hochgeladener Stand, der noch nicht live ist, heißt im Portal **Entwurf**. 
 
 Jeder Benutzer sieht nur Domains, an denen er Mitglied ist. Plattform-Admins (Superuser) sehen alle Domains. Fremde Domains liefern bewusst „nicht gefunden“, damit ihre Existenz nicht verraten wird.
 
+Nach 10 falschen Passwörtern für dasselbe Konto von derselben Adresse pausiert die Anmeldung für 15 Minuten, im Portal wie im Django-Admin. Dasselbe gilt nach 50 Fehlversuchen einer öffentlichen Adresse über alle Konten. Von anderen Adressen bleibt die Anmeldung möglich. Gespeichert werden nur Hashwerte. Eine [Sperre kannst du sofort aufheben](betrieb.md#neustart).
+
 ## Rechte im Portal
 
 | Bereich | Wer darf das |

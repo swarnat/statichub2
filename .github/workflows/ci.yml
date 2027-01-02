@@ -28,11 +28,11 @@ jobs:
       DATABASE_URL: postgres://statichub:statichub@localhost:5432/statichub
       DJANGO_ALLOWED_HOSTS: localhost
     steps:
-      - uses: actions/checkout@v7
-        with: {fetch-depth: 0}
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - run: uv sync --all-groups --frozen
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version-file: renderer/go.mod
           cache: false
@@ -56,35 +56,37 @@ jobs:
           npm ci --prefix tests/js-coverage --ignore-scripts --no-audit --no-fund
           node tests/js-coverage/report.cjs
           test -s js-coverage/lcov.info
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: {name: coverage, path: "coverage.xml\nhtmlcov/\njs-coverage/lcov.info"}
       # Dependabot- und Fork-PRs bekommen kein OIDC-Token, die Sonar-Schritte laufen dort nicht.
-      - uses: SonarSource/sonarqube-auth-action@v1
+      - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad  # v1.2.0
         if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
-      - uses: SonarSource/sonarqube-scan-action@v9
+      - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079  # v9.0.0
         if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
-      - uses: SonarSource/sonarqube-quality-gate-action@v1
+      - uses: SonarSource/sonarqube-quality-gate-action@7a5fffe8e523c40e0c740b6bc2712ab503e52efa  # v1.2.1
         if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true
         timeout-minutes: 5
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with: {fetch-depth: 0}
-      - uses: gitleaks/gitleaks-action@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e  # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   docs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - run: uv sync --only-group docs --frozen
       - run: uv run mkdocs build --strict
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
       - name: Dockerfile prüfen
         run: docker run --rm -i hadolint/hadolint < Dockerfile
       - name: Erststart mit drei Dateien prüfen
@@ -163,8 +165,9 @@ jobs:
       STATICHUB_PREVIEW_TLS_MODE: dns
       STATICHUB_DNS_PROVIDER: ${{ matrix.provider }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - name: DNS-Modul vorbereiten, wiederverwenden und ohne echten DNS-Zugriff prüfen
         run: |
           DJANGO_SECRET_KEY=test DATABASE_URL=postgres://localhost/statichub DJANGO_SETTINGS_MODULE=config.settings.test \

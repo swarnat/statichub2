@@ -138,6 +138,33 @@ def test_rate_limit_per_client(domain: Domain, admin_user: Any) -> None:
     assert MailJob.objects.count() == 3
 
 
+def test_rate_limit_counts_an_ipv6_network_as_one_client(domain: Domain, admin_user: Any) -> None:
+    mail_endpoint(admin_user, domain, rate_limit_per_minute=2)
+    deploy(domain)
+    codes = [
+        call(
+            domain=domain, data=GOOD, headers={"X-Forwarded-For": f"2606:4700:1:2::{number}"}
+        ).status_code
+        for number in range(1, 4)
+    ]
+    assert codes == [202, 202, 429]
+    other = call(domain=domain, data=GOOD, headers={"X-Forwarded-For": "2606:4700:1:3::1"})
+    assert other.status_code == 202
+
+
+def test_refused_calls_do_not_fill_the_database(domain: Domain, admin_user: Any) -> None:
+    mail_endpoint(admin_user, domain, rate_limit_per_minute=2)
+    deploy(domain)
+    for path in ("/api/nope", "/api/" + "x" * 500):
+        assert call(path, domain=domain, data=GOOD).status_code == 404
+    assert not FunctionExecution.objects.exists()
+    for _ in range(6):
+        assert call(domain=domain, data=GOOD, origin="https://fremd.example").status_code == 403
+    assert FunctionExecution.objects.count() == 3
+    assert call(domain=domain, data=GOOD).status_code == 429
+    assert FunctionExecution.objects.count() == 3
+
+
 def test_idempotency_key_prevents_double_delivery(live: Domain) -> None:
     headers = {"Idempotency-Key": "abc-1"}
     first = call(domain=live, data=GOOD, headers=headers).json()

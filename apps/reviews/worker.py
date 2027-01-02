@@ -12,6 +12,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from apps.releases import storage
@@ -26,6 +27,7 @@ from .models import Device, ReviewJob, ReviewPage, ReviewShot
 from .render import PlaywrightRenderer, Renderer, RenderResult
 
 logger = logging.getLogger(__name__)
+MAX_CRASHES = 3
 RendererFactory = Callable[[dict[str, Path]], AbstractContextManager[Renderer]]
 
 
@@ -73,11 +75,23 @@ def _lock_attempt(job: ReviewJob) -> None:
 
 
 def requeue_stale_jobs() -> int:
-    """Jobs, deren Worker abgestürzt ist, werden erneut eingereiht."""
+    """Jobs, deren Worker abgestürzt ist, werden erneut eingereiht.
+
+    Kommt ein Job mehrmals hintereinander nicht voran, gilt er als fehlgeschlagen. Sonst
+    würde er als ältester Job alle anderen dauerhaft aufhalten.
+    """
     limit = timezone.now() - timedelta(seconds=settings.REVIEW_STALE_AFTER_SECONDS)
-    return ReviewJob.objects.filter(status=ReviewJob.Status.RUNNING, heartbeat_at__lt=limit).update(
-        status=ReviewJob.Status.QUEUED
-    )
+    stale = ReviewJob.objects.filter(status=ReviewJob.Status.RUNNING, heartbeat_at__lt=limit)
+    given_up = stale.filter(crashes__gte=MAX_CRASHES - 1)
+    for job_id in given_up.values_list("pk", flat=True):
+        message = f"Der Worker wurde {MAX_CRASHES}-mal ohne Fortschritt abgebrochen."
+        if given_up.filter(pk=job_id).update(
+            status=ReviewJob.Status.FAILED,
+            error=f"{message} Mögliche Ursache: zu wenig Arbeitsspeicher oder zu große Seiten.",
+            finished_at=timezone.now(),
+        ):
+            logger.error("Review-Job %s: %s", job_id, message)
+    return stale.update(status=ReviewJob.Status.QUEUED, crashes=F("crashes") + 1)
 
 
 def claim_next() -> ReviewJob | None:
@@ -260,7 +274,8 @@ def _process_page(
         page.save()
         job.done_pages += 1
         job.heartbeat_at = timezone.now()
-        job.save(update_fields=["heartbeat_at", "done_pages"])
+        job.crashes = 0
+        job.save(update_fields=["heartbeat_at", "done_pages", "crashes"])
 
 
 @dataclass(frozen=True)

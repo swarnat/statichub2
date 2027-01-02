@@ -100,7 +100,7 @@ Auf jedem Knoten liegen die privaten Schlüssel aller Produktionsdomains. Schüt
 
 Solange der Master antwortet, reicht der Knoten jeden Aufruf direkt weiter und speichert nichts. Antwortet er nicht, nimmt der Knoten Eingaben für `send_mail.v1` selbst an. Besucher sehen dann wie gewohnt die Dankeseite. Ist der Master zurück, übergibt der Knoten die Eingaben nach wenigen Sekunden, und die E-Mails gehen raus.
 
-- **Prüfungen:** Es gelten dieselben Regeln wie auf dem Master: Herkunft, Größe, Pflichtfelder und Rate-Limit. Das Limit zählt jeder Knoten für sich.
+- **Prüfungen:** Es gelten dieselben Regeln wie auf dem Master: Herkunft, Größe, Pflichtfelder und Rate-Limit (IPv6 je /64-Netz). Das Limit zählt jeder Knoten für sich.
 - **Kein Doppelversand:** Jede Eingabe erhält vor dem ersten Versuch eine Kennung. Hatte der Master sie schon angenommen und nur die Antwort ging verloren, erkennt er die Wiederholung.
 - **Verschlüsselung:** Eingaben liegen verschlüsselt auf dem Knoten. Entschlüsseln kann sie nur der Master mit `STATICHUB_SECRETS_KEY`. Fehlt dort ein gültiger Schlüssel, puffern die Knoten nichts. Wechselst du ihn, sind noch wartende Eingaben nicht mehr lesbar.
 - **Grenzen:** höchstens 10.000 Eingaben oder 256 MiB je Knoten, 2.000 je Website. Danach antwortet das Formular mit 503. Nach 14 Tagen ohne Zustellung löscht der Knoten eine Eingabe und meldet das im Log.
@@ -128,6 +128,8 @@ docker compose exec forms ls /queue/entries
 Ein Knoten aus der Zeit vor der Formular-Warteschlange braucht zusätzlich die aktuelle `docker-compose.yml`. Lade sie wie in Schritt 2 erneut. Mit der alten Datei antworten Formulare bei einem Ausfall weiter mit 503.
 
 Für die [Statistik](statistik.md#zugriffe-der-knoten) brauchen beide Seiten neue Compose-Dateien: der Master `docker-compose.yml` und `compose.nodes.yaml`, jeder Knoten seine `docker-compose.yml`. Mit den alten Dateien liefern Knoten weiter aus, ihre Zugriffe fehlen aber in der Statistik. Sichere eigene Änderungen vor dem Überschreiben.
+
+Die aktuelle `docker-compose.yml` des Knotens schützt außerdem die Steuerung von Caddy durch einen eigenen Socket, begrenzt die Docker-Logs und entzieht allen Diensten unnötige Systemrechte. Lade zuerst das neue Image und starte dann mit der neuen Datei.
 
 **Backup:** Knoten brauchen keines. Ein neuer Knoten lädt alles vom Master. Dafür muss der Master erreichbar sein.
 

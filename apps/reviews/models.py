@@ -32,6 +32,8 @@ class ReviewJob(models.Model):
     total_pages = models.PositiveIntegerField(default=0)
     done_pages = models.PositiveIntegerField(default=0)
     attempts = models.PositiveIntegerField(default=0)
+    # Abstürze des Workers in Folge, ohne dass eine weitere Seite fertig wurde.
+    crashes = models.PositiveSmallIntegerField(default=0)
     render_profile = models.CharField(max_length=64, blank=True)
     error = models.TextField(blank=True)
     expected_paths = models.JSONField(default=list, blank=True)

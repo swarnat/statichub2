@@ -19,6 +19,7 @@ from django.http import HttpRequest, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
+from apps.core.network import visitor
 from apps.functions import http
 from apps.functions.errors import InputValidationError
 from apps.functions.registry import Field, validate_fields
@@ -169,8 +170,12 @@ def _defer(queue: Queue, submission: Submission, rules: Rules, form: Form) -> Ht
     request = submission.request
     if form.same_origin and not http.origin_ok(request, {rules.hostname}):
         return http.forbidden_origin()
-    visitor = (str(submission.site), submission.path, request.headers.get(CLIENT_HEADER, ""))
-    if _limits.exceeded(visitor, form.rate_limit_per_minute):
+    key = (
+        str(submission.site),
+        submission.path,
+        visitor(request.headers.get(CLIENT_HEADER, ""))[0],
+    )
+    if _limits.exceeded(key, form.rate_limit_per_minute):
         return http.rate_limited()
     fields = tuple(
         Field(f.name, f.kind, required=f.required, max_length=f.max_length) for f in form.fields
