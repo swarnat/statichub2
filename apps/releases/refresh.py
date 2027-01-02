@@ -116,6 +116,8 @@ def publish(
     )
     RevisionReport.objects.create(revision=revision, data=report)
     storage.link_revision(domain.uuid, revision.uuid, revision.artifact_hash)
+    if hugo.built(revision):
+        transaction.on_commit(lambda: hugo.prune_images(domain.pk), robust=True)
     if direct:
         services.switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE)
     else:
@@ -137,7 +139,7 @@ def current(schedule: DataSchedule, base: Revision) -> Domain | None:
 
 
 def execute(source: DataSource, base: Revision) -> None:
-    rows = sources.fetch(source)
+    rows = hugo.fetch(source) if hugo.built(base) else sources.fetch(source)
     values = {s.name: s.values for s in source.domain.data_sources.filter(active=True)}
     previous = sources.digest(values)
     values[source.name] = rows

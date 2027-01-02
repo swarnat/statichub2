@@ -1,0 +1,8 @@
+{{ define "main" }}
+  {{ range .Params.images }}
+    {{ with resources.Get . }}
+      {{ $image := .Resize "800x webp" }}
+      <img src="{{ $image.RelPermalink }}" width="{{ $image.Width }}" height="{{ $image.Height }}" alt="">
+    {{ end }}
+  {{ end }}
+{{ end }}

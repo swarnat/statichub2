@@ -20,6 +20,7 @@ from apps.domains.models import DeployToken, Domain
 from apps.editor import git
 from apps.functions import ssrf
 from apps.releases import (
+    churchtools,
     hugo,
     hugo_binary,
     hugo_service,
@@ -293,6 +294,20 @@ def test_paused_source_and_failed_first_fetch(token: Any, domain: Domain, api: M
     assert "Gespeichert" in page(domain)
 
 
+def test_image_fields_of_other_sources_are_plain_data(
+    token: Any, domain: Domain, api: Mock
+) -> None:
+    fields = EVENTS | {"fields": ["title", "image"]}
+    rows = [
+        {"title": "Mit Bild", "image": "https://gemeinde.example.org/bild.jpg"},
+        {"title": "Pfad", "image": "churchtools/../../../hugo.yaml"},
+        {"title": "Gleicher Name", "image": f"churchtools/{'a' * 32}.webp"},
+    ]
+    api.return_value = ssrf.FetchResult(200, json.dumps(rows).encode())
+    approved(token[0], WITH_SOURCE | {"quellen/termine.json": json.dumps(fields).encode()})
+    assert "Mit Bild" in page(domain)
+
+
 def test_data_folder_conflict(token: Any, api: Mock) -> None:
     files = {k: v for k, v in WITH_SOURCE.items() if not k.startswith("data/")} | {"data": b"x"}
     with pytest.raises(ReleaseError, match="freigeben"):
@@ -509,9 +524,17 @@ def test_steps_are_raised_with_every_change() -> None:
 
     Ist die Ausgabe nachweislich gleich, genügt es, den Wert hier zu erneuern.
     """
-    parts = (hugo.included, hugo.write_data, hugo.restore_cache, hugo_service.build)
+    parts = (
+        hugo.included,
+        hugo.write_data,
+        hugo._data_files,
+        hugo.write_images,
+        churchtools.files,
+        hugo.restore_cache,
+        hugo_service.build,
+    )
     source = "".join(inspect.getsource(part) for part in parts)
-    assert (hugo.STEPS, hashlib.sha256(source.encode()).hexdigest()[:12]) == (1, "003e21a1eab1")
+    assert (hugo.STEPS, hashlib.sha256(source.encode()).hexdigest()[:12]) == (1, "277b7db9d2e9")
 
 
 def test_version_matches_the_installed_hugo() -> None:

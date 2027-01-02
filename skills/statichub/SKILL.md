@@ -28,6 +28,7 @@ Inside a checkout of `statichub2`, read `pages/` directly.
 | Shared header or footer without a generator | `statichub.templates.json`, version 1 | Repository | `templates` |
 | Data from an API as static HTML, refreshed on a schedule | Manifest version 2 with `sources` | Repository, then approval in the portal | `datenquellen` |
 | Hugo project built by StaticHub, rebuilt every night and after data changes | `statichub.hugo.json` | Repository | `hugo` |
+| Events, posts and images from ChurchTools in a Hugo site | `churchtools.v1` in `statichub.hugo.json` | Repository, then approval in the portal | `churchtools` |
 | Contact form by email | `send_mail.v1` | Portal | `funktionen` |
 | Read an external API at request time | `http_read.v1` | Portal | `funktionen` |
 | API tokens and SMTP access | `Secrets`, `SMTP-Provider` | Portal | `funktionen` |
@@ -198,7 +199,7 @@ Portal settings take effect with the next upload or with `Konfiguration überneh
 
 `statichub.templates.json` at the project root switches the renderer on. Start from a tested example: `examples/template-site/` (version 1) or `examples/gottesdienste/` (version 2 with a scheduled API). Only the listed pages and `public/` are published. The syntax is a small subset of Go templates, so read `templates` first.
 
-For a data source, the platform admin allows the API host, and a person with the functions right checks the definition under `Datenquellen` and chooses `Quelle freigeben`. The first upload stops before that on purpose; repeat it afterwards. The repository holds only the **name** of a secret.
+For a data source, the platform admin allows the API host, and a person with the functions right checks the definition under `Datenquellen` and chooses `Quelle freigeben`. The first upload stops before that on purpose; repeat it afterwards. The repository holds only the **name** of a secret. For ChurchTools start from `examples/churchtools/`. Everything this source returns becomes public, so add numbers under `internal` only when the user asks for exactly these calendars or groups.
 
 ### KI-Editor
 

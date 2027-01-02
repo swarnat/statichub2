@@ -211,6 +211,7 @@ def _register_revision(
         storage.link_revision(domain.uuid, revision.uuid, revision.artifact_hash)
         if hugo.built(revision):
             transaction.on_commit(lambda: originals.prune(domain.pk), robust=True)
+            transaction.on_commit(lambda: hugo.prune_images(domain.pk), robust=True)
         if domain.mode == Domain.Mode.DIRECT:
             result = finish(job, UploadResult(revision, created=True, live=True))
             switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE, actor_token=token)

@@ -42,6 +42,8 @@ Aus dem Archiv lässt StaticHub nur versteckte Dateien und Ordner im Stamm (etwa
 
 Die Definition hat dasselbe Format wie bei [Template-Projekten](datenquellen.md#dateien-im-website-repository), auch Freigabe, Abrufintervall und Fehlerverhalten sind gleich. StaticHub schreibt das Ergebnis vor dem Bau nach `data/termine.json`. Im Layout steht es unter `.Site.Data.termine`. Eine Datei gleichen Namens im Projekt dient als Beispiel für den lokalen Bau und wird ersetzt. Namen bestehen aus Buchstaben, Ziffern und Unterstrichen.
 
+Für Termine und Beiträge aus ChurchTools gibt es einen eigenen Quelltyp, siehe [ChurchTools](churchtools.md). Er schreibt mehrere Dateien und Bilder.
+
 ## Täglicher Neubau
 
 Solange ein Hugo-Projekt live ist, baut StaticHub es jede Nacht kurz nach Mitternacht (Zeitzone Europe/Berlin) erneut, mit demselben Archiv und den zuletzt veröffentlichten Daten. Ist die Ausgabe gleich, passiert nichts. Andernfalls entsteht eine neue Revision. Im Freigabemodus gilt dafür dieselbe Regel wie bei [Datenänderungen](datenquellen.md#aktualisierungen-kontrollieren), ein offener Entwurf behält Vorrang.
