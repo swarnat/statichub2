@@ -458,3 +458,4 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 
 - [x] Hugo- und Template-Manifeste, Quelldefinitionen und Template-Beispieldaten in `.statichub/` bündeln. Bestehende Pfade weiter lesen und mehrdeutige Archive ablehnen.
 - [x] Git-Editor, Renderer, Beispiele, CI-Anleitungen und Umstellung dokumentieren. Private Dateien, Ausgabe und Versionswechsel testen.
+- [x] Kurze SKILL.md mit optionalen Anleitungen für Deployment, Datenquellen, ChurchTools, Formulare und Editor. JSON-Beispiele mit den Projektparsern prüfen.

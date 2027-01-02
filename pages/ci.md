@@ -36,15 +36,18 @@ Beide Client-Varianten prüfen den Webroot vorab, erzeugen ein reproduzierbares 
 
 ## Mit einem KI-Harness einrichten
 
-Der Skill [`statichub`](https://github.com/swarnat/statichub2/blob/main/skills/statichub/SKILL.md) erklärt einem KI-Harness wie Claude Code, was StaticHub kann, wie eine neue Website dazukommt und welche Einstellungen es gibt. Für Details liest der Harness diese Dokumentation. Installiere ihn einmal für alle Projekte.
+Der [StaticHub-Skill](https://github.com/swarnat/statichub2/tree/main/skills/statichub) besteht aus einer kurzen `SKILL.md` und einzelnen Anleitungen in `references/`. Für die normale Veröffentlichung liest der Harness nur die Anleitung zum Deployment. Datenquellen, ChurchTools, Formulare und Uploadordner lädt er bei Bedarf. Installiere den Ordner einmal, damit das auch ohne Netz funktioniert.
 
 ```bash
-mkdir -p ~/.claude/skills/statichub
-curl -fsSL https://raw.githubusercontent.com/swarnat/statichub2/main/skills/statichub/SKILL.md \
-  -o ~/.claude/skills/statichub/SKILL.md
+ziel="$HOME/.claude/skills/statichub"
+mkdir -p "$ziel/references"
+for datei in SKILL.md references/{deployment,data-sources,churchtools,forms,editor}.md; do
+  curl -fsSL "https://raw.githubusercontent.com/swarnat/statichub2/main/skills/statichub/$datei" \
+    -o "$ziel/$datei" || exit 1
+done
 ```
 
-Öffne danach das Website-Repository im Harness und schreibe zum Beispiel „Veröffentliche diese Website mit StaticHub unter `www.example.org`“. Der Harness bereitet den CI-Job vor und nennt die Schritte im Portal. Domain, Token und Rechte legt weiterhin ein Plattform-Admin an. Trage das Token selbst in der CI ein und gib es nie in den Chat. Wiederhole den Download, um den Skill zu aktualisieren. Andere Harnesse können dieselbe Datei als Anweisung laden.
+Öffne danach das Website-Repository im Harness und schreibe zum Beispiel „Veröffentliche diese Website mit StaticHub unter `www.example.org`“. Der Harness bereitet den CI-Job vor und nennt die Schritte im Portal. Domain, Token und Rechte legt weiterhin ein Plattform-Admin an. Trage das Token selbst in der CI ein und gib es nie in den Chat. Wiederhole den Download, um den Skill zu aktualisieren. Andere Harnesse können denselben Ordner verwenden. Bei einer Einzelinstallation der `SKILL.md` benötigt der Harness für die ausgewählte Anleitung Zugriff auf GitHub.
 
 ## Variante A – Fertiges Deploy-Image
 
