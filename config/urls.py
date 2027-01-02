@@ -3,7 +3,10 @@
 from django.contrib import admin
 from django.urls import include, path
 
+from apps.core.login import AdminLoginForm
 from apps.stats import nodelog
+
+admin.site.login_form = AdminLoginForm
 
 urlpatterns = [
     path("internal/node-functions/logs", nodelog.receive),

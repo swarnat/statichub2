@@ -446,9 +446,13 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [x] Statistik nach Ländern mit der freien Datenbank von DB-IP und eigener Zeitraum bis 365 Tage, mit echtem LogLynx geprüft
 - [x] Werkzeuge aus der CI und abgemeldete eigene Browser nicht mitzählen
 - [x] Machbarkeit geprüft: IP-Sperre nach Aufruf von `/wp-admin/` mit dem Standard-Caddy über eine Datei je IP-Adresse
-- [ ] Entscheidung zur IP-Sperre, danach Umsetzung samt Ausnahmen, Ablauf nach 30 Minuten und Verteilung auf Knoten
+- [x] Entscheidung von Stefan: Die IP-Sperre wird nicht gebaut
 - [ ] Statusfilter und mehr als 50 Adressen für eigene Zeiträume, braucht eine Erweiterung im LogLynx-Fork
 - [ ] Praktische Abnahme durch Stefan
+
+## Härtung und Optimierung
+
+- [x] Anmeldung in Portal und Django-Admin nach Fehlversuchen für 15 Minuten bremsen
 
 ## Hugo-Projekte bauen und ChurchTools abfragen
 

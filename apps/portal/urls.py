@@ -3,20 +3,20 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
+from apps.core.login import LoginForm
+
 from . import editor_views, function_views, node_views, source_views, views
 
 app_name = "portal"
-
-_login_view = auth_views.LoginView.as_view(
-    template_name="portal/login.html", redirect_authenticated_user=True
-)
 
 urlpatterns = [
     path("domains/<uuid:domain_uuid>/sources/", source_views.sources, name="sources"),
     path(
         "login/",
         auth_views.LoginView.as_view(
-            template_name="portal/login.html", redirect_authenticated_user=True
+            template_name="portal/login.html",
+            redirect_authenticated_user=True,
+            authentication_form=LoginForm,
         ),
         name="login",
     ),

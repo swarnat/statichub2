@@ -35,6 +35,7 @@ Außer Caddy veröffentlicht kein Container einen Port. Browser, Hugo-Dienst und
 | Worker neu starten | `docker compose restart review-worker function-worker` | SIGTERM beendet den laufenden Job zuerst (Wartezeit bis 5 Minuten). Hängende Review-Jobs werden neu eingereiht, hängende Mail-Jobs als „Ausgang unklar“ markiert |
 | Nach Anwendungsupdate | `docker compose pull django && docker compose up -d` | Migrationen laufen beim Start von `django` |
 | Nach einem Absturz | `docker compose exec django python manage.py reconcile_releases` | gleicht Datenbank und Live-Zeiger an |
+| Anmeldung nach Fehlversuchen gesperrt | `docker compose exec django python manage.py unlock_logins` | hebt die [Pause von 15 Minuten](portal.md#anmeldung-und-sichtbarkeit) für alle auf |
 
 Die Container starten nach einem Neustart der VM von selbst (`restart: unless-stopped`). Die Reihenfolge regeln die Abhängigkeiten: PostgreSQL, Django, Worker und Caddy.
 
