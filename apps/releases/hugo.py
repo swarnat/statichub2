@@ -203,7 +203,9 @@ def _data_files(values: dict[str, Any]) -> dict[str, Any]:
 def write_images(domain_id: uuid.UUID, root: Path, values: dict[str, Any]) -> None:
     """Legt die Bilder der Daten unter `assets/` ab."""
     stored = churchtools.image_folder(domain_id.hex)
-    for name in sorted(churchtools.referenced(values)):
+    # Eine Liste stammt aus `http.v1`. Deren Felder darf das Projekt frei belegen.
+    own = [rows for rows in values.values() if isinstance(rows, dict)]
+    for name in sorted(churchtools.referenced(own)):
         source, target = stored / Path(name).name, root / "assets" / name
         if not source.is_file():
             raise ReleaseError("Bilder zu diesen Daten fehlen. Datenquelle aktualisieren.")

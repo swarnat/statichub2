@@ -52,6 +52,7 @@ StaticHub schreibt vor dem Bau diese Dateien. Gleichnamige Beispieldaten im Repo
 - Uhrzeiten stehen in der Zeitzone Europe/Berlin als `2027-01-17 10:00`, ganztägige Termine nur als Datum. `date` und `expires` der Beiträge behalten ihre Zeitzone.
 - Als Ort gilt `location` des Kalenders, sonst die Adresse des Termins, sonst ein Untertitel wie „im Gemeindezentrum“.
 - Fehlt ein Bild oder ist es größer als 10 MiB, erscheint der Eintrag ohne Bild. Der nächste Abruf versucht es erneut.
+- `slug` entsteht aus dem Titel. Haben zwei aktuelle Beiträge denselben Titel, erhält der neuere seine Nummer als Anhang. Fällt der ältere weg, entfällt der Anhang und die Adresse ändert sich. Eindeutige Titel vermeiden das.
 - `expires` als `expiryDate` übernehmen, dann verschwindet ein Beitrag durch den [täglichen Neubau](hugo.md#taglicher-neubau).
 
 Eine eigene Seite je Beitrag erzeugt diese Datei unter `content/neuigkeiten/_content.gotmpl`:

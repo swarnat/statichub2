@@ -309,13 +309,13 @@ class Pictures:
 
 def referenced(values: Any) -> set[str]:
     """Bilder aus den gespeicherten Daten einer oder mehrerer Quellen."""
+    if isinstance(values, str):
+        folder, _, name = values.partition("/")
+        return {values} if folder == FOLDER and IMAGE.fullmatch(name) else set()
     if isinstance(values, dict):
-        found = {values["image"]} if isinstance(values.get("image"), str) else set()
-        return found.union(*(referenced(value) for value in values.values()))
+        values = list(values.values())
     if isinstance(values, list):
-        return {v for v in values if isinstance(v, str) and v.startswith(f"{FOLDER}/")}.union(
-            *(referenced(value) for value in values)
-        )
+        return set[str]().union(*(referenced(value) for value in values))
     return set()
 
 
