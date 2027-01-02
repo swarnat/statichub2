@@ -15,6 +15,16 @@ services:
       - /bin/bash
       - -ec
       - |
+        for name in POSTGRES_PASSWORD STATICHUB_DB_PASSWORD; do
+          if [[ -z "$${!name}" || "$${!name}" == change-me ]]; then
+            echo "$$name fehlt oder enthält den Platzhalter." >&2
+            exit 1
+          fi
+        done
+        if [[ "$$POSTGRES_PASSWORD" == "$$STATICHUB_DB_PASSWORD" ]]; then
+          echo "Die Datenbankrollen benötigen verschiedene Passwörter." >&2
+          exit 1
+        fi
         cat > /docker-entrypoint-initdb.d/10-statichub.sql <<'SQL'
         \getenv app_password STATICHUB_DB_PASSWORD
         CREATE ROLE statichub_app LOGIN PASSWORD :'app_password' NOSUPERUSER NOCREATEDB NOCREATEROLE;

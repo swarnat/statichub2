@@ -23,6 +23,8 @@ uv run python manage.py migrate
 uv run python manage.py runserver
 ```
 
+Das lokale Compose-Projekt bindet PostgreSQL (5432), Mailpit-SMTP (1025) und die [Mailpit-Oberfläche](http://127.0.0.1:8025/) an `127.0.0.1`. Greife vom Docker-Host aus darauf zu. Bei bereits laufenden Containern übernimmt `docker compose up -d postgres mailpit` die geänderten Portbindungen.
+
 Der Health-Endpunkt `/healthz` prüft die Datenbankverbindung. Das Lockfile verwendet Django 6.1; PostgreSQL 16 aus Compose erfüllt dessen Mindestanforderung (PostgreSQL 15).
 
 PostgreSQL läuft von Beginn an in jeder Umgebung, auch in Tests. Django verwendet eine eigene Datenbankrolle, deren Zugangsdaten über `DATABASE_URL` aus der Umgebung kommen.

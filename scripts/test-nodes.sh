@@ -32,14 +32,13 @@ prepare deploy/compose.slim.yaml > "$tmp/master.yaml"
 prepare deploy/compose.nodes.yaml | sed '/^  caddy:$/d' > "$tmp/nodes.yaml"
 prepare deploy/compose.node.yaml > "$tmp/node.yaml"
 if grep -n "ports:" "$tmp"/*.yaml; then echo "Hostports nicht entfernt" >&2; exit 1; fi
-sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=statistik/' deploy/env.example > "$tmp/.env"
+sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=statistik/' deploy/env.example | bash scripts/test-credentials.sh > "$tmp/.env"
 {
     echo STATICHUB_ACME_DIRECTORY=https://pebble:14000/dir
     echo STATICHUB_WORKERS=deployment,purge,functions
     # Das Standardimage ist nicht öffentlich. Der Statusfilter spielt hier keine Rolle.
     echo "STATICHUB_LOGLYNX_IMAGE=${STATICHUB_TEST_LOGLYNX_IMAGE:-k0lin/loglynx:latest}"
 } >> "$tmp/.env"
-sed -i "s@^STATICHUB_SECRETS_KEY=.*@STATICHUB_SECRETS_KEY=$(openssl rand -base64 32 | tr '+/' '-_')@" "$tmp/.env"
 cat > "$tmp/pebble.json" <<'JSON'
 {"pebble": {"listenAddress": "0.0.0.0:14000", "managementListenAddress": "0.0.0.0:15000",
   "certificate": "/test/certs/localhost/cert.pem", "privateKey": "/test/certs/localhost/key.pem",

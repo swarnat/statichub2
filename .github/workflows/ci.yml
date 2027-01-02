@@ -92,7 +92,7 @@ jobs:
           setup=$(mktemp -d)
           cp deploy/compose.yaml "$setup/docker-compose.yml"
           cp deploy/seccomp_profile.json "$setup/"
-          cp deploy/env.example "$setup/.env"
+          bash scripts/test-credentials.sh < deploy/env.example > "$setup/.env"
           cd "$setup"
           docker compose config --format json | jq -e 'all(.services[]; has("build") | not)'
           docker compose up -d --wait postgres
