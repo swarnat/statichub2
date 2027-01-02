@@ -7,7 +7,6 @@ trotzdem und verwendet die vorhandene Datei, sonst fehlt nur die Auswertung nach
 import gzip
 import io
 import logging
-import sys
 import time
 import urllib.error
 import urllib.request
@@ -19,6 +18,8 @@ from pathlib import Path
 from config.errorlog import log_failure
 
 logger = logging.getLogger(__name__)
+# Volume, das LogLynx nur lesend einbindet.
+TARGET = Path("/var/lib/geoip/country.mmdb")
 _URL = "https://download.db-ip.com/free/dbip-country-lite-{:%Y-%m}.mmdb.gz"
 _MAX_AGE = 30 * 24 * 60 * 60
 _MAX_BYTES = 100 * 1024 * 1024
@@ -77,4 +78,4 @@ def main(target: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(TARGET)

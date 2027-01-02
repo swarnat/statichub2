@@ -152,7 +152,7 @@ def _fill(rows: list[dict[str, Any]], moments: list[datetime], unit: str) -> lis
 def _range_timeline(rows: list[dict[str, Any]], period: DateRange) -> list[dict[str, Any]]:
     start = datetime(period.start.year, period.start.month, period.start.day, tzinfo=UTC)
     step = timedelta(hours=1) if period.unit == "hour" else timedelta(days=1)
-    count = 24 if period.unit == "hour" else period.days
+    count = 24 if period.unit == "hour" else min(period.days, MAX_RANGE_DAYS)
     moments = [_floor(start + step * i, period.unit) for i in range(count)]
     return _fill(rows, moments, period.unit)
 

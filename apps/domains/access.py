@@ -9,8 +9,6 @@ _USERNAME = re.compile(r"[A-Za-z0-9._@+-]{1,64}")
 _HASH = re.compile(r"\$2b\$\d{2}\$[./A-Za-z0-9]{53}")
 # bcrypt wertet nicht mehr aus.
 MAX_PASSWORD_BYTES = 72
-# Caddy prüft falsche Passwörter jedes Mal neu. Höhere Kosten machten Rateversuche zur Last.
-_ROUNDS = 10
 
 
 def is_username(value: str) -> bool:
@@ -23,4 +21,4 @@ def is_password_hash(value: str) -> bool:
 
 
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(_ROUNDS)).decode("ascii")
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=12)).decode("ascii")

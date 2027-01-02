@@ -101,7 +101,7 @@ services:
     image: swarnat/statichub:slim
     profiles: ["statistik"]
     user: "10001"
-    command: ["python", "-m", "apps.stats.geoip", "/var/lib/geoip/country.mmdb"]
+    command: ["python", "-m", "apps.stats.geoip"]
     restart: "no"
     read_only: true
     cap_drop: [ALL]

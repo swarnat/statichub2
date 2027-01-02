@@ -57,7 +57,7 @@ def test_profiles_and_shared_storage() -> None:
     for stack in (standard, slim):
         geoip, loglynx = stack["services"]["geoip"], stack["services"]["loglynx"]
         assert geoip["command"][2] == geo_module.__name__
-        assert geoip["command"][3] == loglynx["environment"]["GEOIP_COUNTRY_DB"]
+        assert str(geo_module.TARGET) == loglynx["environment"]["GEOIP_COUNTRY_DB"]
         assert geoip["image"] == stack["services"]["django"]["image"]
 
 

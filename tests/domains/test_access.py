@@ -110,8 +110,9 @@ def test_only_platform_admins_change_protection(domain: Domain) -> None:
 
 def test_database_refuses_protection_without_credentials(domain: Domain) -> None:
     for values in ({}, {"access_username": "kunde"}, {"access_password_hash": "x"}):
+        stored = Domain.objects.filter(pk=domain.pk)
         with pytest.raises(IntegrityError), transaction.atomic():
-            Domain.objects.filter(pk=domain.pk).update(access_enabled=True, **values)
+            stored.update(access_enabled=True, **values)
 
 
 def test_usernames_and_hashes() -> None:
