@@ -71,6 +71,7 @@ def test_replaces_only_old_files(server: dict[str, Any], tmp_path: Path) -> None
         OSError("kein Netz"),
         b"<html>",
         gzip.compress(DATABASE)[:-12],
+        gzip.compress(DATABASE)[:10] + b"\xff" * 20,  # gültiger Kopf, beschädigte Daten
         gzip.compress(b"keine Datenbank"),
     ],
 )

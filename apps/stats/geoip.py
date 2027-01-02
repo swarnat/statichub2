@@ -11,6 +11,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zlib
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
@@ -71,7 +72,7 @@ def main(target: Path) -> None:
     try:
         if update(target):
             logger.info("Länderdatenbank aktualisiert (IP Geolocation by DB-IP, https://db-ip.com)")
-    except (OSError, EOFError, DownloadError) as exc:
+    except (OSError, EOFError, zlib.error, DownloadError) as exc:
         log_failure(logger, exc, "Länderdatenbank nicht geladen, Statistik läuft ohne neue Daten")
 
 
