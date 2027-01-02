@@ -73,6 +73,21 @@ Admins ordnen Benutzer einer Domain zu und vergeben die Rechte für Release-Prü
 
 Zeigt die Domain noch auf einen anderen Server, entferne dort oder schon beim Anlegen den Haken bei **HTTPS-Zertifikat anfordern**. Nach der DNS-Umstellung setzt du ihn wieder, siehe [Website vor der DNS-Umstellung aufbauen](caddy.md#website-vor-der-dns-umstellung-aufbauen).
 
+### Live-Website mit Passwort schützen
+
+Plattform-Admins schützen eine Live-Website unter **Einstellungen**:
+
+1. Setze den Haken bei **Live-Website mit Passwort schützen**.
+2. Lege **Benutzername** und **Passwort** fest. Im Namen sind Buchstaben ohne Umlaute, Ziffern und `. _ @ + -` erlaubt. Das Passwort wird nicht auf Länge oder Zeichenarten geprüft, mehr als 72 Zeichen sind nicht möglich (Umlaute zählen doppelt).
+3. Speichere. Der Schutz gilt sofort für alle Seiten, Dateien, Formulare und Endpunkte der Domain. Im Kopf der Domain steht **Passwortschutz**.
+
+Es gibt genau ein Zugangspaar je Domain. StaticHub speichert das Passwort nur als Hash und zeigt es nicht wieder an. Zum Ändern gibst du ein neues ein, ein leeres Feld behält das bisherige. Nimmst du den Haken weg, ist die Website wieder frei erreichbar, die Zugangsdaten bleiben gespeichert. Entwurf und Vorschau behalten ihre [eigenen Zugangsdaten](freigabe.md).
+
+!!! warning "Kein Schutz vor Rateversuchen"
+    StaticHub sperrt nach falschen Eingaben niemanden. Für vertrauliche Inhalte wähle ein langes Passwort. Browser merken sich die Zugangsdaten bis zum Schließen.
+
+Meldet das Portal, dass Caddy die Einstellungen nicht übernommen hat, ist ein neuer Schutz **noch nicht aktiv**. Siehe [Betrieb](betrieb.md). [Auslieferungsknoten](knoten.md#passwortschutz) übernehmen den Schutz beim nächsten Abgleich.
+
 ## Sicherheit
 
 - Strikte Content-Security-Policy auf allen Portal-Seiten, ohne Inline-Skripte. HTMX wird als feste Version (2.0.11) mit dem Projekt ausgeliefert, nicht von einem CDN geladen.

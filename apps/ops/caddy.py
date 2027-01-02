@@ -2,8 +2,8 @@
 
 Produktionsdomains zeigen auf `domains/<uuid>/live`. Ein normales Deployment
 ändert nur diesen Zeiger und braucht deshalb keinen Reload. Die Konfiguration
-ändert sich nur, wenn Domains oder ihre Schalter für LogLynx und Zertifikat
-geändert werden.
+ändert sich nur, wenn Domains, ihre Schalter für LogLynx und Zertifikat oder
+ihr Passwortschutz geändert werden.
 """
 
 import logging
@@ -21,6 +21,7 @@ from apps.domains.models import Domain
 from apps.nodes.caddyfile import HEALTH_PATH
 
 from .logformat import access_log
+from .protection import STRIP_CREDENTIALS, basic_auth
 
 logger = logging.getLogger(__name__)
 _TIMEOUT = 60
@@ -212,6 +213,9 @@ def _production_tls(domain: Domain, opts: RenderOptions) -> str:
 
 
 def _production_block(domain: Domain, opts: RenderOptions) -> str:
+    access = ""
+    if domain.access_enabled:
+        access = basic_auth(domain.hostname, domain.access_username, domain.access_password_hash)
     functions = """	handle /api/* {
 		respond 404
 	}
@@ -220,7 +224,7 @@ def _production_block(domain: Domain, opts: RenderOptions) -> str:
         functions = f"""	handle /api/* {{
 		rewrite * /internal/functions{{uri}}
 		reverse_proxy {settings.DJANGO_UPSTREAM} {{
-			header_up X-StaticHub-Domain {domain.uuid}
+			header_up X-StaticHub-Domain {domain.uuid}{STRIP_CREDENTIALS if access else ""}
 			header_up X-StaticHub-Internal {{$STATICHUB_INTERNAL_TOKEN}}
 			header_up Host {settings.ADMIN_HOST}
 		}}
@@ -230,7 +234,7 @@ def _production_block(domain: Domain, opts: RenderOptions) -> str:
     if settings.FEATURES.statistics and domain.loglynx_enabled:
         log = access_log(settings.CADDY_ACCESS_LOG)
     return f"""{_addr(domain.hostname, opts)} {{
-{_production_tls(domain, opts)}	encode zstd gzip
+{_production_tls(domain, opts)}{access}	encode zstd gzip
 	root * {settings.CADDY_RELEASE_ROOT}/domains/{domain.uuid}/live
 	header X-Content-Type-Options nosniff
 	@unpublished {{
@@ -324,20 +328,41 @@ def write_atomic(config_text: str, target: Path) -> None:
     tmp.replace(target)
 
 
+def _pending(target: Path) -> Path:
+    return target.with_suffix(".pending")
+
+
+def is_applied() -> bool:
+    """Hat Caddy den aktuellen Stand der Datenbank übernommen?"""
+    target = Path(settings.CADDY_CONFIG_PATH)
+    return (
+        target.exists()
+        and not _pending(target).exists()
+        and target.read_text() == render_caddyfile()
+    )
+
+
 def sync(*, reload: bool = True) -> bool:
     """Rendert, prüft und aktiviert die Konfiguration.
 
     Eine ungültige Konfiguration wird nie geschrieben, der laufende Stand bleibt.
-    Liefert `True`, wenn sich die Datei geändert hat.
+    Liefert `True`, wenn sich die Datei geändert hat. Ein fehlgeschlagener Reload bleibt
+    vermerkt, damit der nächste Aufruf ihn auch ohne Änderung wiederholt.
     """
     text = render_caddyfile()
     target = Path(settings.CADDY_CONFIG_PATH)
-    if target.exists() and target.read_text() == text:
+    pending = _pending(target)
+    changed = not target.exists() or target.read_text() != text
+    if not changed and not (reload and pending.exists()):
         return False
     if settings.CADDY_BIN:
         validate(text)
+    if reload and settings.CADDY_BIN:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        pending.touch()
     write_atomic(text, target)
     if reload and settings.CADDY_BIN:
         address = ["--address", settings.CADDY_ADMIN] if settings.CADDY_ADMIN else []
         _run(_caddy_cmd("reload", "--adapter", "caddyfile", "--config", str(target), *address))
-    return True
+        pending.unlink(missing_ok=True)
+    return changed

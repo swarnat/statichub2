@@ -25,6 +25,24 @@
         {{ form.certificate_enabled.errors }}
         <small class="helptext">{{ form.certificate_enabled.help_text }}</small>
       </div>
+      <fieldset class="stack access">
+        <legend>Passwortschutz</legend>
+        <div>
+          <label class="check"
+                 for="{{ form.access_enabled.id_for_label }}">{{ form.access_enabled }} {{ form.access_enabled.label }}</label>
+          {{ form.access_enabled.errors }}
+          <small class="helptext">Die Website unter {{ domain.hostname }} öffnet sich dann nur mit diesen Zugangsdaten, auch ihre Formulare und Endpunkte. Entwurf und Vorschau behalten eigene.</small>
+        </div>
+        <div>
+          <label for="{{ form.access_username.id_for_label }}">{{ form.access_username.label }}</label>
+          {{ form.access_username }} {{ form.access_username.errors }}
+        </div>
+        <div>
+          <label for="{{ form.access_password.id_for_label }}">{{ form.access_password.label }}</label>
+          {{ form.access_password }} {{ form.access_password.errors }}
+          {% if form.access_password.help_text %}<small class="helptext">{{ form.access_password.help_text }}</small>{% endif %}
+        </div>
+      </fieldset>
       {% if form.loglynx_enabled %}
         <div>
           <label class="check"

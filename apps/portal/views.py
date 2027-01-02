@@ -40,6 +40,8 @@ from apps.editor.models import (
 from apps.editor.runs import PARTIAL, allowance, reply, require_budget, retry_run, start_run
 from apps.editor.trace import available, export, steps
 from apps.functions.registry import get_type
+from apps.ops import caddy
+from apps.ops.logformat import OPT_IN_PATH, OPT_OUT_PATH
 from apps.previews import access
 from apps.previews.models import ShareLink
 from apps.previews.services import create_link, renew_password, revoke_link
@@ -57,6 +59,7 @@ from .forms import (
     MemberAddForm,
     MemberUpdateForm,
     ShareLinkForm,
+    StatsRangeForm,
     TokenForm,
 )
 from .function_forms import EndpointForm, ProviderForm
@@ -385,9 +388,17 @@ def settings_view(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
         return _render_tab(request, domain, "settings")
     form = DomainSettingsForm(request.POST, instance=domain)
     if not form.is_valid():
-        return _render_tab(request, domain, "settings", form=form)
+        # Die Prüfung hat die Eingaben schon übernommen, der Kopf zeigt den gespeicherten Stand.
+        return _render_tab(request, _domain_for(request, domain_uuid), "settings", form=form)
     form.save()
-    messages.success(request, "Einstellungen wurden gespeichert.")
+    if settings.CADDY_AUTO_SYNC and not caddy.is_applied():
+        messages.error(
+            request,
+            "Die Einstellungen sind gespeichert, Caddy hat sie aber nicht übernommen. "
+            "Ein neuer Passwortschutz wirkt noch nicht. Die Ursache steht im Log von Django.",
+        )
+    else:
+        messages.success(request, "Einstellungen wurden gespeichert.")
     return _done(request, domain, "settings")
 
 
@@ -769,17 +780,30 @@ def functions(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
 
 def _stats_context(request: HttpRequest, domain: Domain) -> dict[str, Any]:
     from apps.stats.services import (  # noqa: PLC0415 (nur für diesen Tab nötig)
+        MAX_RANGE_DAYS,
+        DateRange,
         domain_stats,
         normalize_period,
+        today,
     )
 
-    period = normalize_period(request.GET.get("period", ""))
-    result = domain_stats(request.user, domain, period)  # type: ignore[arg-type]
+    key = normalize_period(request.GET.get("period", ""))
+    period: str | DateRange = key
+    label = f"Letzte {_PERIOD_LABELS[key]}"
+    asked = "start" in request.GET or "end" in request.GET
+    form = StatsRangeForm(request.GET if asked else None, today=today(), max_days=MAX_RANGE_DAYS)
+    if asked and form.is_valid():
+        period = DateRange(**form.cleaned_data)
+        key = ""
+        label = f"{period.start:%d.%m.%Y} bis {period.end:%d.%m.%Y}"
     return {
-        "stats": result,
-        "period": period,
+        "stats": domain_stats(request.user, domain, period),  # type: ignore[arg-type]
+        "period": key,
         "periods": _PERIOD_LABELS,
-        "period_label": _PERIOD_LABELS[period],
+        "period_label": label,
+        "range_form": form,
+        "opt_out_path": OPT_OUT_PATH,
+        "opt_in_path": OPT_IN_PATH,
         "no_store": True,
     }
 

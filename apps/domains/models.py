@@ -10,6 +10,7 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.utils import timezone
 
+from .access import hash_password
 from .hostnames import validate_production_hostname
 
 _DRAFT_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -57,6 +58,10 @@ class Domain(models.Model):
     # Aus, solange die Domain noch auf einen anderen Server zeigt. Jede Anfrage schlüge sonst
     # fehl und zählte gegen die Limits der Zertifizierungsstelle.
     certificate_enabled = models.BooleanField("Zertifikat anfordern", default=True)
+    # Zugangsdaten bleiben beim Ausschalten erhalten. Das Passwort steht nur als Hash hier.
+    access_enabled = models.BooleanField("Live-Website mit Passwort schützen", default=False)
+    access_username = models.CharField("Benutzername", max_length=64, blank=True)
+    access_password_hash = models.CharField(max_length=60, blank=True, editable=False)
     live_revision = models.ForeignKey(
         "releases.Revision", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -67,6 +72,14 @@ class Domain(models.Model):
 
     class Meta:
         ordering: ClassVar[list[str]] = ["hostname"]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            # Ein Schutz ohne Zugangsdaten ließe die Website offen.
+            models.CheckConstraint(
+                condition=models.Q(access_enabled=False)
+                | models.Q(("access_password_hash__gt", ""), ("access_username__gt", "")),
+                name="access_needs_credentials",
+            )
+        ]
 
     def __str__(self) -> str:
         return self.hostname
@@ -91,6 +104,9 @@ class Domain(models.Model):
     def own_hostnames(self) -> set[str]:
         """Alle Adressen, unter denen diese Website ausgeliefert wird."""
         return {self.hostname, self.draft_hostname, self.live_preview_hostname}
+
+    def set_access_password(self, password: str) -> None:
+        self.access_password_hash = hash_password(password)
 
     def clean(self) -> None:
         """Normalisiert den Hostnamen und prüft reservierte Hosts."""

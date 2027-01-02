@@ -30,6 +30,8 @@ from .conftest import SITE, make_certificate, publish
 
 pytestmark = pytest.mark.urls("config.node_urls")
 
+HASH = "$2b$10$" + "a" * 53
+
 
 @pytest.fixture
 def auth(db: None) -> dict[str, str]:
@@ -90,6 +92,19 @@ def test_drafts_and_old_revisions_are_not_available(
         path = f"{base}/{revision.artifact_hash}"
         assert client.get(path, headers=auth).status_code == 404
         assert client.get(f"{path}/file?path=index.html", headers=auth).status_code == 404
+
+
+def test_state_carries_access_only_while_enabled(client: Client, domain: Domain, auth: Any) -> None:
+    domain.access_username = "kunde"
+    domain.access_password_hash = HASH
+    domain.save()
+    (site,) = decode(client.get("/node/v1/state", headers=auth).content)
+    assert (site.username, site.password_hash) == ("", "")
+    domain.access_enabled = True
+    domain.save()
+    (site,) = decode(client.get("/node/v1/state", headers=auth).content)
+    assert (site.username, site.password_hash) == ("kunde", HASH)
+    assert HASH not in repr(site)
 
 
 def test_contradicting_live_pointer_never_unpublishes(
@@ -203,6 +218,11 @@ def test_report_updates_status(client: Client, auth: Any) -> None:
         {"certificate": "../x"},
         {"unbekannt": "x"},
         {"hostname": 1},
+        {"username": "kunde"},
+        {"password_hash": HASH},
+        {"username": "a b", "password_hash": HASH},
+        {"username": "{$STATICHUB_NODE_TOKEN}", "password_hash": HASH},
+        {"username": "kunde", "password_hash": "$2b$10$x\n}"},
     ],
 )
 def test_node_rejects_unsafe_state(change: dict[str, Any]) -> None:
@@ -213,8 +233,8 @@ def test_node_rejects_unsafe_state(change: dict[str, Any]) -> None:
         "artifact": "a" * 64,
         "certificate": "b" * 64,
     }
-    assert decode(json.dumps({"version": 3, "sites": [site]}).encode())
-    changed = json.dumps({"version": 3, "sites": [{**site, **change}]}).encode()
+    assert decode(json.dumps({"version": 4, "sites": [site]}).encode())
+    changed = json.dumps({"version": 4, "sites": [{**site, **change}]}).encode()
     with pytest.raises(ProtocolError):
         decode(changed)
 
@@ -224,9 +244,9 @@ def test_node_rejects_foreign_documents() -> None:
     for data in (
         b"<html>",
         b"[]",
-        b'{"version":2,"sites":[]}',
-        b'{"version":3}',
-        b'{"version":3,"sites":[1]}',
+        b'{"version":3,"sites":[]}',
+        b'{"version":4}',
+        b'{"version":4,"sites":[1]}',
         encode([site, site]),
     ):
         with pytest.raises(ProtocolError):

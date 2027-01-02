@@ -16,7 +16,10 @@ class MembershipInline(admin.TabularInline[DomainMembership, Domain]):
 
 @admin.register(Domain)
 class DomainAdmin(admin.ModelAdmin[Domain]):
-    exclude = () if settings.FEATURES.statistics else ("loglynx_enabled",)
+    # Den Passwortschutz ändert nur das Portal, dort werden die Zugangsdaten geprüft.
+    exclude = ("access_enabled", "access_username") + (
+        () if settings.FEATURES.statistics else ("loglynx_enabled",)
+    )
     list_display = ("hostname", "uuid", "mode", "certificate_enabled", "draft_label") + (
         ("loglynx_enabled",) if settings.FEATURES.statistics else ()
     )

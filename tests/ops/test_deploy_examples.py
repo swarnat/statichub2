@@ -7,6 +7,7 @@ import pytest
 import yaml
 
 from apps.ops.caddy import NODE_PORT
+from apps.stats import geoip as geo_module
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ["deploy/env.example", ".env.example"]
@@ -53,6 +54,11 @@ def test_profiles_and_shared_storage() -> None:
         )
     for name in ("postgres", "caddy", "loglynx"):
         assert slim["services"][name] == standard["services"][name]
+    for stack in (standard, slim):
+        geoip, loglynx = stack["services"]["geoip"], stack["services"]["loglynx"]
+        assert geoip["command"][2] == geo_module.__name__
+        assert geoip["command"][3] == loglynx["environment"]["GEOIP_COUNTRY_DB"]
+        assert geoip["image"] == stack["services"]["django"]["image"]
 
 
 def test_node_stacks_match_the_code() -> None:

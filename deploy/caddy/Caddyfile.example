@@ -1,4 +1,4 @@
-# Beispiel, so sieht die von StaticHub erzeugte Caddyfile aus (zwei Domains, eine mit Statistik).
+# Beispiel, so sieht die von StaticHub erzeugte Caddyfile aus (zwei Domains, eine mit Passwortschutz, eine mit Statistik).
 # Die echte Datei erzeugt und validiert `manage.py sync_caddy`. Nicht von Hand pflegen.
 # <domain-uuid> steht für die UUID der jeweiligen Domain.
 
@@ -46,6 +46,15 @@ api.example.net {
 }
 
 verein.example.org {
+	# Nur mit Passwortschutz
+	basic_auth bcrypt verein.example.org {
+		"kunde" <bcrypt-hash>
+	}
+	handle_errors 401 {
+		log_skip
+		header Cache-Control no-store
+		respond "Für diese Website ist eine Anmeldung erforderlich." 401
+	}
 	encode zstd gzip
 	root * /var/lib/statichub/releases/domains/<domain-uuid>/live
 	header X-Content-Type-Options nosniff
@@ -77,6 +86,22 @@ www.example.org {
 	handle {
 		file_server
 	}
+	@tools header_regexp User-Agent "(?i)^(curl|wget|httpie|python-requests|python-urllib|python-httpx|aiohttp|go-http-client|node|node-fetch|undici|axios|got|playwright|github-actions|gitlab)([/ ]|$)|headlesschrome|chrome-lighthouse|cypress|puppeteer"
+	log_skip @tools
+	@optout header_regexp Cookie "(^|;\s*)statichub_uncounted=1(;|$)"
+	log_skip @optout
+	handle /.well-known/statichub/nicht-zaehlen {
+		log_skip
+		header Cache-Control no-store
+		header Set-Cookie "statichub_uncounted=1; Path=/; Max-Age=34560000; Secure; HttpOnly; SameSite=Lax"
+		respond "Dieser Browser zählt hier nicht mehr mit." 200
+	}
+	handle /.well-known/statichub/zaehlen {
+		log_skip
+		header Cache-Control no-store
+		header Set-Cookie "statichub_uncounted=1; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
+		respond "Dieser Browser zählt hier wieder mit." 200
+	}
 	log {
 		output file /var/log/statichub/access.log
 		format filter {
@@ -84,6 +109,7 @@ www.example.org {
 			request>headers>Proxy-Authorization delete
 			request>headers>Cookie delete
 			resp_headers>Set-Cookie delete
+			user_id delete
 			wrap json
 		}
 	}

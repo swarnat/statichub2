@@ -8,6 +8,7 @@
   <div class="muted">
     {{ domain.get_mode_display }}
     {% if not domain.certificate_enabled %}· <strong>Zertifikat aus</strong>{% endif %}
+    {% if domain.access_enabled %}· <strong>Passwortschutz</strong>{% endif %}
     {% if not preview_credentials %}· Entwurfsadresse <code>{{ domain.draft_hostname }}</code>{% endif %}
   </div>
 </div>
