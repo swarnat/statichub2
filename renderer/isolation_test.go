@@ -31,7 +31,8 @@ func TestNetworkDenied(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestNetworkDenied$")
-	cmd.Env = []string{"PROBE=1"}
+	// Wie in apps/releases/templates.py. Weitere glibc-Arenen sprengen sonst gelegentlich RLIMIT_AS.
+	cmd.Env = []string{"PROBE=1", "GOMAXPROCS=2", "MALLOC_ARENA_MAX=1"}
 	cmd.Dir = dir
 	if data, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, data)
