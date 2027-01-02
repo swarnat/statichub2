@@ -384,6 +384,31 @@ def test_nightly_failure_is_visible_and_retried(
     assert "abgeschaltet" in admin_client.get(url + "sources/").content.decode()
 
 
+def test_nightly_build_survives_a_killed_worker(
+    token: Any, domain: Domain, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    upload(token[0], PROJECT)
+    at_night(domain)
+    with monkeypatch.context() as patch:
+        patch.setattr(refresh, "rebuild", Mock(side_effect=KeyboardInterrupt))
+        with pytest.raises(KeyboardInterrupt):
+            refresh.run_night()
+    assert not refresh.run_night()
+    DataSchedule.objects.update(lease_until=timezone.now())
+    assert refresh.run_night()
+    assert not refresh.run_night()
+
+
+def test_rollback_pauses_the_nightly_build(token: Any, domain: Domain, api: Mock) -> None:
+    first = approved(token[0])
+    upload(token[0], WITH_SOURCE | {"static/neu.txt": b"neu"})
+    services.rollback_revision_as_operator(domain, first)
+    at_night(domain)
+    assert not refresh.run_night()
+    DataSchedule.objects.update(paused=False)
+    assert refresh.run_night()
+
+
 def test_upload_during_the_nightly_build_wins(
     token: Any, domain: Domain, monkeypatch: pytest.MonkeyPatch
 ) -> None:

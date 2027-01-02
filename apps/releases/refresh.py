@@ -165,7 +165,7 @@ def _claim_night() -> DataSchedule | None:
     now = timezone.now()
     with transaction.atomic():
         schedule = (
-            DataSchedule.objects.filter(_free("", now), rebuild_at__lte=now)
+            DataSchedule.objects.filter(_free("", now), rebuild_at__lte=now, paused=False)
             .select_related("domain__live_revision")
             .select_for_update(of=("domain",), skip_locked=True)
             .order_by("rebuild_at")
@@ -174,8 +174,8 @@ def _claim_night() -> DataSchedule | None:
         if schedule:
             schedule.generation = uuid.uuid4()
             schedule.lease_until = now + _HUGO_LEASE
-            schedule.rebuild_at = hugo.next_night(now)
-            schedule.save(update_fields=["generation", "lease_until", "rebuild_at"])
+            # Fällig bleibt der Bau bis zum Ergebnis, sonst ginge er bei einem Neustart verloren.
+            schedule.save(update_fields=["generation", "lease_until"])
         return schedule
 
 
@@ -199,7 +199,10 @@ def run_night() -> bool:
         return False
     base = schedule.domain.live_revision
     waiting = schedule.domain.draft_revision_id and not publishes_live(schedule.domain)
-    values: dict[str, Any] = {"rebuild_error": ""}
+    values: dict[str, Any] = {
+        "rebuild_error": "",
+        "rebuild_at": hugo.next_night(timezone.now()),
+    }
     try:
         if base is not None and hugo.built(base) and not waiting:
             _rebuild_tonight(schedule, base)

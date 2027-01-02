@@ -46,6 +46,8 @@ Die Definition hat dasselbe Format wie bei [Template-Projekten](datenquellen.md#
 
 Solange ein Hugo-Projekt live ist, baut StaticHub es jede Nacht kurz nach Mitternacht (Zeitzone Europe/Berlin) erneut, mit demselben Archiv und den zuletzt veröffentlichten Daten. Ist die Ausgabe gleich, passiert nichts. Andernfalls entsteht eine neue Revision. Im Freigabemodus gilt dafür dieselbe Regel wie bei [Datenänderungen](datenquellen.md#aktualisierungen-kontrollieren), ein offener Entwurf behält Vorrang.
 
+Nach einem Rollback auf einen Stand mit Datenquellen ruht auch der tägliche Neubau, bis du unter **Datenquellen** die Option **Aktualisierungen fortsetzen** wählst.
+
 Gibt ein Layout die aktuelle Uhrzeit aus, unterscheidet sich die Ausgabe immer und es entsteht täglich eine Revision. Verwende höchstens das Datum oder das Jahr.
 
 Bei einem Fehler bleibt die Website unverändert. Die Domain zeigt die Ursache unter **Revisionen**, StaticHub versucht es stündlich erneut.
