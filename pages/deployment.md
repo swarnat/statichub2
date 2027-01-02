@@ -102,6 +102,7 @@ Ordner werden nach UUIDs benannt, nie nach dem Hostnamen. Der Hostname lässt si
 ```text
 originals/<uuid-hex>/<archiv-sha256>         privater Upload von Template- und Hugo-Projekten
 hugo-cache/<uuid-hex>.tar                    berechnete Bilder des Hugo-Projekts
+churchtools-images/<uuid-hex>/               Bilder aus der Datenquelle ChurchTools
 artifacts/<domain-uuid>-<inhalts-hash>/      Webroot dieser Domain
 blobs/<domain-uuid>/<präfix>/<sha256>        schreibgeschützte Dateien dieser Domain
 domains/<domain-uuid>/revisions/<rev-uuid>   Verweis auf den Artefakt-Ordner

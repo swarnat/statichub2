@@ -4,6 +4,8 @@ Datenquellen erfordern das [Profil](setup.md#dienste-auswahlen) `funktionen` ode
 
 StaticHub kann etwa die nächsten Gottesdienste aus einer Kalender-API in HTML einfügen. Die fertigen Seiten liefert Caddy auch bei einem Ausfall der API aus. Die Seite braucht dafür kein JavaScript. Bei jedem Abruf liefert die API die kommenden Termine in der gewünschten Reihenfolge. Das Verstreichen der Uhrzeit allein löst keine Änderung aus. Ausnahme sind [Hugo-Projekte](hugo.md), die StaticHub zusätzlich jede Nacht baut. Dort gelten Einrichtung und Freigabe wie hier beschrieben, nur Manifest und Ablage der Daten unterscheiden sich.
 
+Für ChurchTools gibt es in Hugo-Projekten die Quelle [`churchtools.v1`](churchtools.md) mit Anmeldung, Bildern und fester Aufbereitung. Diese Seite beschreibt `http.v1`.
+
 ## Eine Quelle einrichten
 
 1. Kopiere das [Beispiel Gottesdienste](https://github.com/swarnat/statichub2/tree/main/examples/gottesdienste) in das Website-Repository. Ersetze den Beispielhost und passe Felder und Templates an die echte API an.

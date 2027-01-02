@@ -21,6 +21,7 @@ Diese Dokumentation richtet sich an Plattform-Admins.
 | Gemeinsame Kopfzeilen und Seitendaten | [Templates beim Deployment](templates.md) |
 | Externe Termine und automatische Aktualisierung | [Datenquellen](datenquellen.md) |
 | Hugo-Projekte hochladen und täglich neu bauen | [Hugo-Projekte](hugo.md) |
+| Termine und Beiträge aus ChurchTools | [ChurchTools](churchtools.md) |
 | CI/CD mit curl, Deploy-Image oder BusyBox-Shell | [CI/CD-Integrationen](ci.md) |
 | Freigabemodus und Draft-Vorschau | [Freigabemodus und Vorschau](freigabe.md) |
 | Visueller Review | [Visueller Review](review.md) |

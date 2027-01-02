@@ -158,6 +158,8 @@ class DataSource(models.Model):
     next_run = models.DateTimeField(null=True, db_index=True)
     success = models.DateTimeField(null=True)
     failures = models.PositiveIntegerField(default=0)
+    # Zeitpunkt einer abgelehnten Anmeldung. Bis das Secret sich ändert, folgt kein Versuch.
+    rejected_at = models.DateTimeField(null=True)
     history = models.JSONField(default=list)
     values = models.JSONField(null=True)
 

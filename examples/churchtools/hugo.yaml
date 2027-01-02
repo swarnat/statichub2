@@ -1,0 +1,5 @@
+baseURL: https://www.example.org/
+languageCode: de-de
+title: Gemeinde
+timeZone: Europe/Berlin
+disableKinds: [taxonomy, term, rss]

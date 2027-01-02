@@ -442,3 +442,9 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [x] Datenquellen schreiben nach `data/<name>.json`, täglicher Neubau nach Mitternacht für Ablaufdaten
 - [x] Bildcache je Domain, Originalarchive auf die letzten fünf Uploads begrenzen
 - [ ] Praktische Abnahme mit einem echten Hugo-Projekt auf einer Testdomain
+
+### Teil 2 – Datenquelle `churchtools.v1`
+- [x] Anmeldung mit Token oder Passwort, Prüfung des Kontos, Zugangsdaten nur an den angegebenen Host
+- [x] Termine, Listen, Beiträge und Bilder aufbereiten, Texte entschärfen, nur Öffentliches ohne Eintrag unter `internal`
+- [x] Abnahmefälle mit nachgestelltem ChurchTools testen, Beispiel und Dokumentation
+- [ ] Praktische Abnahme mit echtem ChurchTools-Konto, besonders Anmeldung, Zwei-Faktor-Status und `GET /api/groups/<Nummer>`

@@ -6,10 +6,12 @@ bereitet die Eingaben vor und bindet Hugo-Version und feste Schritte an die Revi
 
 import hashlib
 import json
+import shutil
 import socket
 import uuid
 from datetime import datetime, time, timedelta
 from pathlib import Path
+from types import ModuleType
 from typing import IO, Any
 from zoneinfo import ZoneInfo
 
@@ -19,7 +21,7 @@ from django.utils import timezone
 from apps.domains.models import Domain
 from apps.editor.projects import HUGO_CONFIGS
 
-from . import blobs, hugo_service, originals, sources, storage
+from . import blobs, churchtools, hugo_service, originals, sources, storage
 from .archive import (
     ExtractResult,
     Limits,
@@ -92,7 +94,10 @@ def included(path: Path) -> bool:
 def _source_path(value: object) -> str:
     if not isinstance(value, str) or not value.endswith(".json"):
         raise ValueError
-    path = safe_relative_path(value)
+    try:
+        path = safe_relative_path(value)
+    except InvalidArchiveError:
+        raise ValueError from None
     if str(path) != value or any(part.startswith(".") for part in path.parts):
         raise ValueError
     return value
@@ -114,11 +119,31 @@ def definitions(root: Path) -> dict[str, sources.Config]:
                 raise ValueError
             with (root / _source_path(path)).open("rb") as stream:
                 config = sources.decode(stream.read(sources.MAX_BYTES + 1))
-            sources.validate(config)
+            _connector(config).validate(config)
             configs[name] = config
-    except (*sources.INVALID, OSError, InvalidArchiveError):
+    except (*sources.INVALID, OSError):
         raise InvalidArchiveError("Hugo-Manifest oder Datenquelle ungültig.") from None
+    _check_outputs(configs)
     return configs
+
+
+def _connector(config: sources.Config) -> ModuleType:
+    """Modul für den Typ der Quelle. `sources` lehnt unbekannte Typen ab."""
+    return churchtools if config["type"] == churchtools.TYPE else sources
+
+
+def _check_outputs(configs: dict[str, sources.Config]) -> None:
+    names: list[str] = []
+    for name, config in configs.items():
+        own = churchtools.outputs(config) if config["type"] == churchtools.TYPE else [name]
+        names.extend(item.lower() for item in own)
+    for name in names:
+        if names.count(name) > 1:
+            raise InvalidArchiveError(f"data/{name}.json würde mehrfach geschrieben.")
+
+
+def fetch(source: DataSource) -> Any:
+    return _connector(source.config).fetch(source)
 
 
 def _approved(domain: Domain, configs: dict[str, sources.Config]) -> dict[str, DataSource]:
@@ -139,7 +164,7 @@ def _current(source: DataSource) -> Any:
             raise InvalidArchiveError("Pausierte Quelle ohne Daten.")
         return source.values
     try:
-        values = sources.fetch(source)
+        values = fetch(source)
     except InvalidArchiveError as exc:
         if not source.active:
             sources.record(source, None, str(exc))
@@ -167,9 +192,47 @@ def prepare(domain: Domain, root: Path) -> tuple[dict[str, Any], dict[str, Any]]
     )
 
 
+def _data_files(values: dict[str, Any]) -> dict[str, Any]:
+    """`http.v1` liefert eine Liste, `churchtools.v1` mehrere benannte Dateien."""
+    result: dict[str, Any] = {}
+    for name, rows in values.items():
+        result.update(churchtools.files(rows) if isinstance(rows, dict) else {name: rows})
+    return result
+
+
+def write_images(domain_id: uuid.UUID, root: Path, values: dict[str, Any]) -> None:
+    """Legt die Bilder der Daten unter `assets/` ab."""
+    stored = churchtools.image_folder(domain_id.hex)
+    for name in sorted(churchtools.referenced(values)):
+        source, target = stored / Path(name).name, root / "assets" / name
+        if not source.is_file():
+            raise ReleaseError("Bilder zu diesen Daten fehlen. Datenquelle aktualisieren.")
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        except OSError as exc:
+            raise InvalidArchiveError(f"assets/{name} lässt sich nicht schreiben.") from exc
+        # Der Zeitpunkt der letzten Verwendung bestimmt das Aufräumen.
+        source.touch()
+
+
+def prune_images(domain_id: int) -> None:
+    """Entfernt lange unbenutzte Bilder. Live-Stand, Entwurf und Quellen behalten ihre."""
+    domain = Domain.objects.select_related("live_revision", "draft_revision").get(pk=domain_id)
+    revisions = (domain.live_revision, domain.draft_revision)
+    used = churchtools.referenced(
+        [revision.source_data for revision in revisions if revision]
+        + list(domain.data_sources.values_list("values", flat=True))
+    )
+    limit = (timezone.now() - churchtools.KEEP_IMAGES).timestamp()
+    for path in churchtools.image_folder(domain.uuid.hex).glob("*"):
+        if f"{churchtools.FOLDER}/{path.name}" not in used and path.stat().st_mtime < limit:
+            path.unlink()
+
+
 def write_data(root: Path, values: dict[str, Any]) -> None:
     """Legt die Daten jeder Quelle dort ab, wo das Projekt seine Beispieldaten hat."""
-    for name, rows in values.items():
+    for name, rows in _data_files(values).items():
         path = root / "data" / f"{name}.json"
         try:
             path.parent.mkdir(exist_ok=True)
@@ -279,6 +342,7 @@ def install(
     """Baut das entpackte Projekt und übernimmt die Ausgabe in den Release-Speicher."""
     content = staging / "content"
     write_data(content, values)
+    write_images(domain_id, content, values)
     restore_cache(domain_id, staging)
     _check_input(content)
     built_dir = staging / "hugo"

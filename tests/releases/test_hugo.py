@@ -20,6 +20,7 @@ from apps.domains.models import DeployToken, Domain
 from apps.editor import git
 from apps.functions import ssrf
 from apps.releases import (
+    churchtools,
     hugo,
     hugo_binary,
     hugo_service,
@@ -509,9 +510,17 @@ def test_steps_are_raised_with_every_change() -> None:
 
     Ist die Ausgabe nachweislich gleich, genügt es, den Wert hier zu erneuern.
     """
-    parts = (hugo.included, hugo.write_data, hugo.restore_cache, hugo_service.build)
+    parts = (
+        hugo.included,
+        hugo.write_data,
+        hugo._data_files,
+        hugo.write_images,
+        churchtools.files,
+        hugo.restore_cache,
+        hugo_service.build,
+    )
     source = "".join(inspect.getsource(part) for part in parts)
-    assert (hugo.STEPS, hashlib.sha256(source.encode()).hexdigest()[:12]) == (1, "003e21a1eab1")
+    assert (hugo.STEPS, hashlib.sha256(source.encode()).hexdigest()[:12]) == (1, "8f9bcf2f17b1")
 
 
 def test_version_matches_the_installed_hugo() -> None:

@@ -18,6 +18,7 @@ nav:
   - Templates beim Deployment: templates.md
   - Zeitgesteuerte Datenquellen: datenquellen.md
   - Hugo-Projekte: hugo.md
+  - ChurchTools: churchtools.md
   - CI/CD-Integrationen: ci.md
   - Freigabemodus und Vorschau: freigabe.md
   - Visueller Review: review.md

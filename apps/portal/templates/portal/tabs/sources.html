@@ -62,6 +62,18 @@
             · Letzter Erfolg {{ source.success|default:"–" }}
             {% if source.active %}· Nächster Abruf {{ source.next_run }}{% endif %}
           </p>
+          {% if source.config.internal.calendars or source.config.internal.groups %}
+            <div class="msg msg-warning">
+              <strong>Diese Quelle veröffentlicht interne Inhalte.</strong>
+              {% if source.config.internal.calendars %}
+                <p>Interne Kalender: {{ source.config.internal.calendars|join:", " }}</p>
+              {% endif %}
+              {% if source.config.internal.groups %}
+                <p>Interne Gruppen: {{ source.config.internal.groups|join:", " }}</p>
+              {% endif %}
+              <p>Alle Termine und Beiträge daraus kann danach jeder im Internet lesen.</p>
+            </div>
+          {% endif %}
           <pre class="raw">{{ source.config }}</pre>
           <form method="post"
                 class="actions"
