@@ -12,6 +12,7 @@ class Features:
     statistics: bool
     functions: bool
     purge: bool = False
+    hugo: bool = False
 
     @property
     def hidden_permissions(self) -> tuple[str, ...]:
@@ -30,7 +31,7 @@ def features(*, slim: bool, profiles: str | None, workers: str) -> Features:
     if profiles is None and not slim:
         return Features(review=True, editor=True, statistics=True, functions=True)
     enabled = set(filter(None, (profiles or "").split(",")))
-    if enabled - {"review", "editor", "statistik", "funktionen"}:
+    if enabled - {"review", "editor", "statistik", "funktionen", "hugo"}:
         raise ImproperlyConfigured("Unbekanntes StaticHub-Profil in COMPOSE_PROFILES.")
     if slim:
         selected = set(workers.split(","))
@@ -46,5 +47,9 @@ def features(*, slim: bool, profiles: str | None, workers: str) -> Features:
             purge="purge" in selected,
         )
     return Features(
-        "review" in enabled, "editor" in enabled, "statistik" in enabled, "funktionen" in enabled
+        "review" in enabled,
+        "editor" in enabled,
+        "statistik" in enabled,
+        "funktionen" in enabled,
+        hugo="hugo" in enabled,
     )

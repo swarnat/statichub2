@@ -7,7 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 from apps.releases import blobs, storage
 from apps.releases.archive import tree_hash
 from apps.releases.models import Revision
-from apps.releases.provenance import original_matches
+from apps.releases.provenance import Provenance
 
 
 class Command(BaseCommand):
@@ -15,8 +15,9 @@ class Command(BaseCommand):
 
     def handle(self, *_args: Any, **_options: Any) -> None:
         revisions = Revision.objects.select_related("domain").order_by()
+        provenance, checksums = Provenance(), blobs.Checksums()
         for revision in revisions.iterator():
-            if not original_matches(revision):
+            if not provenance.matches(revision):
                 raise CommandError(
                     f"{revision.domain.hostname}: Original oder Herkunftsdaten "
                     f"zu Revision {revision.number} fehlen oder sind beschädigt."
@@ -25,7 +26,7 @@ class Command(BaseCommand):
             storage.upgrade_artifact(domain, revision.artifact_hash)
             if revision.renderer_version:
                 output = storage.artifact_path(domain, revision.artifact_hash)
-                if tree_hash(blobs.manifest(output)) != revision.artifact_hash:
+                if tree_hash(blobs.manifest(output, checksums)) != revision.artifact_hash:
                     raise CommandError(
                         f"{revision.domain.hostname}: Ausgabe {revision.number} beschädigt."
                     )

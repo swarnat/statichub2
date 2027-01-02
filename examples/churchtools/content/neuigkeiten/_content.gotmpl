@@ -1,0 +1,7 @@
+{{ range .Site.Data.neuigkeiten.posts }}
+  {{ $dates := dict "date" (time.AsTime .date) }}
+  {{ with .expires }}{{ $dates = merge $dates (dict "expiryDate" (time.AsTime .)) }}{{ end }}
+  {{ $content := dict "mediaType" "text/markdown" "value" .text }}
+  {{ $params := dict "images" (.images | default slice) }}
+  {{ $.AddPage (dict "path" .slug "title" .title "dates" $dates "content" $content "params" $params) }}
+{{ end }}

@@ -1,0 +1,14 @@
+{{ define "main" }}
+  {{ range .Site.Data.termine.events }}
+    <article>
+      <h2>{{ .title }}</h2>
+      <p>{{ .start }}{{ with .location }}, {{ . }}{{ end }}</p>
+      {{ with .text }}{{ . | $.RenderString (dict "display" "block") }}{{ end }}
+      {{ with .image }}
+        {{ with resources.Get . }}<img src="{{ (.Resize "400x webp").RelPermalink }}" alt="">{{ end }}
+      {{ end }}
+    </article>
+  {{ end }}
+  <p>Gottesdienste: {{ len .Site.Data.gottesdienste.events }}</p>
+  <p><a href="/neuigkeiten/">Neuigkeiten</a></p>
+{{ end }}

@@ -439,3 +439,17 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [x] Standard und Slim prüfen Datenbankpasswörter vor der Initialisierung sowie Django-Schlüssel, internes Token und Fernet-Schlüssel vor Migrationen. Negative Tests und zufällige Testzugänge für Compose ergänzt.
 - [x] PostgreSQL und Mailpit im lokalen Compose-Projekt nur an die Loopback-Adresse binden.
 - [x] Erststart mit Platzhaltern und generierten Werten im isolierten PostgreSQL-Testprojekt sowie Django-Deployment-Check mit Testwerten geprüft.
+## Hugo-Projekte bauen und ChurchTools abfragen
+
+### Teil 1 – Hugo-Projekte veröffentlichen
+- [x] Upload mit `statichub.hugo.json` im eigenen netzlosen Container bauen, nur die Ausgabe veröffentlichen
+- [x] Eigene Warteschlange, damit andere Domains nicht auf einen Hugo-Bau warten
+- [x] Datenquellen schreiben nach `data/<name>.json`, täglicher Neubau nach Mitternacht für Ablaufdaten
+- [x] Bildcache je Domain, Originalarchive auf die letzten fünf Uploads begrenzen
+- [ ] Praktische Abnahme mit einem echten Hugo-Projekt auf einer Testdomain
+
+### Teil 2 – Datenquelle `churchtools.v1`
+- [x] Anmeldung mit Token oder Passwort, Prüfung des Kontos, Zugangsdaten nur an den angegebenen Host
+- [x] Termine, Listen, Beiträge und Bilder aufbereiten, Texte entschärfen, nur Öffentliches ohne Eintrag unter `internal`
+- [x] Abnahmefälle mit nachgestelltem ChurchTools testen, Beispiel und Dokumentation
+- [ ] Praktische Abnahme mit echtem ChurchTools-Konto, besonders Anmeldung, Zwei-Faktor-Status und `GET /api/groups/<Nummer>`

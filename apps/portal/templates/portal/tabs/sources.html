@@ -8,6 +8,13 @@
     </header>
     {% include "portal/_messages.html" %}
     <p class="msg">Prüfe Ziel, Parameter, Felder und Secret-Namen vor der Freigabe. Hinterlege das angegebene Produktions-Secret unter <a href="{% url 'portal:functions' domain.uuid %}">Funktionen</a>. Wiederhole anschließend den Upload.</p>
+    {% if schedule.rebuild_at %}
+      {% if hugo_paused %}
+        <p class="msg">Der Hugo-Dienst ist abgeschaltet. Diese Website wird deshalb nicht aktualisiert.</p>
+      {% else %}
+        <p class="muted">StaticHub baut diese Website zusätzlich jede Nacht neu, damit abgelaufene Inhalte verschwinden.</p>
+      {% endif %}
+    {% endif %}
     {% url 'portal:sources' domain.uuid as action_url %}
     {% if can_review and domain.mode == "approval" %}
       <form method="post"
@@ -55,6 +62,18 @@
             · Letzter Erfolg {{ source.success|default:"–" }}
             {% if source.active %}· Nächster Abruf {{ source.next_run }}{% endif %}
           </p>
+          {% if source.config.internal.calendars or source.config.internal.groups %}
+            <div class="msg msg-warning">
+              <strong>Diese Quelle veröffentlicht interne Inhalte.</strong>
+              {% if source.config.internal.calendars %}
+                <p>Interne Kalender: {{ source.config.internal.calendars|join:", " }}</p>
+              {% endif %}
+              {% if source.config.internal.groups %}
+                <p>Interne Gruppen: {{ source.config.internal.groups|join:", " }}</p>
+              {% endif %}
+              <p>Alle Termine und Beiträge daraus kann danach jeder im Internet lesen.</p>
+            </div>
+          {% endif %}
           <pre class="raw">{{ source.config }}</pre>
           <form method="post"
                 class="actions"

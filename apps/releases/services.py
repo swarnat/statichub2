@@ -12,7 +12,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -23,7 +23,7 @@ from django.db.models import Max
 from apps.domains.models import DeployToken, Domain
 from apps.domains.permissions import DomainPermission, has_domain_permission
 
-from . import sources, storage, templates
+from . import hugo, originals, sources, storage, templates
 from .archive import extract_archive
 from .errors import (
     ChecksumMismatchError,
@@ -114,6 +114,10 @@ def accept_upload(
         return process_archive(token, meta, Archive(archive_file, archive_sha256), staging)
 
 
+class HandoverError(Exception):
+    """Der Auftrag enthält ein Hugo-Projekt und gehört in dessen Warteschlange."""
+
+
 @dataclass(frozen=True)
 class Archive:
     path: Path
@@ -137,14 +141,19 @@ def process_archive(
     extracted_dir = staging / "content"
     extracted_dir.mkdir(mode=0o755)
     extracted = extract_archive(archive.path, extracted_dir)
-    ids, values = (
-        sources.prepare(domain, extracted_dir)
-        if templates.MANIFEST in extracted.files
-        else ({}, {})
-    )
-    artifact = templates.install(
-        domain.uuid, staging, (archive.path, archive.digest), extracted, values
-    )
+    original = (archive.path, archive.digest)
+    ids: dict[str, Any] = {}
+    values: dict[str, Any] = {}
+    if hugo.MANIFEST in extracted.files:
+        hugo.require_enabled()
+        if archive.job and archive.job.queue != hugo.QUEUE:
+            raise HandoverError
+        ids, values = hugo.prepare(domain, extracted_dir)
+        artifact = hugo.install(domain.uuid, staging, original, extracted, values)
+    else:
+        if templates.MANIFEST in extracted.files:
+            ids, values = sources.prepare(domain, extracted_dir)
+        artifact = templates.install(domain.uuid, staging, original, extracted, values)
     return _register_revision(token, meta, archive, artifact, (ids, values))
 
 
@@ -200,6 +209,9 @@ def _register_revision(
         )
         RevisionReport.objects.create(revision=revision, data=report)
         storage.link_revision(domain.uuid, revision.uuid, revision.artifact_hash)
+        if hugo.built(revision):
+            transaction.on_commit(lambda: originals.prune(domain.pk), robust=True)
+            transaction.on_commit(lambda: hugo.prune_images(domain.pk), robust=True)
         if domain.mode == Domain.Mode.DIRECT:
             result = finish(job, UploadResult(revision, created=True, live=True))
             switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE, actor_token=token)
@@ -276,6 +288,7 @@ def switch_live(
     storage.set_live_pointer(domain.uuid, revision.uuid)
     try:
         sources.activate(domain, revision, rollback=action == ReleaseEvent.Action.ROLLBACK)
+        hugo.activate(domain, revision)
         domain.live_revision = revision
         domain.save(update_fields=["live_revision"])
         ReleaseEvent.objects.create(
@@ -363,6 +376,7 @@ def reconcile(domain: Domain) -> str:
                 return "unchanged"
             previous = locked.live_revision
             sources.activate(locked, pointed, rollback=True)
+            hugo.activate(locked, pointed)
             locked.live_revision = pointed
             locked.save(update_fields=["live_revision"])
             ReleaseEvent.objects.create(

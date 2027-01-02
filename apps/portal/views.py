@@ -45,7 +45,7 @@ from apps.previews.models import ShareLink
 from apps.previews.services import create_link, renew_password, revoke_link
 from apps.releases import configuration
 from apps.releases.errors import MissingPrerequisitesError, ReleaseError
-from apps.releases.models import ReleaseEvent, Revision, RevisionReport
+from apps.releases.models import DataSchedule, ReleaseEvent, Revision, RevisionReport
 from apps.releases.services import PUBLICATIONS, approve_draft, discard_draft, rollback_revision
 from apps.reviews import services as review_services
 from apps.reviews.models import ReviewJob, ReviewPage, ReviewShot
@@ -235,6 +235,8 @@ def _revisions_context(request: HttpRequest, domain: Domain) -> dict[str, Any]:
         "rows": rows,
         "rollback_possible": any(state == "früher live" for _rev, state, _delta in rows),
         "events": events,
+        "schedule": DataSchedule.objects.filter(domain=domain).first(),
+        "hugo_enabled": settings.FEATURES.hugo,
     }
 
 

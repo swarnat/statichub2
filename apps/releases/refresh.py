@@ -2,7 +2,7 @@
 
 import logging
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -14,16 +14,26 @@ from django.utils import timezone
 from apps.domains.models import Domain
 from config.errorlog import log_failure
 
-from . import services, sources, storage, templates
+from . import hugo, originals, services, sources, storage, templates
 from .archive import extract_archive
 from .errors import ReleaseError
 from .inventory import analyze_site
-from .models import DataSource, ReleaseEvent, Revision, RevisionReport
+from .models import DataSchedule, DataSource, ReleaseEvent, Revision, RevisionReport
 
 logger = logging.getLogger(__name__)
+_LEASE = timedelta(minutes=10)
+# Abruf, Bau und Übertragung eines großen Hugo-Projekts.
+_HUGO_LEASE = timedelta(minutes=30)
+_RETRY = timedelta(hours=1)
 
 
-def claim() -> DataSource | None:
+def _free(prefix: str, now: datetime) -> Q:
+    return Q(**{f"{prefix}lease_until__isnull": True}) | Q(**{f"{prefix}lease_until__lte": now})
+
+
+def claim(*, for_hugo: bool = False) -> DataSource | None:
+    """Nächste fällige Quelle. Hugo-Projekte aktualisiert ausschließlich der Hugo-Worker."""
+    is_hugo = Q(domain__live_revision__context_hashes__has_key=hugo.MANIFEST)
     now = timezone.now()
     with transaction.atomic():
         source = (
@@ -34,10 +44,7 @@ def claim() -> DataSource | None:
                 next_run__lte=now,
                 domain__dataschedule__paused=False,
             )
-            .filter(
-                Q(domain__dataschedule__lease_until__isnull=True)
-                | Q(domain__dataschedule__lease_until__lte=now)
-            )
+            .filter(_free("domain__dataschedule__", now), is_hugo if for_hugo else ~is_hugo)
             .select_related("domain", "domain__dataschedule")
             .select_for_update(of=("domain",), skip_locked=True)
             .order_by("next_run", "pk")
@@ -46,15 +53,20 @@ def claim() -> DataSource | None:
         if source:
             schedule = source.domain.dataschedule
             schedule.generation = uuid.uuid4()
-            schedule.lease_until = now + timedelta(minutes=10)
+            schedule.lease_until = now + (_HUGO_LEASE if for_hugo else _LEASE)
             schedule.save()
         return source
 
 
 def rebuild(base: Revision, values: dict[str, Any], staging: Path) -> templates.Artifact:
-    if base.renderer_version != templates.version():
-        raise ReleaseError("Renderer geändert. Bitte Website erneut deployen.")
     domain = base.domain
+    is_hugo = hugo.built(base)
+    if is_hugo and base.renderer_version != hugo.version():
+        raise ReleaseError("StaticHub baut jetzt anders mit Hugo. Bitte Website erneut hochladen.")
+    if not is_hugo and base.renderer_version != templates.version():
+        raise ReleaseError("Renderer geändert. Bitte Website erneut deployen.")
+    if originals.removed(domain.uuid, base.archive_sha256):
+        raise ReleaseError("Das Originalarchiv wurde bereits entfernt. Website erneut hochladen.")
     original = storage.root() / "originals" / domain.uuid.hex / base.archive_sha256
     archive = staging / "archive"
     with original.open("rb") as stream:
@@ -66,7 +78,8 @@ def rebuild(base: Revision, values: dict[str, Any], staging: Path) -> templates.
     extracted = extract_archive(archive, root)
     if extracted.content_hash != base.input_hash:
         raise ReleaseError("Eingabedaten beschädigt.")
-    return templates.install(domain.uuid, staging, (archive, checksum), extracted, values)
+    install = hugo.install if is_hugo else templates.install
+    return install(domain.uuid, staging, (archive, checksum), extracted, values)
 
 
 def publishes_live(domain: Domain) -> bool:
@@ -103,6 +116,8 @@ def publish(
     )
     RevisionReport.objects.create(revision=revision, data=report)
     storage.link_revision(domain.uuid, revision.uuid, revision.artifact_hash)
+    if hugo.built(revision):
+        transaction.on_commit(lambda: hugo.prune_images(domain.pk), robust=True)
     if direct:
         services.switch_live(domain, revision, ReleaseEvent.Action.UPLOAD_LIVE)
     else:
@@ -112,12 +127,9 @@ def publish(
         transaction.on_commit(lambda: services.enqueue_review(domain.pk, revision.pk))
 
 
-def current(source: DataSource, base: Revision) -> Domain | None:
-    locked = Domain.objects.select_for_update().get(pk=source.domain_id)
-    if (
-        locked.live_revision_id != base.pk
-        or locked.dataschedule.generation != source.domain.dataschedule.generation
-    ):
+def current(schedule: DataSchedule, base: Revision) -> Domain | None:
+    locked = Domain.objects.select_for_update().get(pk=schedule.domain_id)
+    if locked.live_revision_id != base.pk or locked.dataschedule.generation != schedule.generation:
         return None
     if storage.read_live_pointer(locked.uuid) != base.uuid:
         raise ReleaseError("Live-Zeiger prüfen.")
@@ -127,7 +139,7 @@ def current(source: DataSource, base: Revision) -> Domain | None:
 
 
 def execute(source: DataSource, base: Revision) -> None:
-    rows = sources.fetch(source)
+    rows = hugo.fetch(source) if hugo.built(base) else sources.fetch(source)
     values = {s.name: s.values for s in source.domain.data_sources.filter(active=True)}
     previous = sources.digest(values)
     values[source.name] = rows
@@ -139,7 +151,7 @@ def execute(source: DataSource, base: Revision) -> None:
             artifact = rebuild(base, values, staging)
             report = analyze_site(artifact.path, base.domain.own_hostnames)
     with transaction.atomic():
-        domain = current(source, base)
+        domain = current(source.domain.dataschedule, base)
         if domain:
             sources.record(source, rows)
             if artifact is None:
@@ -151,10 +163,66 @@ def execute(source: DataSource, base: Revision) -> None:
             publish(domain, base, values, artifact, report)
 
 
-def run_due() -> bool:
+def _claim_night() -> DataSchedule | None:
+    now = timezone.now()
+    with transaction.atomic():
+        schedule = (
+            DataSchedule.objects.filter(_free("", now), rebuild_at__lte=now, paused=False)
+            .select_related("domain__live_revision")
+            .select_for_update(of=("domain",), skip_locked=True)
+            .order_by("rebuild_at")
+            .first()
+        )
+        if schedule:
+            schedule.generation = uuid.uuid4()
+            schedule.lease_until = now + _HUGO_LEASE
+            # Fällig bleibt der Bau bis zum Ergebnis, sonst ginge er bei einem Neustart verloren.
+            schedule.save(update_fields=["generation", "lease_until"])
+        return schedule
+
+
+def _rebuild_tonight(schedule: DataSchedule, base: Revision) -> None:
+    """Derselbe Upload mit denselben Daten, nur der Tag ist ein anderer."""
+    with storage.staging_dir() as staging:
+        artifact = rebuild(base, base.source_data, staging)
+        changed = artifact.result.content_hash != base.artifact_hash
+        report = analyze_site(artifact.path, base.domain.own_hostnames) if changed else {}
+    with transaction.atomic():
+        domain = current(schedule, base)
+        # Ein Entwurf kann während des Baus entstanden sein, er behält Vorrang.
+        if domain and changed and (publishes_live(domain) or not domain.draft_revision_id):
+            publish(domain, base, base.source_data, artifact, report)
+
+
+def run_night() -> bool:
+    """Täglicher Bau: Abgelaufene Beiträge verschwinden auch ohne neue Daten."""
+    schedule = _claim_night()
+    if schedule is None:
+        return False
+    base = schedule.domain.live_revision
+    waiting = schedule.domain.draft_revision_id and not publishes_live(schedule.domain)
+    values: dict[str, Any] = {
+        "rebuild_error": "",
+        "rebuild_at": hugo.next_night(timezone.now()),
+    }
+    try:
+        if base is not None and hugo.built(base) and not waiting:
+            _rebuild_tonight(schedule, base)
+    except (OSError, ReleaseError, ValueError) as exc:
+        log_failure(logger, exc, "Täglicher Hugo-Bau (%s)", schedule.domain)
+        message = str(exc) if isinstance(exc, ReleaseError) else "Täglicher Bau fehlgeschlagen."
+        values = {"rebuild_error": message[:500], "rebuild_at": timezone.now() + _RETRY}
+    # Nach einem zwischenzeitlichen Upload gehört der Zeitplan schon der neuen Revision.
+    DataSchedule.objects.filter(
+        pk=schedule.pk, generation=schedule.generation, domain__live_revision=base
+    ).update(lease_until=None, **values)
+    return True
+
+
+def run_due(*, for_hugo: bool = False) -> bool:
     if not settings.FEATURES.functions:
         return False
-    source = claim()
+    source = claim(for_hugo=for_hugo)
     if not source:
         return False
     base = source.domain.live_revision

@@ -11,6 +11,13 @@
       </div>
     </header>
     {% include "portal/_messages.html" %}
+    {% if schedule.rebuild_at %}
+      {% if not hugo_enabled %}
+        <p class="msg">Diese Website baut StaticHub mit Hugo. Der Hugo-Dienst ist abgeschaltet, deshalb gibt es gerade keine automatischen Aktualisierungen.</p>
+      {% elif schedule.rebuild_error %}
+        <p class="msg msg-error" role="status">Der tägliche Neubau ist fehlgeschlagen: {{ schedule.rebuild_error }} Die Website bleibt unverändert. StaticHub versucht es stündlich erneut.</p>
+      {% endif %}
+    {% endif %}
     {% if preview_credentials %}
       <section class="card flush" aria-label="Aktueller Entwurf">
         <div class="current">

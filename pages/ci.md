@@ -29,7 +29,7 @@ Beide Client-Varianten prüfen den Webroot vorab, erzeugen ein reproduzierbares 
 
 1. Im [Portal](portal.md#deploy-tokens) für die Zieldomain ein Deploy-Token erzeugen lassen. Den einmalig angezeigten Wert als geschütztes Secret `STATICHUB_TOKEN` bei der CI hinterlegen. Für jede Domain ein eigenes Token verwenden.
 2. Als `STATICHUB_URL` den HTTPS-Host der Upload-API eintragen. Ersetze in den Beispielen `https://api.example.com` durch deinen Host ohne Pfad. Die Zielwebsite ergibt sich aus dem Token.
-3. Den fertigen Webroot bereitstellen. Die Beispiele verwenden `main` und `dist/`. Passe beides bei Bedarf an. Der Inhalt von `dist/` einschließlich `.well-known/` landet direkt im Archiv. Nimm einen separaten Ordner ohne Zugangsdaten, Links oder Spezialdateien.
+3. Den fertigen Webroot bereitstellen. Ein Hugo-Projekt kann auch [StaticHub bauen](hugo.md), dann lädst du das Projekt hoch. Die Beispiele verwenden `main` und `dist/`. Passe beides bei Bedarf an. Der Inhalt von `dist/` einschließlich `.well-known/` landet direkt im Archiv. Nimm einen separaten Ordner ohne Zugangsdaten, Links oder Spezialdateien.
 
 !!! warning "Zugangsdaten schützen"
     Begrenze das Secret beim Anbieter auf vertrauenswürdige Deployments vom geschützten Hauptbranch. Verweigere Zugriff für Pull Requests, Forks und fremde Builds. Ein Branch-Filter in der YAML-Datei allein schützt kein Secret vor geändertem Pipeline-Code. Gib das Token möglichst nur dem Upload-Schritt.

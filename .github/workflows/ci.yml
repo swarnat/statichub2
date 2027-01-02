@@ -112,8 +112,10 @@ jobs:
             cd "$(mktemp -d)"
             cp -r /app/examples/template-site content
             mkdir rendered
-            env -i GOMAXPROCS=2 /opt/venv/bin/statichub-render
+            env -i GOMAXPROCS=2 MALLOC_ARENA_MAX=1 /opt/venv/bin/statichub-render
             grep -q "Rad &amp; Tat" rendered/kontakt/index.html'
+      - name: Hugo-Beispiel im isolierten Dienst bauen
+        run: bash scripts/test-hugo.sh
       - name: Screenshots im Produktionsimage prüfen
         run: |
           docker run --rm -i --network none --env-file deploy/env.example \

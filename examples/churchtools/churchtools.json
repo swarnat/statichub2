@@ -1,0 +1,17 @@
+{
+  "type": "churchtools.v1",
+  "url": "https://gemeinde.church.tools",
+  "interval": "1h",
+  "months": 4,
+  "posts": 50,
+  "calendars": {
+    "2": {
+      "category": "Gemeindezentrum",
+      "location": "Gemeindezentrum, Musterstr. 1",
+      "color": "#b8860b"
+    }
+  },
+  "lists": {
+    "gottesdienste": { "title": ["gottesdienst"] }
+  }
+}

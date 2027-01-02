@@ -5,7 +5,7 @@ description: Add and configure websites on StaticHub, the self-hosted deployment
 
 # StaticHub
 
-StaticHub serves many static websites from one server. The CI of each project builds the site and uploads the finished files. Every upload becomes an unchangeable revision that goes live at once (`Direktmodus`) or waits as a draft for a person (`Freigabemodus`). Portal labels are German and quoted here as shown.
+StaticHub serves many static websites from one server. The CI of each project builds the site and uploads the finished files. Only template and Hugo projects can be built by StaticHub itself. Every upload becomes an unchangeable revision that goes live at once (`Direktmodus`) or waits as a draft for a person (`Freigabemodus`). Portal labels are German and quoted here as shown.
 
 ## Where to look things up
 
@@ -27,13 +27,15 @@ Inside a checkout of `statichub2`, read `pages/` directly.
 | Go back to an older revision | `Live schalten` in the revision list | Portal | `portal` |
 | Shared header or footer without a generator | `statichub.templates.json`, version 1 | Repository | `templates` |
 | Data from an API as static HTML, refreshed on a schedule | Manifest version 2 with `sources` | Repository, then approval in the portal | `datenquellen` |
+| Hugo project built by StaticHub, rebuilt every night and after data changes | `statichub.hugo.json` | Repository | `hugo` |
+| Events, posts and images from ChurchTools in a Hugo site | `churchtools.v1` in `statichub.hugo.json` | Repository, then approval in the portal | `churchtools` |
 | Contact form by email | `send_mail.v1` | Portal | `funktionen` |
 | Read an external API at request time | `http_read.v1` | Portal | `funktionen` |
 | API tokens and SMTP access | `Secrets`, `SMTP-Provider` | Portal | `funktionen` |
 | Visitor numbers | `Statistik` | Portal | `statistik` |
 | Let people edit the site with AI | `KI-Editor` with source repository | Django admin | `editor` |
 
-Review, functions, statistics and editor are optional services of the installation. If a tab is missing in the portal, ask the platform admin (`setup`).
+Review, functions, statistics, Hugo builds and editor are optional services of the installation. If a tab is missing in the portal, ask the platform admin (`setup`).
 
 **Not possible:** server-side code (PHP, Node), a database, `.htaccess`, own redirect or header rules, a custom 404 page, a fallback to `index.html` for client-side routes, file uploads through forms.
 
@@ -130,7 +132,7 @@ jobs:
           DEPLOY_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 ```
 
-- **Hugo:** replace the Node steps with a pinned Hugo extended and `hugo --gc --minify --destination dist`. Add `submodules: recursive` to the checkout if the theme is a submodule. If the KI-Editor will be used, take Hugo 0.152.2, the version it builds with.
+- **Hugo:** replace the Node steps with a pinned Hugo extended and `hugo --gc --minify --destination dist`. Add `submodules: recursive` to the checkout if the theme is a submodule. If the KI-Editor will be used, take Hugo 0.152.2, the version it builds with. If the site needs a data source or content that expires by date, upload the project itself with `statichub.hugo.json` instead of the output, see `hugo`.
 - **Plain HTML:** copy only the public files to `dist/` in the build job.
 - **Template project:** upload the complete project with the manifest at the root, that is `statichub.templates.json`, `_pages`, `_includes`, `_data` and `public`.
 - **GitLab:** copy `examples/gitlab-ci.yml`. The job image `swarnat/statichub:deploy-1` provides the command `statichub-deploy dist`.
@@ -197,7 +199,7 @@ Portal settings take effect with the next upload or with `Konfiguration überneh
 
 `statichub.templates.json` at the project root switches the renderer on. Start from a tested example: `examples/template-site/` (version 1) or `examples/gottesdienste/` (version 2 with a scheduled API). Only the listed pages and `public/` are published. The syntax is a small subset of Go templates, so read `templates` first.
 
-For a data source, the platform admin allows the API host, and a person with the functions right checks the definition under `Datenquellen` and chooses `Quelle freigeben`. The first upload stops before that on purpose; repeat it afterwards. The repository holds only the **name** of a secret.
+For a data source, the platform admin allows the API host, and a person with the functions right checks the definition under `Datenquellen` and chooses `Quelle freigeben`. The first upload stops before that on purpose; repeat it afterwards. The repository holds only the **name** of a secret. For ChurchTools start from `examples/churchtools/`. Everything this source returns becomes public, so add numbers under `internal` only when the user asks for exactly these calendars or groups.
 
 ### KI-Editor
 

@@ -6,7 +6,7 @@ Für vollständige Pipelines siehe [CI/CD-Integrationen](ci.md). Die folgenden B
 
 ## Ablauf
 
-Ohne Manifest wird die Wurzel des Archivs zur Wurzel der Website. Mit [Deployment-Templates](templates.md) bilden die erzeugten Seiten und der Inhalt von `public/` den Webroot. Für den Upload brauchst du nur ein ZIP- oder tar.gz-Archiv und das Deploy-Token der Zieldomain. Ein eigener Docker-Client ist optional. [Vergleiche curl, Deploy-Image und Shell-Skript](ci.md#welcher-upload-passt-zu-meiner-pipeline), bevor du den Upload in die CI einbindest.
+Ohne Manifest wird die Wurzel des Archivs zur Wurzel der Website. Mit [Deployment-Templates](templates.md) bilden die erzeugten Seiten und der Inhalt von `public/` den Webroot. Ein [Hugo-Projekt](hugo.md) mit `statichub.hugo.json` baut StaticHub selbst. Für den Upload brauchst du nur ein ZIP- oder tar.gz-Archiv und das Deploy-Token der Zieldomain. Ein eigener Docker-Client ist optional. [Vergleiche curl, Deploy-Image und Shell-Skript](ci.md#welcher-upload-passt-zu-meiner-pipeline), bevor du den Upload in die CI einbindest.
 
 ## Minimaler Upload mit curl
 
@@ -100,7 +100,9 @@ Die Grenzen sind über Umgebungsvariablen einstellbar: `STATICHUB_UPLOAD_MAX_BYT
 Ordner werden nach UUIDs benannt, nie nach dem Hostnamen. Der Hostname lässt sich deshalb später ändern, ohne Dateien zu verschieben. Alle Dateien einer Domain liegen unter ihrem eigenen Ordner, die UUID zeigt der Admin an (Domains, Spalte „Uuid“).
 
 ```text
-originals/<uuid-hex>/<archiv-sha256>         privater Template-Upload
+originals/<uuid-hex>/<archiv-sha256>         privater Upload von Template- und Hugo-Projekten
+hugo-cache/<uuid-hex>.tar                    berechnete Bilder des Hugo-Projekts
+churchtools-images/<uuid-hex>/               Bilder aus der Datenquelle ChurchTools
 artifacts/<domain-uuid>-<inhalts-hash>/      Webroot dieser Domain
 blobs/<domain-uuid>/<präfix>/<sha256>        schreibgeschützte Dateien dieser Domain
 domains/<domain-uuid>/revisions/<rev-uuid>   Verweis auf den Artefakt-Ordner
@@ -108,7 +110,7 @@ domains/<domain-uuid>/live                   Live-Zeiger, maßgeblicher Live-Sta
 .staging/                                    private Zwischenablage laufender Uploads
 ```
 
-Die Auslieferung zeigt pro Domain auf `domains/<domain-uuid>/live`. Die Zuordnung Hostname zu UUID erzeugt die Caddy-Konfiguration aus der Datenbank. Revisionen werden nie automatisch gelöscht, auch ersetzte nicht.
+Die Auslieferung zeigt pro Domain auf `domains/<domain-uuid>/live`. Die Zuordnung Hostname zu UUID erzeugt die Caddy-Konfiguration aus der Datenbank. Revisionen werden nie automatisch gelöscht, auch ersetzte nicht. Nur ältere [Originalarchive von Hugo-Projekten](hugo.md#aufbewahrung) entfernt StaticHub.
 
 ### Deduplizierung
 

@@ -24,6 +24,7 @@ _ALLOWED_PORTS = {None, 80, 443}
 class FetchResult:
     status: int
     body: bytes
+    cookies: tuple[str, ...] = ()
 
 
 def _is_public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -96,34 +97,81 @@ def _connection(
     return _Pinned(host, ip, port, timeout)
 
 
-def _request_once(
-    url: str, headers: dict[str, str] | None, timeout: float, max_bytes: int
-) -> tuple[str, int, bytes, str | None]:
-    """Ein Aufruf gegen die geprüfte IP. Liefert (Host, Status, Body, Weiterleitungsziel)."""
+@dataclass(frozen=True)
+class _Call:
+    headers: dict[str, str] | None
+    timeout: float
+    max_bytes: int
+    # Mit Inhalt als POST, sonst GET.
+    payload: bytes | None = None
+
+
+def _send(url: str, call: _Call) -> tuple[FetchResult, str | None]:
+    """Ein Aufruf gegen die geprüfte IP. Liefert Antwort und Weiterleitungsziel."""
     scheme, host, port, path = check_target(url)
-    conn = _connection(scheme, host, resolve_public(host), port, timeout)
+    conn = _connection(scheme, host, resolve_public(host), port, call.timeout)
     try:
         request_headers = {
             "Host": host if port is None else f"{host}:{port}",
-            **(headers or {}),
+            **(call.headers or {}),
         }
         request_headers.setdefault("User-Agent", "StaticHub-http_read/1")
         request_headers.setdefault("Accept", "application/json")
-        conn.request("GET", path, headers=request_headers)
+        method = "GET" if call.payload is None else "POST"
+        conn.request(method, path, body=call.payload, headers=request_headers)
         response = conn.getresponse()
+        cookies = tuple(response.headers.get_all("Set-Cookie", []))
         if response.status in _REDIRECT_STATUS:
             location = response.getheader("Location")
             if not location:
                 raise UpstreamError("Weiterleitung ohne Ziel.")
-            return host, response.status, b"", location
-        body = response.read(max_bytes + 1)
+            return FetchResult(response.status, b"", cookies), location
+        body = response.read(call.max_bytes + 1)
     except (OSError, http.client.HTTPException) as exc:
         raise UpstreamError(f"Das Ziel ist nicht erreichbar ({type(exc).__name__}).") from exc
     finally:
         conn.close()
-    if len(body) > max_bytes:
+    if len(body) > call.max_bytes:
         raise UpstreamError("Die Antwort des Ziels ist zu groß.")
-    return host, response.status, body, None
+    return FetchResult(response.status, body, cookies), None
+
+
+def _request_once(
+    url: str, headers: dict[str, str] | None, timeout: float, max_bytes: int
+) -> tuple[str, int, bytes, str | None]:
+    """GET. Liefert (Host, Status, Body, Weiterleitungsziel)."""
+    result, location = _send(url, _Call(headers, timeout, max_bytes))
+    return (urlsplit(url).hostname or "").lower(), result.status, result.body, location
+
+
+def fetch_same_origin(
+    url: str,
+    *,
+    headers: dict[str, str],
+    payload: bytes | None = None,
+    timeout: float,
+    max_bytes: int,
+) -> FetchResult:
+    """Aufruf mit Zugangsdaten, die den Host nie verlassen. Mit `payload` als POST.
+
+    Weiterleitungen führen nur innerhalb desselben HTTPS-Hosts weiter, ein POST nie.
+    """
+    origin = urlsplit(url)[:2]
+    if origin[0] != "https":
+        raise BlockedTargetError("Zugangsdaten gehen nur über HTTPS.")
+    call = _Call(headers, timeout, max_bytes, payload)
+    for _hop in range(settings.FUNCTIONS_HTTP_MAX_REDIRECTS + 1):
+        result, location = _send(url, call)
+        if location is None:
+            return result
+        try:
+            url = urljoin(url, location)
+            same = urlsplit(url)[:2] == origin
+        except ValueError:
+            same = False
+        if not same or payload is not None:
+            raise BlockedTargetError("Weiterleitung auf ein nicht erlaubtes Ziel.")
+    raise UpstreamError("Zu viele Weiterleitungen.")
 
 
 def fetch(
@@ -182,4 +230,4 @@ def _strip_auth(
     """Zugangsdaten gehen nie an einen anderen Host weiter."""
     if not headers or (urlsplit(new_url).hostname or "").lower() == old_host:
         return headers
-    return {k: v for k, v in headers.items() if k.lower() != "authorization"}
+    return {k: v for k, v in headers.items() if k.lower() not in {"authorization", "cookie"}}

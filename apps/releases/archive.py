@@ -12,6 +12,7 @@ import stat
 import tarfile
 import zipfile
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from gzip import BadGzipFile
 from pathlib import Path, PurePosixPath
@@ -78,11 +79,27 @@ def _make_dirs(target: Path, directory: Path) -> None:
             current.mkdir(mode=_DIR_MODE)
 
 
+@dataclass(frozen=True)
+class Limits:
+    """Grenzen für die tatsächlich geschriebenen Daten."""
+
+    files: int
+    file_bytes: int
+    total_bytes: int
+
+
+def configured_limits() -> Limits:
+    return Limits(
+        settings.UNPACKED_MAX_FILES, settings.UNPACKED_MAX_FILE_BYTES, settings.UNPACKED_MAX_BYTES
+    )
+
+
 class _Extractor:
     """Gemeinsame Zähl- und Schreiblogik für alle Archivtypen."""
 
-    def __init__(self, target: Path) -> None:
+    def __init__(self, target: Path, limits: Limits) -> None:
         self.target = target
+        self.limits = limits
         self.files: dict[str, tuple[int, str]] = {}
         self.total = 0
 
@@ -95,7 +112,7 @@ class _Extractor:
         key = rel.as_posix()
         if key in self.files:
             raise InvalidArchiveError(f"Doppelter Eintrag im Archiv: {key}")
-        if len(self.files) >= settings.UNPACKED_MAX_FILES:
+        if len(self.files) >= self.limits.files:
             raise InvalidArchiveError("Zu viele Dateien im Archiv.")
         destination = self.target / rel
         _make_dirs(self.target, destination.parent)
@@ -110,9 +127,9 @@ class _Extractor:
             while chunk := source.read(_CHUNK):
                 size += len(chunk)
                 self.total += len(chunk)
-                if size > settings.UNPACKED_MAX_FILE_BYTES:
+                if size > self.limits.file_bytes:
                     raise InvalidArchiveError(f"Datei zu groß: {key}")
-                if self.total > settings.UNPACKED_MAX_BYTES:
+                if self.total > self.limits.total_bytes:
                     raise InvalidArchiveError("Entpackte Gesamtgröße überschreitet das Limit.")
                 digest.update(chunk)
                 out.write(chunk)
@@ -148,30 +165,69 @@ def _extract_zip(archive: Path, ex: _Extractor) -> None:
                     ex.add_file(info.filename, source)
 
 
-def _extract_tar(archive: Path, ex: _Extractor) -> None:
-    with tarfile.open(archive, mode="r:gz") as tf:
-        for member in tf:
-            if member.isdir():
-                ex.add_directory(member.name)
-            elif member.isreg():
-                source = tf.extractfile(member)
-                if source is None:  # pragma: no cover - reguläre Dateien liefern immer ein Objekt
-                    raise InvalidArchiveError(f"Nicht lesbarer Eintrag: {member.name!r}")
-                with source:
-                    ex.add_file(member.name, source)
-            else:
-                raise InvalidArchiveError(f"Nicht erlaubter Eintragstyp: {member.name!r}")
+def _extract_tar(tf: tarfile.TarFile, ex: _Extractor) -> None:
+    for member in tf:
+        if member.isdir():
+            ex.add_directory(member.name)
+        elif member.isreg():
+            source = tf.extractfile(member)
+            if source is None:  # pragma: no cover - reguläre Dateien liefern immer ein Objekt
+                raise InvalidArchiveError(f"Nicht lesbarer Eintrag: {member.name!r}")
+            with source:
+                ex.add_file(member.name, source)
+        else:
+            raise InvalidArchiveError(f"Nicht erlaubter Eintragstyp: {member.name!r}")
+
+
+def extract_stream(stream: IO[bytes], target: Path, limits: Limits) -> ExtractResult:
+    """Entpackt einen unkomprimierten tar-Strom mit denselben Prüfungen wie einen Upload."""
+    ex = _Extractor(target, limits)
+    try:
+        with tarfile.open(fileobj=stream, mode="r|") as tf:
+            _extract_tar(tf, ex)
+    except (tarfile.TarError, EOFError, UnicodeError) as exc:
+        raise InvalidArchiveError("Der Datenstrom ist beschädigt oder unvollständig.") from exc
+    return ex.result()
+
+
+def _everything(_path: Path) -> bool:
+    return True
+
+
+def pack_stream(
+    stream: IO[bytes],
+    folders: dict[str, Path],
+    include: Callable[[Path], bool] = _everything,
+) -> None:
+    """Schreibt Ordner als tar-Strom, je Ordner unter seinem Präfix.
+
+    `include` erhält den relativen Pfad und wählt die Dateien aus.
+    """
+    with tarfile.open(fileobj=stream, mode="w|") as tf:
+        for prefix, root in folders.items():
+            for path in sorted(root.rglob("*")):
+                relative = path.relative_to(root)
+                if not include(relative):
+                    continue
+                if path.is_symlink():
+                    raise InvalidArchiveError(f"Nicht erlaubter Eintragstyp: {str(relative)!r}")
+                if path.is_file():
+                    info = tarfile.TarInfo(prefix + relative.as_posix())
+                    info.size = path.stat().st_size
+                    with path.open("rb") as source:
+                        tf.addfile(info, source)
 
 
 def extract_archive(archive: Path, target: Path) -> ExtractResult:
     """Entpackt `archive` nach `target` (muss leer sein) und liefert Kennzahlen."""
     kind = detect_type(archive)
-    ex = _Extractor(target)
+    ex = _Extractor(target, configured_limits())
     try:
         if kind == "zip":
             _extract_zip(archive, ex)
         else:
-            _extract_tar(archive, ex)
+            with tarfile.open(archive, mode="r:gz") as tf:
+                _extract_tar(tf, ex)
     except (
         zipfile.BadZipFile,
         tarfile.TarError,

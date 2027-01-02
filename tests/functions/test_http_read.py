@@ -4,6 +4,7 @@ import json
 import socket
 import threading
 from collections.abc import Iterator
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, ClassVar
 
@@ -308,6 +309,8 @@ def test_https_connection_is_pinned_to_the_checked_address(
     class FakeResponse:
         status = 200
 
+        headers = Message()
+
         def getheader(self, _name: str) -> None:
             return None
 
@@ -318,7 +321,7 @@ def test_https_connection_is_pinned_to_the_checked_address(
         def __init__(self, host: str, ip: str, port: int | None, timeout: float) -> None:
             seen.update(host=host, ip=ip, port=port)
 
-        def request(self, method: str, path: str, headers: dict[str, str]) -> None:
+        def request(self, method: str, path: str, headers: dict[str, str], body: None) -> None:
             seen.update(method=method, path=path, headers=headers)
 
         def getresponse(self) -> FakeResponse:
