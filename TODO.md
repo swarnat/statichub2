@@ -453,3 +453,8 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [x] Termine, Listen, Beiträge und Bilder aufbereiten, Texte entschärfen, nur Öffentliches ohne Eintrag unter `internal`
 - [x] Abnahmefälle mit nachgestelltem ChurchTools testen, Beispiel und Dokumentation
 - [ ] Praktische Abnahme mit echtem ChurchTools-Konto, besonders Anmeldung, Zwei-Faktor-Status und `GET /api/groups/<Nummer>`
+
+## Projektmetadaten und modulare Website-Anleitung
+
+- [x] Hugo- und Template-Manifeste, Quelldefinitionen und Template-Beispieldaten in `.statichub/` bündeln. Bestehende Pfade weiter lesen und mehrdeutige Archive ablehnen.
+- [x] Git-Editor, Renderer, Beispiele, CI-Anleitungen und Umstellung dokumentieren. Private Dateien, Ausgabe und Versionswechsel testen.

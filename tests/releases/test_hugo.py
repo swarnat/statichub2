@@ -572,6 +572,17 @@ def test_crashed_worker_resumes(token: Any, domain: Domain) -> None:
 def test_documented_example_builds(token: Any, domain: Domain) -> None:
     root = Path("examples/hugo-site")
     files = {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-    upload(token[0], files)
+    revision = upload(token[0], files)
+    assert original_matches(revision)
+    assert hugo.built(revision)
+    assert not (storage.live_path(domain.uuid) / ".statichub").exists()
     assert "beim Upload" in page(domain)
     assert "Ablaufdatum" in page(domain, "aktion/index.html")
+
+
+def test_private_hugo_output(tmp_path: Path) -> None:
+    site = tmp_path / "site"
+    (site / ".statichub").mkdir(parents=True)
+    (site / ".statichub/hugo.json").write_text("{}")
+    with pytest.raises(ReleaseError, match="Geschützter"):
+        hugo._result(site)

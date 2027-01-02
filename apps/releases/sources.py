@@ -18,6 +18,7 @@ from apps.functions.models import Environment
 from apps.functions.secrets import read_secret
 from apps.functions.services import SECRET_NAME
 
+from . import metadata
 from .errors import InvalidArchiveError
 from .models import DataSchedule, DataSource, Revision
 
@@ -66,7 +67,7 @@ def interval(value: str) -> timedelta:
 
 
 def read_file(root: Path, folder: str, path: str) -> Any:
-    if not re.fullmatch(rf"_data/{folder}/[A-Za-z0-9_-]+\.json", path):
+    if not re.fullmatch(rf"(?:_data|\.statichub)/{folder}/[A-Za-z0-9_-]+\.json", path):
         raise ValueError
     with (root / path).open("rb") as stream:
         return decode(stream.read(MAX_BYTES + 1))
@@ -125,7 +126,7 @@ INVALID = (
 
 def definitions(root: Path) -> dict[str, Config]:
     try:
-        with (root / "statichub.templates.json").open("rb") as stream:
+        with (root / metadata.locate(root, metadata.TEMPLATES)).open("rb") as stream:
             spec = decode(stream.read(MAX_BYTES + 1))
         if spec["version"] != VERSION:
             return {}

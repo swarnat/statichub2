@@ -21,7 +21,7 @@ from django.utils import timezone
 from apps.domains.models import Domain
 from apps.editor.projects import HUGO_CONFIGS
 
-from . import blobs, churchtools, hugo_service, originals, sources, storage
+from . import blobs, churchtools, hugo_service, metadata, originals, sources, storage
 from .archive import (
     ExtractResult,
     Limits,
@@ -34,7 +34,6 @@ from .archive import (
 from .errors import InvalidArchiveError, ReleaseError
 from .hugo_binary import VERSION
 from .models import DataSchedule, DataSource, Revision
-from .templates import MANIFEST as TEMPLATE_MANIFEST
 from .templates import Artifact
 
 MANIFEST = originals.HUGO_MANIFEST
@@ -98,6 +97,8 @@ def _source_path(value: object) -> str:
         path = safe_relative_path(value)
     except InvalidArchiveError:
         raise ValueError from None
+    if metadata.OFFLINE_DATA.fullmatch(value) and value.startswith(".statichub/sources/"):
+        return value
     if str(path) != value or any(part.startswith(".") for part in path.parts):
         raise ValueError
     return value
@@ -106,7 +107,7 @@ def _source_path(value: object) -> str:
 def definitions(root: Path) -> dict[str, sources.Config]:
     """Quellen aus dem Manifest. Ohne `sources` wird nur gebaut."""
     try:
-        with (root / MANIFEST).open("rb") as stream:
+        with (root / metadata.locate(root, metadata.HUGO)).open("rb") as stream:
             spec = sources.decode(stream.read(sources.MAX_BYTES + 1))
         if spec.keys() - {"version", "sources"} or spec["version"] != 1:
             raise ValueError
@@ -178,8 +179,6 @@ def _current(source: DataSource) -> Any:
 def prepare(domain: Domain, root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """Prüft das Manifest, verlangt Freigaben und ruft die Quellen ab."""
     require_enabled()
-    if (root / TEMPLATE_MANIFEST).exists():
-        raise InvalidArchiveError(f"{MANIFEST} und {TEMPLATE_MANIFEST} schließen sich aus.")
     if not any((root / name).is_file() for name in HUGO_CONFIGS):
         raise InvalidArchiveError("Die Hugo-Konfiguration fehlt im Stamm des Archivs.")
     configs = definitions(root)
@@ -323,6 +322,8 @@ def run(source: Path, target: Path) -> None:
 
 def _result(site: Path) -> ExtractResult:
     files = blobs.manifest(site)
+    if any(metadata.private(name) for name in files):
+        raise InvalidArchiveError("Hugo: Geschützter Pfad in der Ausgabe.")
     total = sum(size for size, _ in files.values())
     limits = configured_limits()
     if (
@@ -359,7 +360,8 @@ def install(
 
 
 def context(source: ExtractResult, values: dict[str, Any]) -> dict[str, str]:
-    hashes = {MANIFEST: source.files[MANIFEST][1]}
+    name = metadata.HUGO[0] if metadata.HUGO[0] in source.files else MANIFEST
+    hashes = {MANIFEST: source.files[name][1]}
     if values:
         hashes["Data"] = sources.digest(values)
     return hashes

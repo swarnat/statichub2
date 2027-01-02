@@ -2,16 +2,16 @@
 
 Eine gemeinsame Kopfzeile lässt sich auf mehreren Seiten verwenden. Ändere die Kopfzeile einmal und lade das vollständige Projekt neu hoch. StaticHub erzeugt beim Deployment fertige HTML-Dateien. Besucher erhalten bei jedem Aufruf dieselben Dateien, unabhängig von Cookies, Uhrzeit und Anfrage.
 
-**Standardmäßig bleibt jede Datei unverändert.** Nur die Datei `statichub.templates.json` direkt im Archivstamm aktiviert den Renderer. Ohne sie liefert StaticHub auch `{{...}}` wörtlich aus. Dann sind auch Verzeichnisse wie `_data/` öffentlich. Entferne das Manifest daher nie aus einem Quellarchiv, das private Dateien enthält.
+**Standardmäßig bleibt jede Datei unverändert.** Das Manifest `.statichub/templates.json` aktiviert den Renderer. Für bisherige Namen siehe [Umstellung](deployment.md#projektdateien-in-statichub). Ohne Manifest liefert StaticHub auch `{{...}}` wörtlich aus. Dann sind auch Verzeichnisse wie `_data/` öffentlich. Entferne das Manifest daher nie aus einem Quellarchiv, das private Dateien enthält.
 
 ## Vollständiges Beispiel
 
 Lege die folgenden sechs Dateien in einem leeren Ordner an. Im Repository findest du denselben getesteten Ordner unter `examples/template-site/`.
 
-**`statichub.templates.json`** bestimmt die Ausgabepfade und die Daten der einzelnen Seiten.
+**`.statichub/templates.json`** bestimmt die Ausgabepfade und die Daten der einzelnen Seiten.
 
 ```json
---8<-- "statichub.templates.json"
+--8<-- ".statichub/templates.json"
 ```
 
 **`_data/site.json`** enthält gemeinsame Daten.
@@ -49,7 +49,7 @@ Im Beispielordner kannst du das Archiv so erstellen und an eine **Testdomain** s
 ```bash
 set -eo pipefail
 set +x
-tar -czf ../site.tar.gz statichub.templates.json _pages _includes _data public
+tar -czf ../site.tar.gz .statichub _pages _includes _data public
 printf 'Authorization: Bearer %s\n' "$STATICHUB_TOKEN" |
   curl -q --fail-with-body --header @- -H 'Content-Type: application/octet-stream' \
     --data-binary @../site.tar.gz https://api.example.com/api/v1/deployments/
@@ -63,7 +63,7 @@ Für externe Termine und automatische Aktualisierung verwende [Manifest v2 mit D
 
 Das Manifest ist ein UTF-8-JSON-Objekt mit genau zwei Feldern. `version` hat den Zahlenwert `1`. `pages` enthält 1 bis 128 Einträge. Jeder Schlüssel ist ein relativer Ausgabepfad mit Endung `.html`. Der Wert ist ein JSON-Objekt für `.Page`, gegebenenfalls `{}`. Zu jedem Pfad gehört die Datei gleichen Namens unter `_pages/`. Die Pflichtdatei `_data/site.json` ist ein JSON-Objekt für `.Site`. Doppelte Schlüssel sind unzulässig. Verwende Zeichenketten für lange Kennungen, da JSON-Zahlen als Gleitkommazahlen eingelesen werden.
 
-Nur die angegebenen Seiten und die Dateien im optionalen Ordner `public/` gelangen in die Ausgabe. Kein Asset darf einen Seitenpfad belegen. Im Webroot sind `_pages`, `_includes`, `_data` und `statichub.templates.json` reserviert. Lege ausschließlich öffentliche Dateien in `public/` ab. Sonstige Quellen bleiben im Originalarchiv. Der Renderer liest nur angegebene Seiten, deren Includes und die beiden JSON-Dateien.
+Nur die angegebenen Seiten und die Dateien im optionalen Ordner `public/` gelangen in die Ausgabe. Kein Asset darf einen Seitenpfad belegen. Im Webroot sind `_pages`, `_includes`, `_data`, `.statichub` und `statichub.templates.json` reserviert. Lege ausschließlich öffentliche Dateien in `public/` ab. Sonstige Quellen bleiben im Originalarchiv. Der Renderer liest nur angegebene Seiten, deren Includes und die beiden JSON-Dateien.
 
 | Ausdruck | Wirkung |
 |---|---|
@@ -100,7 +100,7 @@ StaticHub speichert das unveränderte Originalarchiv privat unter `originals/<Do
 Erhalte vorhandene Websites, URLs und wörtliche {{...}}. Aktiviere Templates
 nur auf ausdrücklichen Wunsch. Nutze ausschließlich StaticHub v1 beim
 Deployment. Setze keine Kompatibilität mit nativen Caddy-Templates voraus.
-Erzeuge im Archivstamm statichub.templates.json mit version 1 und pages als
+Erzeuge .statichub/templates.json mit version 1 und pages als
 Objekt aus relativen .html-Pfaden und je einem JSON-Objekt für .Page.
 Lege Quellen unter _pages/<Pfad>, gemeinsame Daten in _data/site.json
 (.Site) und nur öffentliche Assets unter public/ ab. Übernimm bestehende

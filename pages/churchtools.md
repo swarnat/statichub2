@@ -14,14 +14,14 @@ Die Quelle `churchtools.v1` holt Termine, Beiträge und Bilder aus ChurchTools i
 
 ## Definition
 
-`statichub.hugo.json` verweist auf die Definition:
+`.statichub/hugo.json` verweist auf `.statichub/sources/churchtools.json`. Beide Pfade beginnen im [Projektstamm](deployment.md#projektdateien-in-statichub).
 
 ```json
---8<-- "churchtools/statichub.hugo.json"
+--8<-- "churchtools/.statichub/hugo.json"
 ```
 
 ```json
---8<-- "churchtools/churchtools.json"
+--8<-- "churchtools/.statichub/sources/churchtools.json"
 ```
 
 | Angabe | Bedeutung |

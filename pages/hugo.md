@@ -14,20 +14,20 @@ Für andere Generatoren bleibt es beim Upload der fertigen Website.
 
 ## Einrichten
 
-1. Lege `statichub.hugo.json` neben die Hugo-Konfiguration in den Stamm des Projekts. Ohne Datenquellen genügt dieser Inhalt:
+1. Lege `.statichub/hugo.json` im [Projektordner](deployment.md#projektdateien-in-statichub) an. Die Hugo-Konfiguration bleibt im Stamm. Ohne Datenquellen genügt dieser Inhalt:
 
     ```json
-    --8<-- "hugo-site/statichub.hugo.json"
+    --8<-- "hugo-site/.statichub/hugo.json"
     ```
 
 2. Lade in der CI das **Projekt** statt des Ordners `public/` hoch. Git-Submodule vorher laden, siehe [Beispiel für die CI](#beispiel-fur-github-actions).
-3. Prüfe nach dem Upload die Website. Veröffentlicht wird nur die Ausgabe von Hugo. `/hugo.yaml` und `/statichub.hugo.json` müssen 404 liefern.
+3. Prüfe nach dem Upload die Website. Veröffentlicht wird nur die Ausgabe von Hugo. `/hugo.yaml` und `/.statichub/hugo.json` müssen 404 liefern.
 
 Ein vollständiges kleines Projekt liegt unter [examples/hugo-site](https://github.com/swarnat/statichub2/tree/main/examples/hugo-site).
 
 StaticHub ruft Hugo mit `--gc` auf. Weitere Optionen gehören in die Hugo-Konfiguration, zum Beispiel `minify.minifyOutput: true` statt `--minify`. Setze dort auch `timeZone: Europe/Berlin`, sonst rechnet Hugo Ablaufdaten in UTC.
 
-Aus dem Archiv lässt StaticHub nur versteckte Dateien und Ordner im Stamm (etwa `.git` und `.github`), Git-Daten von Themes und den alten Ordner `public/` weg. Alles andere erhält Hugo unverändert. `statichub.hugo.json` und `statichub.templates.json` schließen sich aus.
+Aus dem Archiv lässt StaticHub nur versteckte Dateien und Ordner im Stamm (etwa `.git` und `.github`), Git-Daten von Themes und den alten Ordner `public/` weg. Alles andere erhält Hugo unverändert. `.statichub/hugo.json` und `.statichub/templates.json` schließen sich aus.
 
 ## Datenquellen einbinden
 
@@ -36,7 +36,7 @@ Aus dem Archiv lässt StaticHub nur versteckte Dateien und Ordner im Stamm (etwa
 ```json
 {
   "version": 1,
-  "sources": { "termine": "quellen/termine.json" }
+  "sources": { "termine": ".statichub/sources/termine.json" }
 }
 ```
 
@@ -82,14 +82,20 @@ Der Deploy-Job aus [GitHub Actions](ci.md#github-actions) bleibt gleich. Ersetze
         run: |
           curl -fsSLo hugo.deb https://github.com/gohugoio/hugo/releases/download/v0.152.2/hugo_extended_0.152.2_linux-amd64.deb
           sudo dpkg -i hugo.deb && rm hugo.deb
-      - run: hugo --gc && rm -rf public .git
+      - run: |
+          hugo --gc
+          rsync -a --include='/.statichub/' --exclude='/.*' --exclude='.git' --exclude='/public/' ./ "$RUNNER_TEMP/website/"
+          test -f "$RUNNER_TEMP/website/.statichub/hugo.json"
       - uses: actions/upload-artifact@v7
         with:
           name: website
-          path: .
+          path: ${{ runner.temp }}/website/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
 ```
+
+Prüfe im Deploy-Job nach dem Download mit `test -f webroot/.statichub/hugo.json`, dass das Manifest vorhanden ist. Bei einem bisherigen Projekt passe beide Prüfungen an den alten Dateinamen an. Der Beispieljob nimmt nur den versteckten Stammordner `.statichub/` mit.
 
 Das Archiv enthält die Quellen der Website und bleibt auf dem Server privat. Zugangsdaten gehören trotzdem nicht hinein.
 

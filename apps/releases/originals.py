@@ -12,11 +12,12 @@ from django.db.models import Q
 
 from apps.domains.models import Domain
 
-from . import blobs, storage
+from . import blobs, metadata, storage
 from .models import Revision
 
 KEEP = 5
-HUGO_MANIFEST = "statichub.hugo.json"
+# Stabiler Schlüssel in context_hashes, auch für Projekte mit .statichub/hugo.json.
+HUGO_MANIFEST = metadata.HUGO[1]
 
 
 def folder(domain_id: uuid.UUID) -> Path:

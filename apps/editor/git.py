@@ -19,10 +19,10 @@ from django.core.exceptions import ValidationError
 from apps.functions.crypto import decrypt
 from apps.functions.errors import FunctionError
 from apps.functions.tls import strict_context
+from apps.releases import metadata
 from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
 from apps.releases.inventory import url_for_html_file
-from apps.releases.originals import HUGO_MANIFEST
 
 from . import folders, submodules
 from .models import SourceRepository
@@ -41,7 +41,7 @@ from .validators import (
     validate_git_endpoint,
     validate_project,
 )
-from .workspace import CONFIG, MANIFEST, MAX_FILE_BYTES, SOURCE_TYPES, Workspace
+from .workspace import CONFIG, MAX_FILE_BYTES, SOURCE_TYPES, Workspace
 
 PUBLIC_PREFIX = "public/"
 MEDIA_PREFIX = "media/"
@@ -112,6 +112,8 @@ class Inventory:
 
     def project_files(self) -> Iterator[tuple[str, str]]:
         for path, oid in self.blobs.items():
+            if self.kind != "templates" and metadata.private(path):
+                continue
             if self.kind != "hugo" or build_input(path):
                 yield path, oid
 
@@ -119,7 +121,7 @@ class Inventory:
     def media_prefix(self) -> str:
         if self.kind == "hugo":
             return "static/"
-        return PUBLIC_PREFIX if MANIFEST in self.blobs else ""
+        return PUBLIC_PREFIX if self.kind == "templates" else ""
 
     @property
     def media_paths(self) -> list[str]:
@@ -161,7 +163,11 @@ def _is_website_file(name: str, entry: dict[str, Any]) -> bool:
         return False
     if entry["type"] != "blob" or entry["mode"] not in ("100644", "100755"):
         raise GitError(LINKS)
-    return not any(part.startswith(".") for part in PurePosixPath(name).parts)
+    return (
+        name in metadata.MANIFESTS
+        or bool(metadata.OFFLINE_DATA.fullmatch(name))
+        or not any(part.startswith(".") for part in PurePosixPath(name).parts)
+    )
 
 
 def _editable(path: PurePosixPath) -> bool:
@@ -191,7 +197,7 @@ def is_source(path: str, inventory: Inventory) -> bool:
     if inventory.kind in {"hugo", "custom"}:
         return project_source(path, inventory.kind)
     editable = _editable(PurePosixPath(path))
-    if MANIFEST not in inventory.blobs:
+    if inventory.kind != "templates":
         return editable
     return path in CONFIG or (
         editable
@@ -278,14 +284,18 @@ def _has_project_files(blobs: dict[str, str]) -> bool:
 def _project(
     commit: str, blobs: dict[str, str], pages: dict[str, str], modes: dict[str, str], kind: str
 ) -> Inventory:
-    if MANIFEST in blobs:
+    try:
+        manifest = metadata.manifest(blobs)
+    except InvalidArchiveError as exc:
+        raise GitError(str(exc)) from exc
+    if manifest in metadata.TEMPLATES:
         if kind not in {"", "templates"}:
             raise GitError("Projekttyp passt nicht zum StaticHub-Manifest.")
         kind = "templates"
     elif kind == "templates":
         raise GitError("StaticHub-Manifest fehlt.")
     elif (
-        (kind in {"", "hugo"} and HUGO_MANIFEST in blobs)
+        (kind in {"", "hugo"} and manifest in metadata.HUGO)
         or kind == "hugo"
         or (
             not kind
@@ -460,8 +470,9 @@ class GitReader:
 
     def inventory(self) -> Inventory:
         inventory = self._inventory()
-        if MANIFEST in inventory.blobs:
-            self.manifest = self._blob(inventory.blobs[MANIFEST], MAX_FILE_BYTES)
+        manifest = metadata.manifest(inventory.blobs)
+        if manifest in metadata.TEMPLATES:
+            self.manifest = self._blob(inventory.blobs[manifest], MAX_FILE_BYTES)
             try:
                 pages = json.loads(self.manifest)["pages"]
                 if not isinstance(pages, dict) or not pages or len(pages) > MAX_TEMPLATE_PAGES:
@@ -532,7 +543,7 @@ class GitReader:
             if not source and not include_assets:
                 continue
             limit = min(remaining, MAX_FILE_BYTES if source else MAX_ASSET)
-            data = self.manifest if path == MANIFEST else self._blob(oid, limit)
+            data = self.manifest if path in metadata.TEMPLATES else self._blob(oid, limit)
             if len(data) > limit:
                 raise GitError("Git-Antwort überschreitet das Größenlimit.")
             remaining -= len(data)

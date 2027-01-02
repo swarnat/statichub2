@@ -1,12 +1,30 @@
 # Deployment und Rollback
 
-Für [Datenquellen](datenquellen.md) lädt die CI die privaten Definitionen mit dem vollständigen Template-Projekt hoch. Nach einem Rollback im Portal unter **Datenquellen** die pausierten Abrufe bewusst wieder aufnehmen.
+Für [Datenquellen](datenquellen.md) lädt die CI die privaten Definitionen mit dem vollständigen Template- oder Hugo-Projekt hoch. Nach einem Rollback im Portal unter **Datenquellen** die pausierten Abrufe bewusst wieder aufnehmen.
 
 Für vollständige Pipelines siehe [CI/CD-Integrationen](ci.md). Die folgenden Beispiele verwenden `api.example.com` als API-Host.
 
 ## Ablauf
 
-Ohne Manifest wird die Wurzel des Archivs zur Wurzel der Website. Mit [Deployment-Templates](templates.md) bilden die erzeugten Seiten und der Inhalt von `public/` den Webroot. Ein [Hugo-Projekt](hugo.md) mit `statichub.hugo.json` baut StaticHub selbst. Für den Upload brauchst du nur ein ZIP- oder tar.gz-Archiv und das Deploy-Token der Zieldomain. Ein eigener Docker-Client ist optional. [Vergleiche curl, Deploy-Image und Shell-Skript](ci.md#welcher-upload-passt-zu-meiner-pipeline), bevor du den Upload in die CI einbindest.
+Ohne Manifest wird die Wurzel des Archivs zur Wurzel der Website. Mit [Deployment-Templates](templates.md) bilden die erzeugten Seiten und der Inhalt von `public/` den Webroot. Ein [Hugo-Projekt](hugo.md) mit `.statichub/hugo.json` baut StaticHub selbst. Für den Upload brauchst du nur ein ZIP- oder tar.gz-Archiv und das Deploy-Token der Zieldomain. Ein eigener Docker-Client ist optional. [Vergleiche curl, Deploy-Image und Shell-Skript](ci.md#welcher-upload-passt-zu-meiner-pipeline), bevor du den Upload in die CI einbindest.
+
+## Projektdateien in .statichub
+
+Für eine fertige Website genügt der öffentliche Ausgabeordner. Wenn StaticHub die Website baut, legst du seine Konfiguration im Projektordner unter `.statichub/` ab.
+
+| Datei | Zweck |
+|---|---|
+| `.statichub/hugo.json` oder `.statichub/templates.json` | Genau ein Manifest für den Bau |
+| `.statichub/sources/<name>.json` | Definition einer [Datenquelle](datenquellen.md) |
+| `.statichub/preview/<name>.json` | Lokale Beispielantwort für Template-Vorschauen |
+| `.statichub/uploads.yaml` | Optionale [Uploadordner des Editors](editor.md) |
+
+Pfade in JSON beginnen am Projektstamm. Die Website-Inhalte bleiben an ihren bisherigen Orten, etwa `hugo.yaml`, `data/` oder `_data/site.json`. StaticHub liefert den Ordner `.statichub/` nicht aus. Bei einer fertigen Website entfernt es eine mitgelieferte `.statichub/uploads.yaml`. Weitere Dateien in diesem Ordner ohne Manifest führen zum Abbruch.
+
+**Umstellung bestehender Projekte**
+Aktualisiere zuerst StaticHub. Ältere Server erkennen die neuen Manifeste nicht und könnten Quellen veröffentlichen. Die bisherigen Namen `statichub.hugo.json` und `statichub.templates.json` im Stamm sowie bisherige Quellpfade funktionieren weiter. Verschiebe beim Umstieg das Manifest, die Definitionen und gegebenenfalls Beispieldaten gemeinsam. Passe `sources` und `preview_file` an. Zwei Manifeste im selben Archiv führen zum Abbruch. Geänderte Definitionen brauchen eine neue Freigabe.
+
+Prüfe in der CI nach dem Verpacken und vor dem Upload, dass das erwartete Manifest enthalten ist. Ein Platzhalter wie `*` lässt versteckte Ordner aus. Fehlt der ganze Ordner, kann StaticHub die Quellen für eine fertige Website halten. Ein Upload mit aktualisiertem Template-Renderer ist für weitere automatische Template-Abrufe erforderlich.
 
 ## Minimaler Upload mit curl
 

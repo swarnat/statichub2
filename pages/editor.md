@@ -68,7 +68,7 @@ musst du den Schlüssel neu eingeben oder entfernen.
 
 Wähle unter **Website-Quellen** den Projekttyp und das Verzeichnis, in dem das Projekt beginnt. Für ein ganzes Repository lasse das Verzeichnis leer. Liegt etwa die Hugo-Konfiguration unter `site/hugo.toml`, trage `site` ein.
 
-- **Automatisch erkennen** prüft die StaticHub-Manifeste (`statichub.hugo.json` ergibt Hugo), danach eine Hugo-Konfiguration zusammen mit einem Ordner `content/`. Sonst sucht der Worker HTML-Seiten und zuletzt analysierbare individuelle Quellen.
+- **Automatisch erkennen** prüft die StaticHub-Manifeste (`.statichub/hugo.json` ergibt Hugo), danach eine Hugo-Konfiguration zusammen mit einem Ordner `content/`. Sonst sucht der Worker HTML-Seiten und zuletzt analysierbare individuelle Quellen.
 - **Statisches HTML** erwartet direkt auslieferbare Dateien. **StaticHub Templates** erfordert das [Manifest](templates.md).
 - **Hugo** baut den festgehaltenen Git-Stand bereits bei der Leseprüfung. Das erzeugte Verzeichnis `public/` gehört nicht ins Feld Projektverzeichnis.
 - **Individuell** erlaubt auch Markdown, YAML, JSON, TOML, CSV, Sass und TypeScript in typischen Quellordnern wie `src/`, `pages/`, `templates/` oder `data/`. Ohne direkt auslieferbare HTML-Seiten kannst du eine Analyse speichern. Die Bearbeitung bleibt dann gesperrt. Es gibt keinen frei konfigurierbaren Build-Befehl. Wähle dieses Profil nur für eine direkt auslieferbare Website, wenn du Vorschläge übernehmen möchtest.
@@ -357,11 +357,11 @@ Aktualisiere `editor-worker`, `editor-hugo` und `editor-runner` gemeinsam. Die S
 
 ## Template-Projekte
 
-Bei [Manifest v2](datenquellen.md) liest der Editor die Beispieldaten aus `_data/preview/` für beide Renderläufe. Er fragt keine API ab. Die Quell- und Beispieldateien bearbeitest du direkt in Git.
+Bei [Manifest v2](datenquellen.md) liest der Editor die Beispieldaten aus `.statichub/preview/` für beide Renderläufe. Er fragt keine API ab. Die Quell- und Beispieldateien bearbeitest du direkt in Git.
 
-Wähle als Git-Verzeichnis den Ordner mit `statichub.templates.json`. Die Leseprüfung ordnet die URLs aus dem Manifest ihren Dateien in `_pages/` zu. Nur aufgeführte Seiten erscheinen zur Auswahl. Für eine gemeinsame Kopfzeile unter `_includes/` wähle am besten den globalen Auftrag. Prüfe anschließend die Auswirkungen auf alle verweisenden Seiten.
+Wähle als Git-Verzeichnis den Projektstamm, in dem der Ordner `.statichub/` liegt. Die [bisherigen Manifestnamen](deployment.md#projektdateien-in-statichub) werden ebenfalls erkannt. Die Leseprüfung ordnet die URLs aus dem Manifest ihren Dateien in `_pages/` zu. Nur aufgeführte Seiten erscheinen zur Auswahl. Für eine gemeinsame Kopfzeile unter `_includes/` wähle am besten den globalen Auftrag. Prüfe anschließend die Auswirkungen auf alle verweisenden Seiten.
 
-Als JSON-Quellen sind ausschließlich `statichub.templates.json` und `_data/site.json` zugelassen. Styles und Skripte liegen unter `public/`. Geprüfte Medien mit der URL `/media/…` landen in Git unter `public/media/…`. Dieser Ordner bleibt für Quelländerungen gesperrt. Lege neue Template-Seiten in Git mit Manifest-Eintrag und passender Datei unter `_pages/` an und wiederhole die Leseprüfung. Der Auftrag **Neue Unterseite** endet bei Template-Projekten mit einem Hinweis. Das Entfernen bestehender Seiten blockiert die Browserprüfung.
+Als JSON-Quellen sind ausschließlich `.statichub/templates.json` und `_data/site.json` zugelassen. Styles und Skripte liegen unter `public/`. Geprüfte Medien mit der URL `/media/…` landen in Git unter `public/media/…`. Dieser Ordner bleibt für Quelländerungen gesperrt. Lege neue Template-Seiten in Git mit Manifest-Eintrag und passender Datei unter `_pages/` an und wiederhole die Leseprüfung. Der Auftrag **Neue Unterseite** endet bei Template-Projekten mit einem Hinweis. Das Entfernen bestehender Seiten blockiert die Browserprüfung.
 
 Der Editor-Worker erzeugt aus Git-Stand und Vorschlag getrennte temporäre Webroots mit dem [Deployment-Renderer](templates.md). Nur die öffentlichen Ergebnisse gelangen zum Browser. Bei fehlendem Renderer oder fehlerhaftem Rendering bleibt die Freigabe gesperrt. Der Quellvergleich, die Prüfsumme und der PR oder MR beziehen sich weiterhin auf Quelländerungen und geprüfte Medien. Prüfe nach dem CI-Upload zusätzlich das tatsächliche Release.
 

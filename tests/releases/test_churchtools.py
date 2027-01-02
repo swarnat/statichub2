@@ -139,7 +139,7 @@ def test_invalid_definitions_name_the_field(change: dict[str, Any]) -> None:
 
 
 def test_documented_definition_is_valid() -> None:
-    churchtools.validate(json.loads((EXAMPLE / "churchtools.json").read_text()))
+    churchtools.validate(json.loads((EXAMPLE / ".statichub/sources/churchtools.json").read_text()))
     churchtools.validate(
         CONFIG | TOKEN_AUTH | {"internal": {"calendars": [42], "groups": []}, "url": URL + "/"}
     )
@@ -516,8 +516,8 @@ def example(**config: Any) -> dict[str, bytes]:
         for path in EXAMPLE.rglob("*")
         if path.is_file()
     }
-    definition = json.loads(files["churchtools.json"]) | config
-    files["churchtools.json"] = json.dumps(definition).encode()
+    definition = json.loads(files[".statichub/sources/churchtools.json"]) | config
+    files[".statichub/sources/churchtools.json"] = json.dumps(definition).encode()
     # Themes geben HTML aus Markdown oft ungefiltert aus.
     files["hugo.yaml"] += b"markup: {goldmark: {renderer: {unsafe: true}}}\n"
     files["data/bleibt.json"] = b"{}"
@@ -555,7 +555,12 @@ def test_changes_appear_without_ci(church: Church, token: Any, domain: Domain) -
     assert "Gemeindezentrum, Musterstr. 1" in page(domain)
     assert ".webp" in page(domain)
     assert "Gottesdienste: 1" in page(domain)
-    for name in ("hugo.yaml", "churchtools.json", "data/termine.json", "statichub.hugo.json"):
+    for name in (
+        "hugo.yaml",
+        ".statichub/sources/churchtools.json",
+        "data/termine.json",
+        ".statichub/hugo.json",
+    ):
         assert not (root / name).exists()
     assert original_matches(live)
     refetch()

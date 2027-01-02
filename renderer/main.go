@@ -36,7 +36,11 @@ func render(src, dst string) error {
 	}
 	defer out.Close()
 	b := &budget{root: root}
-	spec, err := b.json("statichub.templates.json")
+	manifest := ".statichub/templates.json"
+	if _, err := root.Lstat(manifest); errors.Is(err, os.ErrNotExist) {
+		manifest = "statichub.templates.json"
+	}
+	spec, err := b.json(manifest)
 	pages, ok := spec["pages"].(object)
 	if err != nil || !ok || len(pages) == 0 || len(pages) > 128 {
 		return badData
