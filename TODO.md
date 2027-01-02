@@ -460,6 +460,7 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [x] Container ohne unnötige Systemrechte, Admin-Schnittstelle von Caddy nur als Socket, eigenes Netz für LogLynx, begrenzte Docker-Logs
 - [x] Restore ersetzt die Datenbank vollständig oder gar nicht, Worker beenden laufende Aufträge vor dem Stopp
 - [x] GitHub Actions auf Commits festgelegt
+- [x] Review-Jobs, die ohne Fortschritt immer wieder abbrechen, halten andere nicht mehr auf
 - [x] Update einer bestehenden Installation mit allen Profilen lokal durchgespielt
 - [ ] LogLynx-Fork: Nach einem Neustart geht die erste neue Logzeile verloren
 - [ ] Praktische Abnahme des Updates auf dem Server durch Stefan

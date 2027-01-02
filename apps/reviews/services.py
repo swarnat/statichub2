@@ -53,6 +53,7 @@ def rerun(user: User, job: ReviewJob) -> ReviewJob:
         locked.status = ReviewJob.Status.QUEUED
         locked.total_pages = 0
         locked.done_pages = 0
+        locked.crashes = 0
         locked.error = ""
         locked.confirmed_unexpected = []
         locked.confirmed_by = None

@@ -48,7 +48,7 @@ docker compose ps review-worker
 docker compose logs --tail 100 review-worker
 ```
 
-Hängengebliebene Jobs (Worker abgestürzt, Heartbeat älter als `STATICHUB_REVIEW_STALE_AFTER_SECONDS`) werden automatisch neu eingereiht. SIGTERM beendet den Worker nach dem laufenden Job.
+Hängengebliebene Jobs (Worker abgestürzt, Heartbeat älter als `STATICHUB_REVIEW_STALE_AFTER_SECONDS`) werden automatisch neu eingereiht. Stürzt der Worker dreimal hintereinander ab, ohne eine weitere Seite fertigzustellen, gilt der Job als fehlgeschlagen und der nächste ist an der Reihe. SIGTERM beendet den Worker nach dem laufenden Job.
 
 ### Vergleichsbilder und Wiederaufnahme
 
