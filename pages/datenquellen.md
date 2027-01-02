@@ -10,21 +10,21 @@ Für ChurchTools gibt es in Hugo-Projekten die Quelle [`churchtools.v1`](churcht
 
 1. Kopiere das [Beispiel Gottesdienste](https://github.com/swarnat/statichub2/tree/main/examples/gottesdienste) in das Website-Repository. Ersetze den Beispielhost und passe Felder und Templates an die echte API an.
 2. Lass den Plattform-Admin den Host in [der Docker-Konfiguration](setup.md) freigeben. Die [Netzwerkregeln](funktionen.md#ssrf-schutz) gelten auch hier. Hinterlege einen benötigten Bearer-Token unter **Funktionen → Secrets** für Produktion. Im Repository steht nur dessen Name, z. B. `"token_secret": "CALENDAR_TOKEN"`. Verwende keine Zugangsdaten in URL oder Parametern.
-3. Lade das vollständige Projekt mit dem Manifest im Archivstamm hoch. Bei einer neuen Quelle stoppt der Auftrag vor dem ersten Abruf. Öffne **Datenquellen**, prüfe die vollständige Definition und wähle **Quelle freigeben**. Das erfordert das Recht „Funktionen konfigurieren“. Wiederhole den Upload. Jede geänderte Definition braucht eine eigene Freigabe.
+3. Lade das vollständige Projekt mit dem [Ordner `.statichub/`](deployment.md#projektdateien-in-statichub) hoch. Bei einer neuen Quelle stoppt der Auftrag vor dem ersten Abruf. Öffne **Datenquellen**, prüfe die vollständige Definition und wähle **Quelle freigeben**. Das erfordert das Recht „Funktionen konfigurieren“. Wiederhole den Upload. Jede geänderte Definition braucht eine eigene Freigabe.
 4. Prüfe auf der Testdomain, ob die Startseite alle Termine zeigt und `/abend.html` nur die passenden Abendtermine. `/_data/site.json` und die Definition müssen 404 liefern. Ändere einen Termin in der Test-API und klicke **Jetzt aktualisieren**. Der Worker verarbeitet den Abruf im Hintergrund.
 
 ## Dateien im Website-Repository
 
-Die Regeln für [Template-Projekte](templates.md) gelten weiter. Aktiviere Version 2 und ergänze `sources` in `statichub.templates.json`.
+Die Regeln für [Template-Projekte](templates.md) gelten weiter. Aktiviere Version 2 und ergänze `sources` in `.statichub/templates.json`.
 
 ```json
---8<-- "gottesdienste/statichub.templates.json"
+--8<-- "gottesdienste/.statichub/templates.json"
 ```
 
-Die Datei `_data/sources/gottesdienste.json` legt den Abruf fest.
+Die Datei `.statichub/sources/gottesdienste.json` legt den Abruf fest. Alle Pfade beziehen sich auf den Projektstamm. Verwende für die Dateinamen Buchstaben ohne Umlaute, Ziffern, Bindestrich oder Unterstrich und die Endung `.json`.
 
 ```json
---8<-- "gottesdienste/_data/sources/gottesdienste.json"
+--8<-- "gottesdienste/.statichub/sources/gottesdienste.json"
 ```
 
 - Bis zu 16 Quellen. Namen beginnen mit einem Buchstaben oder Unterstrich, danach sind auch Ziffern erlaubt. Verwende ASCII und höchstens 64 Zeichen.
@@ -34,7 +34,7 @@ Die Datei `_data/sources/gottesdienste.json` legt den Abruf fest.
 - Für den KI-Editor hinterlegst du unter `preview_file` eine lokale Beispielantwort im gleichen Format wie die API. So funktioniert der Vergleich ohne Produktionszugriff. Das Portal zeigt als Deployment-Draft das tatsächlich mit freigegebenen Daten gerenderte Artefakt.
 
 ```json
---8<-- "gottesdienste/_data/preview/gottesdienste.json"
+--8<-- "gottesdienste/.statichub/preview/gottesdienste.json"
 ```
 
 ## Filtern im Template

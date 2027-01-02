@@ -8,14 +8,14 @@ from pathlib import PurePosixPath
 
 from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
+from apps.releases.metadata import TEMPLATES
 
 from .projects import check_config, hugo_config, project_source
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_MATCHES = 100
-MANIFEST = "statichub.templates.json"
-CONFIG = {MANIFEST, "_data/site.json"}
-# Versteckte Ordner sind als Quelle gesperrt, daher keine Überschneidung mit Projektdateien.
+CONFIG = {*TEMPLATES, "_data/site.json"}
+# .skills bleibt für Projektdateien gesperrt. Nur das Template-Manifest darf versteckt sein.
 SKILLS = ".skills/"
 SOURCE_TYPES = {".html", ".htm", ".css", ".js"}
 
@@ -33,7 +33,7 @@ def source_path(name: str, kind: str = "") -> PurePosixPath:
         str(path) != name
         or not permitted
         or path.parts[0].lower() == "media"
-        or any(part.startswith(".") for part in path.parts)
+        or (name not in TEMPLATES and any(part.startswith(".") for part in path.parts))
         or not name.isprintable()
     ):
         raise ValueError("Gesperrter Quellpfad.")
@@ -123,7 +123,9 @@ class Workspace:
     def _write(self, path: str, content: str) -> None:
         self._writable_target(path)
         source_path(path, self.kind)
-        if MANIFEST in self._original:
+        if any(name in self._original for name in TEMPLATES):
+            if path in TEMPLATES and path not in self._original:
+                raise ValueError("Zweites Template-Manifest.")
             if path.lower().startswith("public/media/") or not (
                 path in CONFIG or path.startswith(("_pages/", "_includes/", "public/"))
             ):

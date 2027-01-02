@@ -10,7 +10,7 @@ from typing import Any
 
 from django.conf import settings
 
-from . import blobs, sources, storage
+from . import blobs, metadata, sources, storage
 from .archive import ExtractResult, tree_hash
 from .errors import InvalidArchiveError
 
@@ -22,11 +22,12 @@ def version() -> str:
             blobs.checksum(BINARY)
             + blobs.checksum(Path(__file__))
             + blobs.checksum(Path(sources.__file__))
+            + blobs.checksum(Path(metadata.__file__))
         ).encode()
     ).hexdigest()
 
 
-MANIFEST = "statichub.templates.json"
+MANIFEST = metadata.TEMPLATES[0]
 BINARY = Path(sys.prefix) / "bin" / "statichub-render"
 TIMEOUT = 5
 _ERRORS = {
@@ -87,7 +88,7 @@ def render_output(staging: Path, values: dict[str, Any] | None = None) -> Extrac
         output.mkdir()
     _run(staging)
     files = blobs.manifest(output)
-    reserved = {"_includes", "_data", "_pages", MANIFEST}
+    reserved = {"_includes", "_data", "_pages", metadata.DIRECTORY, metadata.TEMPLATES[1]}
     if any(name.split("/", 1)[0] in reserved for name in files):
         raise InvalidArchiveError("Template: Geschützter Pfad in der Ausgabe.")
     total = sum(size for size, _ in files.values())
@@ -100,6 +101,20 @@ def render_output(staging: Path, values: dict[str, Any] | None = None) -> Extrac
     return ExtractResult(tree_hash(files), len(files), total, files)
 
 
+def _webroot(staging: Path, source: ExtractResult) -> ExtractResult:
+    private = {name for name in source.files if metadata.private(name)}
+    if not private:
+        return source
+    # Statische Seiten können die Ordnerwahl für den Editor mitliefern.
+    if private != {".statichub/uploads.yaml"} or source.file_count == 1:
+        raise InvalidArchiveError("Privater Ordner .statichub ohne StaticHub-Manifest.")
+    (staging / "content" / metadata.DIRECTORY).rename(staging / metadata.DIRECTORY)
+    files = {name: item for name, item in source.files.items() if name not in private}
+    return ExtractResult(
+        tree_hash(files), len(files), sum(size for size, _ in files.values()), files
+    )
+
+
 def install(
     domain_id: uuid.UUID,
     staging: Path,
@@ -107,7 +122,8 @@ def install(
     source: ExtractResult,
     values: dict[str, Any] | None = None,
 ) -> Artifact:
-    if MANIFEST not in source.files:
+    if not metadata.manifest(source.files):
+        source = _webroot(staging, source)
         path = storage.install_artifact(domain_id, staging / "content", source.files)
         return Artifact(path, source)
     result = render_output(staging, values)
@@ -131,7 +147,8 @@ def install(
 
 
 def context(source: ExtractResult, values: dict[str, Any]) -> dict[str, str]:
-    hashes = {name: source.files[name][1] for name in (MANIFEST, "_data/site.json")}
+    name = MANIFEST if MANIFEST in source.files else metadata.TEMPLATES[1]
+    hashes = {key: source.files[key][1] for key in (name, "_data/site.json")}
     if values:
         hashes["Data"] = sources.digest(values)
     return hashes

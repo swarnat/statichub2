@@ -1,5 +1,6 @@
 """Der Skill für KI-Harnesse darf nur nennen, was Doku, Portal und Code wirklich bieten."""
 
+import json
 import re
 from pathlib import Path
 
@@ -11,9 +12,13 @@ from apps.domains.models import Domain
 from apps.editor import folders
 from apps.functions import routes
 from apps.functions.models import FunctionEndpoint
+from apps.releases import hugo, sources
 
 ROOT = Path(__file__).resolve().parents[1]
-TEXT = (ROOT / "skills/statichub/SKILL.md").read_text(encoding="utf-8")
+SKILL = ROOT / "skills/statichub"
+ENTRY = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+REFERENCES = set(re.findall(r"\((references/[a-z-]+\.md)\)", ENTRY))
+TEXT = "\n".join([ENTRY, *((SKILL / path).read_text() for path in sorted(REFERENCES))])
 PAGES = {path.stem for path in (ROOT / "pages").glob("*.md")}
 
 
@@ -35,9 +40,10 @@ def test_frontmatter_names_the_folder_and_the_trigger() -> None:
 
 
 def test_named_pages_and_example_files_exist() -> None:
-    table = TEXT.split("## What is possible")[1].split("Review, functions")[0]
-    rows = [line for line in table.splitlines() if line.startswith("| ")][2:]
-    named = {page for row in rows for page in re.findall(r"`([a-z-]+)`", row.split("|")[4])}
+    assert {str(path.relative_to(SKILL)) for path in SKILL.glob("references/*.md")} == REFERENCES
+    assert not _blocks(ENTRY, "json")
+    assert not _blocks(ENTRY, "yaml")
+    named = set(re.findall(r"`([a-z-]+)` for ", ENTRY))
     assert named
     assert named <= PAGES
     for path in re.findall(r"`((?:examples|deploy)/[\w./-]+)`", TEXT):
@@ -75,3 +81,21 @@ def test_contact_form_example_can_be_imported() -> None:
 def test_upload_folder_example_is_valid_for_hugo() -> None:
     parsed = folders.parse(_block("folders:").encode(), "hugo")
     assert [item["title"] for item in parsed] == ["Bilder für Inhaltsseiten", "Dokumente"]
+
+
+@pytest.mark.parametrize("reference", ["data-sources", "churchtools"])
+def test_skill_source_examples(tmp_path: Path, reference: str) -> None:
+    text = (SKILL / f"references/{reference}.md").read_text()
+    *manifests, definition = _blocks(text, "json")
+    for manifest in manifests:
+        spec = json.loads(manifest)
+        ((name, path),) = spec["sources"].items()
+        target = tmp_path / path
+        assert target.parent == tmp_path / ".statichub/sources"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(definition)
+        template = "pages" in spec
+        filename = "templates.json" if template else "hugo.json"
+        (tmp_path / ".statichub" / filename).write_text(manifest)
+        parse = sources.definitions if template else hugo.definitions
+        assert parse(tmp_path) == {name: json.loads(definition)}

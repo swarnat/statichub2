@@ -15,6 +15,7 @@ from django.utils import timezone
 from apps.domains.permissions import DomainPermission, has_domain_permission
 from apps.functions.crypto import decrypt, encrypt
 from apps.functions.errors import FunctionError
+from apps.releases.metadata import TEMPLATES
 from config.errorlog import log_failure
 
 from . import runner, text_api
@@ -42,7 +43,6 @@ from .models import (
 from .runs import PARTIAL, allowance, configuration
 from .skills import bundle
 from .trace import Trace
-from .workspace import MANIFEST
 
 logger = logging.getLogger(__name__)
 
@@ -347,7 +347,7 @@ def _execute(run: EditRun) -> None:
     if inventory.commit != run.draft.commit:
         raise OutdatedError(OUTDATED)
     sources = {name: workspace.read_file(name).content for name in workspace.list_files()}
-    if run.draft.scope == EditDraft.Scope.NEW and MANIFEST in sources:
+    if run.draft.scope == EditDraft.Scope.NEW and any(name in sources for name in TEMPLATES):
         raise HarnessError(
             "Neue Template-Seiten bitte mit Manifest und _pages-Datei in Git anlegen."
         )

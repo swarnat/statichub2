@@ -396,9 +396,10 @@ def test_read_only_assets_for_review(repo, api):
     assert not assets
 
 
-def test_template_git(repo, api):
+@pytest.mark.parametrize("manifest", ["statichub.templates.json", ".statichub/templates.json"])
+def test_template_git(repo, api, manifest):
     files = {
-        "statichub.templates.json": b'{"version":1,"pages":{"index.html":{}}}',
+        manifest: b'{"version":1,"pages":{"index.html":{}}}',
         "_data/site.json": b"{}",
         "_pages/index.html": HTML,
         "_includes/header.html": HTML,
@@ -409,7 +410,7 @@ def test_template_git(repo, api):
     api(BRANCH, [blob("public/" + p, v) for p, v in files.items()], *files.values())
     inventory, workspace, _ = GitReader(repo).checkout(writable=None)
     assert inventory.pages == {"/": "_pages/index.html"}
-    for path in ("statichub.templates.json", "_data/site.json", "_includes/header.html"):
+    for path in (manifest, "_data/site.json", "_includes/header.html"):
         assert workspace.read_file(path).content == files[path].decode()
         workspace.replace_file(path, workspace.read_file(path).sha256, "changed")
     for path in ("credentials.json", "public/media/a.js"):
@@ -471,3 +472,36 @@ def test_merge_method_and_comment(repo, api, db):
     assert "2 Seiten" in text
     for active in ("@team", "[skip ci]", "#12", "\n/merge"):
         assert active not in text
+
+
+def test_private_metadata_in_editor(repo, api):
+    files = {
+        ".statichub/templates.json": b'{"version":1,"pages":{"index.html":{}}}',
+        "_pages/index.html": HTML,
+        ".statichub/sources/calendar.json": b"{}",
+        ".statichub/preview/calendar.json": b"[]",
+    }
+    entries = [blob("public/" + p, v) for p, v in files.items()]
+    api(BRANCH, [*entries, blob("public/.statichub/other.json")], *files.values())
+    _, workspace, assets = GitReader(repo).checkout(writable=None)
+    assert set(assets) == {".statichub/sources/calendar.json", ".statichub/preview/calendar.json"}
+    with pytest.raises(ValueError, match="Zweites"):
+        workspace.create_file("statichub.templates.json", "{}")
+    with pytest.raises(ValueError, match="Gesperrter"):
+        workspace.create_file(".statichub/sources/other.json", "{}")
+    api(BRANCH, [*entries, blob("public/statichub.templates.json")])
+    with pytest.raises(GitError, match="schließen sich aus"):
+        GitReader(repo).inventory()
+
+
+def test_hugo_metadata_selects_project_without_exposing_sources(repo, api):
+    entries = [
+        blob("public/.statichub/hugo.json"),
+        blob("public/.statichub/sources/events.json"),
+        blob("public/.env"),
+        blob("public/layouts/index.html"),
+    ]
+    api(BRANCH, entries)
+    inventory = GitReader(repo).inventory()
+    assert inventory.kind == "hugo"
+    assert dict(inventory.project_files()) == {"layouts/index.html": oid(HTML)}

@@ -15,7 +15,7 @@ from django.db.models import F
 from django.utils import timezone
 from PIL import Image
 
-from apps.releases import templates
+from apps.releases import metadata, templates
 from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
 from apps.releases.inventory import url_for_html_file
@@ -104,7 +104,7 @@ def _render(files: Site) -> Site:
             result = templates.render_output(staging)
         except InvalidArchiveError as exc:
             raise HarnessError(str(exc)) from exc
-        if not set(json.loads(files[templates.MANIFEST])["pages"]).issubset(result.files):
+        if not set(json.loads(files[metadata.manifest(files)])["pages"]).issubset(result.files):
             raise HarnessError("Template-Ausgabe unvollständig.")
         return {name: (staging / "rendered" / name).read_bytes() for name in result.files}
 
@@ -138,7 +138,7 @@ def sites(review: EditReview) -> tuple[Site, Site]:
     review.digest = digest(files)
     if inventory.kind == "hugo":
         return hugo_sites(run, base, patch)
-    if templates.MANIFEST in base:
+    if metadata.manifest(base) in metadata.TEMPLATES:
         before = _render(base)
         after = _render(base | patch)
         if before.keys() - after.keys():

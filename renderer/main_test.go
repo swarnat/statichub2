@@ -193,3 +193,16 @@ func TestReadBudgets(t *testing.T) {
 		}
 	}
 }
+
+func TestMetadataDirectory(t *testing.T) {
+	files := site("{{.Page.title}}")
+	files[".statichub/templates.json"] = files["statichub.templates.json"]
+	delete(files, "statichub.templates.json")
+	root, out := fixture(t, files)
+	if err := render(root, out); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(out, "index.html")); err != nil || string(data) != "Hi" {
+		t.Fatalf("unexpected page: %q, %v", data, err)
+	}
+}

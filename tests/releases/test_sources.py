@@ -24,8 +24,8 @@ from .helpers import make_zip
 
 ROOT = Path("examples/gottesdienste")
 FILES = {str(p.relative_to(ROOT)): p.read_bytes() for p in ROOT.rglob("*") if p.is_file()}
-PREVIEW = "_data/preview/gottesdienste.json"
-CONFIG = "_data/sources/gottesdienste.json"
+PREVIEW = ".statichub/preview/gottesdienste.json"
+CONFIG = ".statichub/sources/gottesdienste.json"
 
 
 @pytest.fixture
@@ -218,10 +218,10 @@ def test_scalar_projection():
 
 def test_multiple_sources_and_paused_cache(live, domain, token, api, admin_client):
     manifest = json.loads(FILES[templates.MANIFEST])
-    manifest["sources"]["weitere"] = "_data/sources/weitere.json"
+    manifest["sources"]["weitere"] = ".statichub/sources/weitere.json"
     files = FILES | {
         templates.MANIFEST: json.dumps(manifest).encode(),
-        "_data/sources/weitere.json": FILES[CONFIG].replace(b"/events", b"/more"),
+        ".statichub/sources/weitere.json": FILES[CONFIG].replace(b"/events", b"/more"),
         "_pages/index.html": FILES["_pages/index.html"].replace(
             b"</body>", b"{{len .Data.weitere}}</body>"
         ),
@@ -336,3 +336,13 @@ def test_apply_configuration_without_rendering(live, domain, api, admin_user, mo
     source.refresh_from_db()
     assert source.values == [{"cached": "newer"}]
     api.assert_not_called()
+
+
+def test_legacy_template_sources_still_render():
+    legacy = {
+        path.replace(".statichub/templates.json", "statichub.templates.json").replace(
+            ".statichub/", "_data/"
+        ): content.replace(b".statichub/", b"_data/")
+        for path, content in FILES.items()
+    }
+    assert _render(legacy) == _render(FILES)

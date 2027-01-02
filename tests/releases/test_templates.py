@@ -15,7 +15,7 @@ from django.test import Client
 from apps.domains.models import DeployToken, Domain
 from apps.ops.restore import check
 from apps.previews.services import create_link
-from apps.releases import jobs, storage, templates
+from apps.releases import jobs, metadata, storage, templates
 from apps.releases.errors import ReleaseError
 from apps.releases.inventory import html_files
 from apps.releases.services import (
@@ -35,10 +35,10 @@ from .helpers import make_zip
 MANIFEST = "statichub.templates.json"
 
 
-def package(source: bytes) -> bytes:
+def package(source: bytes, manifest: str = MANIFEST) -> bytes:
     return make_zip(
         {
-            MANIFEST: b'{"version":1,"pages":{"index.html":{"name":"Welt"}}}',
+            manifest: b'{"version":1,"pages":{"index.html":{"name":"Welt"}}}',
             "_pages/index.html": source,
             "_data/site.json": b'{"title":"A & B"}',
             "_includes/header.html": b"<h1>{{.Site.title}}</h1>",
@@ -135,7 +135,12 @@ def test_example_preview_review(
     response = client.get("/", headers=headers)
     assert isinstance(response, FileResponse)
     assert b"".join(response.streaming_content) == expected
-    for private in (MANIFEST, "_pages/index.html", "_includes/header.html", "_data/site.json"):
+    for private in (
+        templates.MANIFEST,
+        "_pages/index.html",
+        "_includes/header.html",
+        "_data/site.json",
+    ):
         assert client.get("/" + private, headers=headers).status_code == 404
     monkeypatch.setattr("django.conf.settings.REVIEW_ROOT", output.parent.parent / "test-reviews")
     assert run_next_job()
@@ -168,6 +173,7 @@ def test_timeout_and_environment(
         "public/_data/site.json",
         "public/_pages/page.html",
         "public/" + MANIFEST,
+        "public/.statichub/secret.json",
         "public/index.html",
     ],
 )
@@ -209,12 +215,22 @@ def test_dedup_and_recovery(
         accept_upload(token[0], io.BytesIO(data), UploadMeta())
 
 
+@pytest.mark.parametrize("manifest", [MANIFEST, templates.MANIFEST])
 def test_upgrade_replay(
-    token: tuple[DeployToken, str], domain: Domain, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    manifest: str,
+    token: tuple[DeployToken, str],
+    domain: Domain,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    data = package(b"old")
+    data = package(b"old", manifest)
     meta = UploadMeta(idempotency_key="upgrade")
     first = accept_upload(token[0], io.BytesIO(data), meta).revision
+    with monkeypatch.context() as patch:
+        changed = tmp_path / "metadata.py"
+        changed.write_text("# geänderte Auswahl")
+        patch.setattr(metadata, "__file__", str(changed))
+        assert templates.version() != first.renderer_version
     upgraded = tmp_path / "renderer"
     upgraded.write_bytes(templates.BINARY.read_bytes() + b"upgrade")
     upgraded.chmod(0o700)
@@ -310,3 +326,27 @@ def test_upload_header_example() -> None:
         check=True,
     )
     assert result.stdout == b"Authorization: Bearer synthetic-canary\n"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {MANIFEST: b"{}", templates.MANIFEST: b"{}"},
+        {templates.MANIFEST: b"{}", ".statichub/hugo.json": b"{}"},
+        {"index.html": b"static", ".statichub/sources/private.json": b"{}"},
+    ],
+)
+def test_incomplete_or_ambiguous_metadata(
+    token: tuple[DeployToken, str], files: dict[str, bytes]
+) -> None:
+    with pytest.raises(ReleaseError, match="Manifest"):
+        accept_upload(token[0], io.BytesIO(make_zip(files)), UploadMeta())
+
+
+def test_static_upload_folders_stay_private(token: tuple[DeployToken, str], domain: Domain) -> None:
+    data = make_zip({"index.html": b"home", ".statichub/uploads.yaml": b"folders: []"})
+    revision = accept_upload(token[0], io.BytesIO(data), UploadMeta()).revision
+    live = storage.live_path(domain.uuid)
+    assert sorted(p.name for p in live.iterdir()) == ["index.html"]
+    assert revision.file_count == 1
+    assert check().ok

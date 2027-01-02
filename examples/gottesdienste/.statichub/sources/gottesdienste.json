@@ -5,5 +5,5 @@
   "interval": "1h",
   "select": "data.events",
   "fields": ["title", "date", "location", "type", "isEvening", "hour"],
-  "preview_file": "_data/preview/gottesdienste.json"
+  "preview_file": ".statichub/preview/gottesdienste.json"
 }

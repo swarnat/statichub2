@@ -1,5 +1,0 @@
-{
-  "version": 2,
-  "sources": {"gottesdienste": "_data/sources/gottesdienste.json"},
-  "pages": {"index.html": {}, "abend.html": {}}
-}

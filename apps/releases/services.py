@@ -23,7 +23,7 @@ from django.db.models import Max
 from apps.domains.models import DeployToken, Domain
 from apps.domains.permissions import DomainPermission, has_domain_permission
 
-from . import hugo, originals, sources, storage, templates
+from . import hugo, metadata, originals, sources, storage, templates
 from .archive import extract_archive
 from .errors import (
     ChecksumMismatchError,
@@ -144,14 +144,15 @@ def process_archive(
     original = (archive.path, archive.digest)
     ids: dict[str, Any] = {}
     values: dict[str, Any] = {}
-    if hugo.MANIFEST in extracted.files:
+    manifest = metadata.manifest(extracted.files)
+    if manifest in metadata.HUGO:
         hugo.require_enabled()
         if archive.job and archive.job.queue != hugo.QUEUE:
             raise HandoverError
         ids, values = hugo.prepare(domain, extracted_dir)
         artifact = hugo.install(domain.uuid, staging, original, extracted, values)
     else:
-        if templates.MANIFEST in extracted.files:
+        if manifest in metadata.TEMPLATES:
             ids, values = sources.prepare(domain, extracted_dir)
         artifact = templates.install(domain.uuid, staging, original, extracted, values)
     return _register_revision(token, meta, archive, artifact, (ids, values))
