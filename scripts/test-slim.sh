@@ -10,7 +10,7 @@ unset COMPOSE_PROFILES
 sed -e 's@swarnat/statichub:slim@statichub:slim-local@' -e '/^    ports:/,+3d' \
     deploy/compose.slim.yaml > "$tmp/compose.yaml"
 printf '\nnetworks:\n  default:\n    internal: true\n' >> "$tmp/compose.yaml"
-sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' deploy/env.example > "$tmp/.env"
+sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' deploy/env.example | bash scripts/test-credentials.sh > "$tmp/.env"
 echo DJANGO_SSL_REDIRECT=false >> "$tmp/.env"
 test "$(compose config --services | sort | xargs)" = "caddy django postgres"
 trap 'compose down -v' EXIT

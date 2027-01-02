@@ -434,6 +434,11 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [x] Zweite feste Adresse je Domain mit denselben Zugängen, Funktionen nur simuliert, im Portal unter „Vorschau und Freigabe“
 - [ ] Praktische Abnahme mit einer Domain, die noch auf einen anderen Server zeigt
 
+## Sichere Startkonfiguration
+
+- [x] Standard und Slim prüfen Datenbankpasswörter vor der Initialisierung sowie Django-Schlüssel, internes Token und Fernet-Schlüssel vor Migrationen. Negative Tests und zufällige Testzugänge für Compose ergänzt.
+- [x] PostgreSQL und Mailpit im lokalen Compose-Projekt nur an die Loopback-Adresse binden.
+- [x] Erststart mit Platzhaltern und generierten Werten im isolierten PostgreSQL-Testprojekt sowie Django-Deployment-Check mit Testwerten geprüft.
 ## Hugo-Projekte bauen und ChurchTools abfragen
 
 ### Teil 1 – Hugo-Projekte veröffentlichen

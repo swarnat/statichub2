@@ -41,6 +41,8 @@ Die Container starten nach einem Neustart der VM von selbst (`restart: unless-st
 
 Bei einem Merge in `main` veröffentlicht GitHub Actions `swarnat/statichub:latest` auf Docker Hub. Für Git-Tags gibt es gleichnamige Image-Tags. Wenn du eine feste Version verwenden möchtest, ersetze `latest` unter `x-app` in `docker-compose.yml` durch den veröffentlichten Tag.
 
+Prüfe vor dem Update die [Pflichtangaben für Passwörter und Schlüssel](setup.md#pflichtangaben-fur-passworter-und-schlussel). Standard und Slim brechen den Start bei ungültigen Angaben ab. Eine Änderung der `.env` allein ändert die Passwörter in einem bestehenden PostgreSQL-Volume nicht. Stimme Änderungen mit den Datenbankrollen ab. Bewahre den bisherigen Fernet-Schlüssel für bestehende Daten auf. Ein Wechsel des Django-Signaturschlüssels kann Sitzungen ungültig machen.
+
 Der Wechsel von Django 5.2 auf 6.1 ist ein Hauptversionsupdate. Das mitgelieferte
 PostgreSQL 16 kann unverändert bleiben (Django 6.1 benötigt mindestens PostgreSQL 15).
 Vor dem Update ein [Backup](#backup-und-restore) erstellen und die bisherige

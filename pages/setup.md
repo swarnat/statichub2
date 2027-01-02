@@ -97,6 +97,10 @@ Erzeuge für `STATICHUB_SECRETS_KEY` einen Fernet-Schlüssel zur Verschlüsselun
 openssl rand -base64 32 | tr '+/' '-_'
 ```
 
+Standard und Slim prüfen bei jedem Start die Angaben. PostgreSQL lehnt leere, identische oder noch auf `change-me` gesetzte Passwörter vor der Initialisierung ab. Django prüft vor den Migrationen den Signaturschlüssel (mindestens 50 Zeichen, mindestens fünf verschiedene Zeichen, kein Präfix `django-insecure-`), das interne Token (kein Leerwert oder Platzhalter) und das Fernet-Format. Diese drei Werte müssen sich unterscheiden. Die Prüfung erkennt keine vorhersehbaren Werte, die die Formvorgaben erfüllen. Verwende deshalb die Zufallswerte aus den Befehlen oben.
+
+Bei einem Startfehler zeigt `docker compose logs postgres django` die Ursache. Beachte bei bestehenden Volumes die [Hinweise zum Update](betrieb.md#image-version).
+
 !!! danger "Vor dem ersten Start sichern"
     Bewahre eine geschützte Kopie der `.env` getrennt vom [Datenbank-Backup](betrieb.md#backup-und-restore) auf. Ohne den ursprünglichen Fernet-Schlüssel kannst du gespeicherte Secrets nicht mehr lesen. PostgreSQL übernimmt die Passwörter nur beim ersten Start mit leerem Datenvolume.
 
