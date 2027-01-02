@@ -3,7 +3,7 @@
 import json
 import threading
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, ClassVar
@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class FakeLogLynx(BaseHTTPRequestHandler):
     seen: ClassVar[list[tuple[str, dict[str, list[str]]]]] = []
+    bodies: ClassVar[list[dict[str, Any]]] = []
     mode: ClassVar[str] = "ok"
 
     def log_message(self, *_a: Any) -> None:
@@ -63,12 +64,40 @@ class FakeLogLynx(BaseHTTPRequestHandler):
                 {"hour": "kaputt", "requests": 99},
                 "kein objekt",
             ]
+        elif parts.path.endswith("/stats/top/countries"):
+            body = [
+                {"country": "DE", "country_name": "", "hits": 1000, "unique_visitors": 40},
+                {"country": "CH", "hits": 200, "unique_visitors": 10, "ip": "x"},
+                {"country": "<b>", "hits": 5},
+            ]
         elif parts.path.endswith("/stats/top/paths"):
             body = self._top_paths(parse_qs(parts.query))
         else:
             self.send_error(404)
             return
         self._send(json.dumps(body).encode())
+
+    def do_POST(self) -> None:
+        parts = urlsplit(self.path)
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.seen.append((parts.path, parse_qs(parts.query)))
+        self.bodies.append(body)
+        if self.mode == "wrongtype":
+            self._send(b'{"periods": [1]}')
+            return
+        self._send(json.dumps({"periods": [self._period(p) for p in body["periods"]]}).encode())
+
+    def _period(self, period: dict[str, str]) -> dict[str, Any]:
+        """Ein Zugriff je Tag, wie LogLynx gröber zusammengefasst bei langen Abschnitten."""
+        start, end = (datetime.fromisoformat(period[key]) for key in ("start", "end"))
+        days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        form = "%Y-%m-%dT%H:00:00Z" if len(days) <= 30 else "%Y-%m"
+        return {
+            "summary": {"total_requests": len(days), "unique_visitors": 1, "success_rate": 100},
+            "timeline": [{"hour": day.strftime(form), "requests": 1} for day in days],
+            "top_countries": [{"country": "AT", "hits": 1, "unique_visitors": 1}],
+            "top_paths": [{"path": "/", "hits": 9}, {"path": "/a.css", "hits": 3}],
+        }
 
     def _top_paths(self, query: dict[str, list[str]]) -> list[Any]:
         pages = [{"path": f"/seite-{i}/", "hits": 100 - i, "ip": "x"} for i in range(15)]
@@ -103,6 +132,7 @@ class FakeLogLynx(BaseHTTPRequestHandler):
 def loglynx(settings: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[ThreadingHTTPServer]:
     monkeypatch.setattr(services, "_now", lambda: NOW)
     FakeLogLynx.seen = []
+    FakeLogLynx.bodies = []
     FakeLogLynx.mode = "ok"
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeLogLynx)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -164,6 +194,7 @@ def test_stats_are_cleaned_bucketed_and_filtered_by_server(
     assert sorted(paths) == [
         "/api/v1/stats/summary",
         "/api/v1/stats/timeline",
+        "/api/v1/stats/top/countries",
         "/api/v1/stats/top/paths",
         "/api/v1/stats/top/paths",
         "/api/v1/stats/top/paths",
@@ -176,6 +207,8 @@ def test_stats_are_cleaned_bucketed_and_filtered_by_server(
             assert query == {**expected, "status": query["status"], "limit": query["limit"]} | {
                 "by_status": ["true"]
             }
+        elif path.endswith("/top/countries"):
+            assert query == {**expected, "limit": ["300"]}
         else:
             assert query == expected
     assert sorted(status_queries) == [(["200"], ["500"]), (["404"], ["10"]), (["5xx"], ["10"])]
@@ -228,6 +261,8 @@ def test_browser_input_cannot_choose_hosts_paths_or_filters(
             assert query["status"] in (["200"], ["404"], ["5xx"])
             assert query["by_status"] == ["true"]
             allowed |= {"limit", "status", "by_status"}
+        if path.endswith("/top/countries"):
+            allowed |= {"limit"}
         assert set(query) == allowed
     assert "geheim.example.de" not in response.content.decode()
 
@@ -430,3 +465,104 @@ def test_stats_tab_renders_error_lists(loglynx: Any, viewer: Any, domain: Domain
 )
 def test_status_matches(code: Any, status: str, ok: bool) -> None:
     assert client._status_matches(code, status) is ok
+
+
+def test_requests_per_country(loglynx: Any, domain: Domain, viewer: Any) -> None:
+    result = services.domain_stats(viewer, domain, "7d")
+    assert [(r["name"], r["hits"], r["visitors"]) for r in result.countries] == [
+        ("Deutschland", 1000, 40),
+        ("Schweiz", 200, 10),
+        ("Nicht zugeordnet", 34, None),
+    ]
+    assert sum(r["share"] for r in result.countries) == pytest.approx(100)
+    html = login(viewer).get(f"/domains/{domain.uuid}/stats/").content.decode()
+    assert "Deutschland" in html
+    assert "81,0 %" in html
+    assert "IP Geolocation by DB-IP" in html
+
+
+def test_without_geoip_there_is_no_country_list(
+    loglynx: Any, domain: Domain, viewer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(client, "top_countries", lambda *_a: [])
+    assert services.domain_stats(viewer, domain, "7d").countries == []
+    html = login(viewer).get(f"/domains/{domain.uuid}/stats/").content.decode()
+    assert "kein Land erfasst" in html
+
+
+@pytest.mark.parametrize(
+    ("days", "periods", "unit", "bars"),
+    [(1, 2, "Stunde", 24), (30, 2, "Tag", 30), (31, 3, "Tag", 31), (90, 4, "Tag", 90)],
+)
+def test_custom_range(
+    loglynx: Any, domain: Domain, viewer: Any, days: int, periods: int, unit: str, bars: int
+) -> None:
+    end = date(2026, 11, 20)
+    period = services.DateRange(end - timedelta(days=days - 1), end)
+    result = services.domain_stats(viewer, domain, period)
+    assert (result.status, result.unit, len(result.timeline)) == ("ok", unit, bars)
+    assert sum(row["requests"] for row in result.timeline) == days
+    assert result.summary["total_requests"] == days
+    assert result.top_pages == [{"path": "/", "hits": 9}]
+    assert result.top_files == [{"path": "/a.css", "hits": 3}]
+    ((path, query),) = FakeLogLynx.seen
+    assert path == "/api/v1/stats/compare"
+    assert query == {"service": ["shop.example.de"], "service_type": ["host"]}
+    (body,) = FakeLogLynx.bodies
+    assert len(body["periods"]) == periods
+    assert body["periods"][0]["end"] == "2026-11-20T23:59:59.999000+00:00"
+    services.domain_stats(viewer, domain, period)
+    assert len(FakeLogLynx.seen) == 1  # aus dem Cache
+
+
+def test_long_range_is_monthly(loglynx: Any, domain: Domain, viewer: Any) -> None:
+    period = services.DateRange(date(2026, 8, 15), date(2026, 11, 20))
+    result = services.domain_stats(viewer, domain, period)
+    assert result.unit == "Monat"
+    assert [(r["label"], r["requests"]) for r in result.timeline] == [
+        ("08.2026", 17),
+        ("09.2026", 30),
+        ("10.2026", 31),
+        ("11.2026", 20),
+    ]
+
+
+def test_custom_range_in_the_portal(loglynx: Any, domain: Domain, viewer: Any) -> None:
+    url = f"/domains/{domain.uuid}/stats/"
+    chosen = {"start": "2026-11-01", "end": "2026-11-20", "service": "fremd.example.de"}
+    html = login(viewer).get(url, chosen).content.decode()
+    assert "01.11.2026 bis 20.11.2026, Zeiten in UTC" in html
+    assert 'value="2026-11-01"' in html
+    assert "Österreich" in html
+    assert "50 häufigsten Adressen" in html
+    assert 'aria-current="page">7 Tage' not in html
+    assert FakeLogLynx.seen[0][1]["service"] == ["shop.example.de"]
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "message"),
+    [
+        ("2026-11-20", "2026-11-01", "Das Ende liegt vor dem Anfang."),
+        ("2026-11-20", "2026-12-03", "Auswählbar ist 03.12.2025 bis 02.12.2026."),
+        ("2025-12-02", "2026-11-20", "Auswählbar ist"),
+        ("gestern", "2026-11-20", "msg-error"),
+        ("", "2026-11-20", "msg-error"),
+    ],
+)
+def test_invalid_range_shows_the_default(
+    loglynx: Any, domain: Domain, viewer: Any, start: str, end: str, message: str
+) -> None:
+    response = login(viewer).get(f"/domains/{domain.uuid}/stats/", {"start": start, "end": end})
+    html = response.content.decode()
+    assert message in html
+    assert "stattdessen die letzten 7 Tage" in html
+    assert not FakeLogLynx.bodies
+
+
+def test_range_with_unexpected_answer_is_unavailable(
+    loglynx: Any, domain: Domain, viewer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    period = services.DateRange(date(2026, 11, 1), date(2026, 11, 2))
+    for mode in ("wrongtype",):
+        monkeypatch.setattr(FakeLogLynx, "mode", mode)
+        assert services.domain_stats(viewer, domain, period).status == "unavailable"

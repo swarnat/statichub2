@@ -439,6 +439,17 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 - [x] Standard und Slim prüfen Datenbankpasswörter vor der Initialisierung sowie Django-Schlüssel, internes Token und Fernet-Schlüssel vor Migrationen. Negative Tests und zufällige Testzugänge für Compose ergänzt.
 - [x] PostgreSQL und Mailpit im lokalen Compose-Projekt nur an die Loopback-Adresse binden.
 - [x] Erststart mit Platzhaltern und generierten Werten im isolierten PostgreSQL-Testprojekt sowie Django-Deployment-Check mit Testwerten geprüft.
+
+## Passwortschutz und genauere Statistik
+
+- [x] Live-Domain mit selbst gewähltem Benutzernamen und Passwort schützen, auf Master und Knoten. Hinweis im Portal, wenn Caddy die Einstellung nicht übernimmt
+- [x] Statistik nach Ländern mit der freien Datenbank von DB-IP und eigener Zeitraum bis 365 Tage, mit echtem LogLynx geprüft
+- [x] Werkzeuge aus der CI und abgemeldete eigene Browser nicht mitzählen
+- [x] Machbarkeit geprüft: IP-Sperre nach Aufruf von `/wp-admin/` mit dem Standard-Caddy über eine Datei je IP-Adresse
+- [ ] Entscheidung zur IP-Sperre, danach Umsetzung samt Ausnahmen, Ablauf nach 30 Minuten und Verteilung auf Knoten
+- [ ] Statusfilter und mehr als 50 Adressen für eigene Zeiträume, braucht eine Erweiterung im LogLynx-Fork
+- [ ] Praktische Abnahme durch Stefan
+
 ## Hugo-Projekte bauen und ChurchTools abfragen
 
 ### Teil 1 – Hugo-Projekte veröffentlichen

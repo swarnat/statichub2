@@ -96,7 +96,7 @@ fetch() {
     local ip
     ip=$(address "$1")
     docker run --rm --network "$id" -v "$tmp/certs:/c:ro" --entrypoint curl curlimages/curl:latest \
-        -sS --max-time 10 --cacert /c/root.pem --resolve "$host:443:$ip" -w '\n%{http_code}' "https://$host$2" "${@:3}"
+        -sS -A "Mozilla/5.0" --max-time 10 --cacert /c/root.pem --resolve "$host:443:$ip" -w '\n%{http_code}' "https://$host$2" "${@:3}"
 }
 wait_for() {
     local expected=$1
@@ -172,8 +172,26 @@ print(*sorted(f\"{r['path']}={r['hits']}\" for r in rows if r['path'].startswith
 wait_for "http.log.access" master exec -T django cat /var/log/statichub/nodes.log
 master up -d loglynx
 for i in 1 2 3; do fetch a "/zahl-$i" >/dev/null; done
+fetch a /zahl-werkzeug -A curl/8 >/dev/null  # zählt nicht
 fetch b /zahl-4 >/dev/null
 wait_for "/zahl-1=1 /zahl-2=1 /zahl-3=1 /zahl-4=1" visits
+
+echo "== Passwortschutz gilt auf den Knoten, auch für Formulare"
+shell "
+from apps.domains.models import Domain
+domain = Domain.objects.get()
+domain.access_enabled, domain.access_username = True, 'kunde'
+domain.set_access_password('1')
+domain.save()"
+for name in a b; do
+    wait_for "401" fetch "$name" /
+    fetch "$name" / -u kunde:falsch | grep -q 401
+    fetch "$name" / -u kunde:1 | grep -q "Stand zwei"
+done
+form a offen | grep -q 401
+fetch a /api/unbekannt -u kunde:1 | grep -q not_found
+shell "from apps.domains.models import Domain; Domain.objects.update(access_enabled=False)"
+for name in a b; do wait_for "Stand zwei" fetch "$name" /; done
 
 echo "== Ausfall des Masters, auch mit Neustart eines Knotens"
 master stop caddy django node-sync postgres

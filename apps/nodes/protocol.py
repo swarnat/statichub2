@@ -7,15 +7,16 @@ import hashlib
 import json
 import re
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any, get_origin, get_type_hints
 
 from django.core.exceptions import ValidationError
 
+from apps.domains.access import is_password_hash, is_username
 from apps.domains.hostnames import normalize_hostname
 
-# 2: Prüfregeln der Formulare, 3: Statistik
-VERSION = 3
+# 2: Prüfregeln der Formulare, 3: Statistik, 4: Passwortschutz
+VERSION = 4
 NODE_HEADER = "X-StaticHub-Node"
 # Revision, die der Knoten gerade ausliefert. Funktionen nutzen deren Konfiguration.
 REVISION_HEADER = "X-StaticHub-Revision"
@@ -64,6 +65,9 @@ class Site:
     certificate: str = ""
     forms: tuple[Form, ...] = ()
     statistics: bool = False
+    # Beide leer: Die Website ist ohne Anmeldung erreichbar.
+    username: str = ""
+    password_hash: str = field(default="", repr=False)
 
 
 def encode(sites: list[Site]) -> bytes:
@@ -133,6 +137,9 @@ def _site(raw: Any) -> Site:
         or published != bool(site.artifact)
         or (published and not (is_uuid(site.revision) and is_hash(site.artifact)))
         or (site.certificate and not is_hash(site.certificate))
+        or bool(site.username) != bool(site.password_hash)
+        or (site.username and not is_username(site.username))
+        or (site.password_hash and not is_password_hash(site.password_hash))
     ):
         raise ProtocolError(_INVALID)
     return site

@@ -6,6 +6,7 @@ importiert hat. Ablauf siehe `pages/statistik.md`. Ohne die Variable wird der Te
 """
 
 import os
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -38,6 +39,23 @@ def test_real_loglynx_returns_only_the_requested_host(db: None, settings: Any) -
     assert all(500 <= row["status"] < 600 for row in result.server_errors)
     if os.environ.get("STATICHUB_TEST_LOGLYNX_STATUS"):  # Image mit Statusfilter
         assert result.status_filter
+
+    today = services.today()
+    week = services.DateRange(today - timedelta(days=6), today)
+    ranged = services.domain_stats(admin, own, week)
+    assert ranged.status == "ok"
+    assert len(ranged.timeline) == 7
+    assert sum(row["requests"] for row in ranged.timeline) == ranged.summary["total_requests"]
+    assert ranged.summary["total_requests"] >= result.summary["total_requests"]
+    if os.environ.get("STATICHUB_TEST_LOGLYNX_GEOIP"):  # mit Länderdatenbank
+        assert sum(row["hits"] for row in ranged.countries) == ranged.summary["total_requests"]
+        assert ranged.countries[0]["name"] != "Nicht zugeordnet"
+    for days in (1, 45, 90, 200):  # stündlich, mehrere Abschnitte und monatsweise
+        period = services.DateRange(today - timedelta(days=days), today - timedelta(days=1))
+        longer = services.domain_stats(admin, own, period)
+        assert longer.status == "ok"
+        total = longer.summary["total_requests"]
+        assert sum(row["requests"] for row in longer.timeline) == total
 
     other = services.domain_stats(admin, foreign, "24h")
     assert other.status == "ok"

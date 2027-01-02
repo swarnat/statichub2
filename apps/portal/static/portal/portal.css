@@ -192,6 +192,12 @@ meter { width:100%; }
 .seg :is(a, button):hover { background:var(--bg-subtle); }
 .seg :is([aria-current=page], [aria-pressed=true]), .seg :is([aria-current=page], [aria-pressed=true]):hover { background:var(--primary); color:var(--on-dark); }
 .seg :focus-visible { outline-offset:-3px; }
+.range { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.range span { display:inline-flex; align-items:center; gap:8px; }
+.range label { margin:0; }
+.range input { width:auto; }
+table + .card-text { padding-top:16px; }
+.access legend { margin-bottom:8px; font-weight:600; }
 
 /* Aufklappen */
 summary { cursor:pointer; }

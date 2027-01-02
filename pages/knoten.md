@@ -82,6 +82,10 @@ Die Prüfadresse zeigt, dass Caddy auf dem Server antwortet. Ob eine bestimmte W
 
 Der Master kann zusätzlich selbst Websites ausliefern, wenn seine Adresse mit im DNS steht.
 
+## Passwortschutz
+
+Schützt du eine [Live-Website mit Passwort](portal.md#live-website-mit-passwort-schutzen), fragt auch jeder Knoten danach. Er übernimmt die Einstellung beim nächsten Abgleich und prüft sie auch ohne Master. Ist ein Knoten vom Master getrennt oder noch nicht aktualisiert, liefert er die Website bis dahin **ohne Anmeldung** aus. Prüfe deshalb unter **Knoten**, dass alle auf dem aktuellen Stand sind.
+
 ## Zertifikate
 
 Nur der Master bestellt Zertifikate für Produktionsdomains. Trifft die Prüfung von Let's Encrypt einen Knoten, leitet er sie über das VPN an den Master weiter. Danach übernehmen die Knoten Zertifikat und Schlüssel. Port 80 muss deshalb auf allen Servern im DNS der Domain offen sein.
@@ -119,7 +123,7 @@ docker compose exec forms ls /queue/entries
 | Fehler | Ein Teil des Abgleichs ist fehlgeschlagen. Der bisherige Stand bleibt online, der Knoten versucht es erneut |
 | nicht erreichbar | Seit mehr als 90 Sekunden kein Kontakt |
 
-**Updates:** Zuerst den Master aktualisieren, danach die Knoten nacheinander mit `docker compose pull && docker compose up -d`. Passen die Versionen nicht zusammen, behalten Knoten ihren Stand und melden das im Log.
+**Updates:** Zuerst den Master aktualisieren, danach die Knoten nacheinander mit `docker compose pull && docker compose up -d`. Passen die Versionen nicht zusammen, behalten Knoten ihren Stand und melden das im Log. Neue Veröffentlichungen und ein neuer Passwortschutz kommen erst nach dem Update der Knoten an.
 
 Ein Knoten aus der Zeit vor der Formular-Warteschlange braucht zusätzlich die aktuelle `docker-compose.yml`. Lade sie wie in Schritt 2 erneut. Mit der alten Datei antworten Formulare bei einem Ausfall weiter mit 503.
 

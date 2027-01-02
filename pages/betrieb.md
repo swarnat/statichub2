@@ -20,6 +20,7 @@ Alle Dienste laufen als Docker-Container auf einer VM (2 vCPU, 8 GB RAM), verwal
 | `hugo` | optional, baut hochgeladene [Hugo-Projekte](hugo.md) ohne Netzwerk (Profil `hugo`) |
 | `hugo-worker` | optional, verarbeitet Uploads, Datenabrufe und den täglichen Neubau dieser Projekte (Profil `hugo`) |
 | `purge` | löscht täglich alte Funktionsprotokolle und erledigte Mail-Jobs |
+| `geoip` | optional, lädt vor LogLynx die [Länderdatenbank](statistik.md#lander) und beendet sich (Profil `statistik`) |
 | `loglynx` | optional, liest das Access-Log, interne Statistik-API (Profil `statistik`) |
 
 Außer Caddy veröffentlicht kein Container einen Port. Browser, Hugo-Dienst und Editor-Runner sind vom Netzwerk getrennt. Die übrigen Dienste erreichen sich im internen Docker-Netz. Caddy liest die Release-Dateien nur lesend, Django und die Deployment-Dienste verwalten die Schreibzugriffe. Der Deployment-Worker nimmt nach einem Abbruch den ältesten offenen Auftrag wieder auf. Vor einer Wiederherstellung die Uploads pausieren und die Warteschlange leeren.
@@ -29,7 +30,7 @@ Außer Caddy veröffentlicht kein Container einen Port. Browser, Hugo-Dienst und
 | Was | Befehl | Wirkung |
 |---|---|---|
 | Neues Website-Deployment | nichts | Der Live-Zeiger wechselt atomar, kein Reload |
-| Domainliste oder Statistik-Schalter geändert | automatisch (`STATICHUB_CADDY_AUTO_SYNC`) oder `docker compose exec django python manage.py sync_caddy` | Konfiguration wird validiert, erst dann geladen |
+| Domainliste, Statistik-Schalter oder Passwortschutz geändert | automatisch (`STATICHUB_CADDY_AUTO_SYNC`) oder `docker compose exec django python manage.py sync_caddy` | Konfiguration wird validiert, erst dann geladen |
 | Django neu starten | `docker compose restart django` | laufende Requests werden im Rahmen des Timeouts abgeschlossen |
 | Worker neu starten | `docker compose restart review-worker function-worker` | SIGTERM beendet den laufenden Job zuerst (Wartezeit bis 5 Minuten). Hängende Review-Jobs werden neu eingereiht, hängende Mail-Jobs als „Ausgang unklar“ markiert |
 | Nach Anwendungsupdate | `docker compose pull django && docker compose up -d` | Migrationen laufen beim Start von `django` |
@@ -112,6 +113,7 @@ Alle Dienste schreiben Fehler in das Docker-Log. Die Zeile nennt Auftrag, Meldun
 | Review bleibt „Wartet“ | `docker compose logs --tail 100 review-worker` (Chromium ist im Image enthalten) |
 | Mails kommen nicht an | Mail-Jobs im Bereich „Funktionen“ ansehen: „Ausgang unklar“ nie blind wiederholen, erst im Mailserver nachsehen |
 | Endpunkt antwortet 503 | Fehlercode in der Antwort: `secret_missing`, `secret_disabled`, `secret_unreadable`, `function_misconfigured` |
+| Portal meldet „Caddy hat sie aber nicht übernommen“ | `docker compose logs --tail 50 django` zeigt die Ursache. Läuft Caddy, mit `docker compose exec django python manage.py sync_caddy` erneut laden |
 | Statistik fehlt | siehe [Statistik](statistik.md) |
 | Vorschau meldet `ERR_SSL_PROTOCOL_ERROR` | Caddy hat kein Zertifikat bestellt. `docker compose logs --tail 100 caddy` nach `ask` durchsuchen. Bei Status 400 oder 301 Image aktualisieren, bei 403 `STATICHUB_INTERNAL_TOKEN` prüfen und Django sowie Caddy neu erstellen, bei 404 ist die Adresse keiner Domain zugeordnet |
 | Browser warnt vor dem Zertifikat einer Website | Steht im Kopf der Domain **Zertifikat aus**, unter **Einstellungen** die [Anforderung wieder einschalten](caddy.md#website-vor-der-dns-umstellung-aufbauen). Sonst DNS-Eintrag und `docker compose logs --tail 100 caddy` prüfen |

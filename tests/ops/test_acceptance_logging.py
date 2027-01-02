@@ -24,9 +24,14 @@ pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker n
 LOG_DIR = "/var/log/statichub-test"
 
 
+def _headers(host: str, port: int, headers: dict[str, str] | None) -> dict[str, str]:
+    # Mit der Kennung von Python zählte der Zugriff nicht mit.
+    return {"Host": f"{host}:{port}", "User-Agent": "Mozilla/5.0", **(headers or {})}
+
+
 def _get(port: int, host: str, path: str = "/", headers: dict[str, str] | None = None) -> int:
     request = urllib.request.Request(
-        f"http://127.0.0.1:{port}{path}", headers={"Host": f"{host}:{port}", **(headers or {})}
+        f"http://127.0.0.1:{port}{path}", headers=_headers(host, port, headers)
     )
     try:
         with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310

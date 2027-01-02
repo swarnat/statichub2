@@ -314,23 +314,42 @@ services:
       - accesslog:/var/log/statichub
       - caddy-data:/data
 
+  # Lädt vor LogLynx die freie Länderdatenbank von DB-IP. Ein Fehler hält LogLynx nicht auf.
+  geoip:
+    image: swarnat/statichub:latest
+    profiles: ["statistik"]
+    user: "10001"
+    command: ["python", "-m", "apps.stats.geoip"]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - geoip:/var/lib/geoip
+
   # Optional: Zugriffsstatistik. In COMPOSE_PROFILES mit „statistik“ aktivieren.
   loglynx:
     # Eigenes Image mit Statusfilter für die Pfadlisten (siehe pages/statistik.md).
     image: ${STATICHUB_LOGLYNX_IMAGE:-swarnat/loglynx:latest}
     profiles: ["statistik"]
     restart: unless-stopped
+    depends_on:
+      geoip:
+        condition: service_completed_successfully
     environment:
       CADDY_LOG_PATH: /var/log/statichub/access.log
       LOG_AUTO_DISCOVER: "false"
       # Beim Standardwert 1000 gehen bei vielen neuen Zeilen Zugriffe verloren.
       BATCH_SIZE: "10000"
       DB_PATH: /app/data/loglynx.db
-      GEOIP_ENABLED: "false"
+      GEOIP_ENABLED: "true"
+      GEOIP_COUNTRY_DB: /var/lib/geoip/country.mmdb
       DB_RETENTION_DAYS: "365"
     volumes:
       - accesslog:/var/log/statichub:ro
       - loglynx-data:/app/data
+      - geoip:/var/lib/geoip:ro
 
 volumes:
   hugo-build-ipc:
@@ -345,3 +364,4 @@ volumes:
   caddy-data:
   accesslog:
   loglynx-data:
+  geoip:

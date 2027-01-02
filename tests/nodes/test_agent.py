@@ -376,7 +376,16 @@ def test_real_caddy_accepts_every_variant(tmp_path: Path) -> None:
     hosts = [f"{x}.example.de" for x in "abcd"]
     ids = [str(uuid.uuid4()) for _ in hosts]
     sites = [
-        Site(ids[0], hosts[0], ids[0], "a" * 64, "b" * 64, statistics=True),
+        Site(
+            ids[0],
+            hosts[0],
+            ids[0],
+            "a" * 64,
+            "b" * 64,
+            statistics=True,
+            username="kunde",
+            password_hash="$2b$10$" + "a" * 53,
+        ),
         Site(ids[1], hosts[1], ids[1], "a" * 64, "b" * 64),
         Site(ids[2], hosts[2], "", "", "b" * 64),
         Site(ids[3], hosts[3]),
@@ -394,6 +403,10 @@ def test_real_caddy_accepts_every_variant(tmp_path: Path) -> None:
     text = render(sites, layout, dict.fromkeys(hosts[:3], Path("/x/a.pem")), {ids[0]})
     assert text.count("https://d.example.de") == 0
     assert text.count("output file /tmp/access.log") == 1
+    protected = text.split("https://a.example.de {")[1].split("\n}\n")[0]
+    assert "basic_auth bcrypt a.example.de" in protected
+    assert protected.count("header_up -Authorization") == 2  # Master und Formulardienst
+    assert text.count("basic_auth") == 1
     (tmp_path / "Caddyfile").write_text(text)
     docker = ["docker", "run", "--rm", "-e", "STATICHUB_NODE_TOKEN=x", "-v", f"{tmp_path}:/x:ro"]
     validate = ["caddy", "validate", "--adapter", "caddyfile", "--config", "/x/Caddyfile"]

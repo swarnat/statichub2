@@ -4,7 +4,7 @@
     <header class="head">
       <div>
         <h1>Statistik</h1>
-      {% if stats.status == "ok" %}<p>Letzte {{ period_label }}, Zeiten in UTC</p>{% endif %}</div>
+      {% if stats.status == "ok" %}<p>{{ period_label }}, Zeiten in UTC</p>{% endif %}</div>
       {% if stats.status == "ok" %}
         <nav class="seg" aria-label="Zeitraum">
           {% for p, label in periods.items %}
@@ -17,6 +17,31 @@
       {% endif %}
     </header>
     {% include "portal/_messages.html" %}
+    {% if stats.status != "disabled" %}
+      <form method="get"
+            class="range"
+            action="{% url 'portal:stats' domain.uuid %}"
+            hx-get="{% url 'portal:stats' domain.uuid %}"
+            hx-target="#domain-content"
+            hx-push-url="true"
+            aria-label="Eigener Zeitraum">
+        <span>
+          <label for="{{ range_form.start.id_for_label }}">{{ range_form.start.label }}</label>
+          {{ range_form.start }}
+        </span>
+        <span>
+          <label for="{{ range_form.end.id_for_label }}">{{ range_form.end.label }}</label>
+          {{ range_form.end }}
+        </span>
+        <button type="submit" class="secondary">Anzeigen</button>
+      </form>
+      {% if range_form.errors %}
+        <div class="msg msg-error" role="alert">
+          {{ range_form.non_field_errors }}{{ range_form.start.errors }}{{ range_form.end.errors }}
+          <p>Gezeigt werden stattdessen die letzten {{ period_label|cut:"Letzte " }}.</p>
+        </div>
+      {% endif %}
+    {% endif %}
     {% if stats.status == "disabled" %}
       <output class="msg">
         Für diese Domain ist die Erfassung abgeschaltet. Ein Plattform-Admin kann sie unter „Einstellungen“ aktivieren.
@@ -27,7 +52,8 @@
         Die Statistik ist gerade nicht erreichbar. Alle anderen Funktionen des Portals sind davon nicht betroffen. Bitte später erneut versuchen.
       </output>
     {% else %}
-      <section class="card summary" aria-label="Zusammenfassung ({{ period }})">
+      <section class="card summary"
+               aria-label="Zusammenfassung ({{ period|default:period_label }})">
         <div class="summary-main">
           <p><span class="big">{{ stats.summary.total_requests|floatformat:"0g" }}</span> <span class="muted">Anfragen</span></p>
           {% if stats.summary.total_requests %}
@@ -66,7 +92,9 @@
         </dl>
       </section>
       <section class="card flush" aria-labelledby="verlauf">
-        <div class="card-head"><h2 id="verlauf">Anfragen je {% if period == "24h" %}Stunde{% else %}Tag{% endif %}</h2></div>
+        <div class="card-head">
+          <h2 id="verlauf">Anfragen je {{ stats.unit }}</h2>
+        </div>
         {% with chart=stats.chart %}
           {% if chart %}
             <figure class="chart">
@@ -74,7 +102,7 @@
                    role="img"
                    aria-labelledby="verlauf chart-desc"
                    focusable="false">
-                <desc id="chart-desc">Säulendiagramm der Anfragen je {% if period == "24h" %}Stunde{% else %}Tag{% endif %}, Höchstwert {{ chart.peak.label }}. Die Werte stehen auch in der Tabelle unter dem Diagramm.</desc>
+                <desc id="chart-desc">Säulendiagramm der Anfragen je {{ stats.unit }}, Höchstwert {{ chart.peak.label }}. Die Werte stehen auch in der Tabelle unter dem Diagramm.</desc>
                 <g class="chart-grid">
                 {% for t in chart.ticks %}
                   <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ t.y|stringformat:'.1f' }}" y2="{{ t.y|stringformat:'.1f' }}" />
@@ -99,7 +127,7 @@
                 {% endif %}
               </svg>
               <figcaption class="muted">
-                Anfragen je {% if period == "24h" %}Stunde{% else %}Tag{% endif %}, Zeiten in UTC. Mit der Maus über eine Säule fahren zeigt den genauen Wert.
+                Anfragen je {{ stats.unit }}, Zeiten in UTC. Mit der Maus über eine Säule fahren zeigt den genauen Wert.
               </figcaption>
             </figure>
           {% else %}
@@ -132,6 +160,28 @@
             </table>
           </div>
         </details>
+      </section>
+      <section class="card flush" aria-labelledby="countries">
+        <div class="card-head">
+          <h2 id="countries">Länder</h2>
+        </div>
+        {% if stats.countries %}
+          {% include "portal/tabs/_stats_countries.html" with rows=stats.countries|slice:":10" %}
+          {% if stats.countries|length > 10 %}
+            <details class="acc">
+              <summary>Weitere Länder</summary>
+              <div class="acc-body">
+                {% include "portal/tabs/_stats_countries.html" with rows=stats.countries|slice:"10:" %}
+              </div>
+            </details>
+          {% endif %}
+          <p class="muted card-text">
+            Das Land ergibt sich aus der IP-Adresse und ist eine Schätzung.
+            <a href="https://db-ip.com" rel="noopener noreferrer">IP Geolocation by DB-IP</a>
+          </p>
+        {% else %}
+          <p class="muted card-text">Für diesen Zeitraum ist kein Land erfasst.</p>
+        {% endif %}
       </section>
       <div class="cols-even">
         <section class="card flush" aria-labelledby="top-pages">
@@ -169,10 +219,31 @@
         <p class="muted">
           Seiten sind Adressen mit <code>/</code> am Ende, mit <code>.html</code> oder ohne Dateiendung. Alle anderen Adressen zählen als Dateien. Mitgezählt werden auch Aufrufe, die mit einem Fehler endeten.
         </p>
-        <output class="msg">
-          Die Listen „404-Fehler“ und „Serverfehler“ brauchen eine LogLynx-Version mit Statusfilter. Ein Plattform-Admin findet die Details in der Dokumentation unter „Statistik“.
-        </output>
+        {% if stats.custom %}
+          <p class="muted">
+            Bei einem eigenen Zeitraum wertet die Statistik die 50 häufigsten Adressen aus. Die Listen „404-Fehler“ und „Serverfehler“ gibt es nur für 24 Stunden, 7 und 30 Tage.
+          </p>
+        {% else %}
+          <output class="msg">
+            Die Listen „404-Fehler“ und „Serverfehler“ brauchen eine LogLynx-Version mit Statusfilter. Ein Plattform-Admin findet die Details in der Dokumentation unter „Statistik“.
+          </output>
+        {% endif %}
       {% endif %}
+      <section class="card" aria-labelledby="own-visits">
+        <h2 id="own-visits">Eigene Besuche</h2>
+        <p>
+          Zugriffe auf Portal, API und Vorschau zählen nie mit, ebenso Werkzeuge wie curl und ferngesteuerte Browser aus einer CI. Eigene Besuche auf {{ domain.hostname }} nimmst du je Browser aus:
+        </p>
+        <p class="range">
+          <a class="button secondary"
+             href="https://{{ domain.hostname }}{{ opt_out_path }}"
+             target="_blank"
+             rel="noopener noreferrer">Diesen Browser nicht zählen</a>
+          <a href="https://{{ domain.hostname }}{{ opt_in_path }}"
+             target="_blank"
+             rel="noopener noreferrer">Wieder zählen</a>
+        </p>
+      </section>
     {% endif %}
   </div>
 </div>

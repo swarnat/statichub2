@@ -24,6 +24,6 @@ def _sync_after_commit() -> None:
 
 @receiver([post_save, post_delete], sender=Domain)
 def domain_changed(sender: type[Domain], **_kwargs: Any) -> None:  # noqa: ARG001
-    """Nur Hostname und die beiden Schalter wirken auf Caddy, Deployments nicht."""
+    """Nur Hostname, Schalter und Passwortschutz wirken auf Caddy, Deployments nicht."""
     if settings.CADDY_AUTO_SYNC:
         transaction.on_commit(_sync_after_commit)

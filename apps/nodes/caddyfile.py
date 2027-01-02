@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from apps.ops.logformat import access_log
+from apps.ops.protection import STRIP_CREDENTIALS, basic_auth
 
 from .accesslog import CURRENT
 from .protocol import CLIENT_HEADER, NODE_HEADER, REVISION_HEADER, Site
@@ -112,7 +113,7 @@ def _forms(site: Site, layout: Layout) -> str:
 		reverse_proxy {layout.forms} {{
 			request_buffers 2MiB
 			lb_try_duration 10s
-			header_up {CLIENT_HEADER} {{remote_host}}
+			header_up {CLIENT_HEADER} {{remote_host}}{_strip(site)}
 		}}
 	}}
 """
@@ -135,17 +136,28 @@ def _log(site: Site, layout: Layout) -> str:
     return access_log(f"{layout.logs}/{CURRENT}", _LOG_OPTIONS)
 
 
+def _strip(site: Site) -> str:
+    return STRIP_CREDENTIALS if site.password_hash else ""
+
+
+def _access(site: Site) -> str:
+    if not site.password_hash:
+        return ""
+    return basic_auth(site.hostname, site.username, site.password_hash)
+
+
 def _https(site: Site, layout: Layout, pem: Path, *, ready: bool) -> str:
+    revision = f"{layout.release_root}/domains/{site.uuid}/revision"
     return f"""https://{site.hostname} {{
 	tls {pem} {pem}
-	encode zstd gzip
+{_access(site)}	encode zstd gzip
 	header X-Content-Type-Options nosniff
 {_forms(site, layout)}	handle /api/* {{
 		rewrite * /node/functions/{site.uuid}{{uri}}
 		reverse_proxy {layout.master}:{layout.port} {{
 			header_up {NODE_HEADER} {{$STATICHUB_NODE_TOKEN}}
 			header_up {CLIENT_HEADER} {{remote_host}}
-			header_up {REVISION_HEADER} {{file.{layout.release_root}/domains/{site.uuid}/revision}}
+			header_up {REVISION_HEADER} {{file.{revision}}}{_strip(site)}
 		}}
 	}}
 {_content(site, layout, ready=ready)}	handle_errors 502 503 504 {{

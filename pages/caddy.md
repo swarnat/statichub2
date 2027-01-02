@@ -10,7 +10,7 @@ docker compose exec django python manage.py sync_caddy --print   # Konfiguration
 docker compose exec django python manage.py sync_caddy           # schreiben, mit `caddy validate` prüfen, Caddy neu laden
 ```
 
-Eine ungültige Konfiguration wird nie geschrieben, der laufende Stand bleibt dann unverändert. Mit `STATICHUB_CADDY_AUTO_SYNC=true` übernimmt Django Änderungen an Domains selbst, sobald sie gespeichert sind. Ein normales Website-Deployment löst nie einen Reload aus: Caddy liefert `domains/<uuid>/live` aus, und nur dieser Zeiger wechselt.
+Eine ungültige Konfiguration wird nie geschrieben, der laufende Stand bleibt dann unverändert. Mit `STATICHUB_CADDY_AUTO_SYNC=true` übernimmt Django Änderungen an Domains selbst, sobald sie gespeichert sind. Schlägt das Laden fehl, meldet es das Portal beim Speichern der Einstellungen. Der nächste Aufruf von `sync_caddy` versucht es erneut. Ein normales Website-Deployment löst nie einen Reload aus: Caddy liefert `domains/<uuid>/live` aus, und nur dieser Zeiger wechselt.
 
 ## Vor der ersten Veröffentlichung
 
@@ -25,7 +25,7 @@ Ein Draft bleibt bis zur Freigabe privat. Mit der ersten Live-Schaltung ersetzt 
 | Admin-Host | Reverse Proxy zu Django, `/static/` direkt aus dem Dateisystem, `/internal/*` ist gesperrt |
 | API-Host | `POST /api/v1/deployments/` und `GET /api/v1/deployments/<uuid>/` über `deploy-api` (Slim über `django`), alles andere ergibt 404 |
 | `*.<preview-domain>` | Reverse Proxy zu Django, das Draft und Live-Stand passwortgeschützt ausliefert, `/internal/*` gesperrt |
-| je Produktionsdomain | statische Auslieferung aus `domains/<uuid>/live`, `/api/*` bei aktivierten Funktionen per Reverse Proxy zu Django mit der Domain-Kennung, sonst 404 |
+| je Produktionsdomain | optional [Passwortschutz](portal.md#live-website-mit-passwort-schutzen) vor allen Inhalten, statische Auslieferung aus `domains/<uuid>/live`, `/api/*` bei aktivierten Funktionen per Reverse Proxy zu Django mit der Domain-Kennung, sonst 404 |
 
 Der Browser für Screenshots läuft intern ohne eigene DNS-Adresse. Auf öffentlichen Vorschauadressen prüft Django die Basic-Auth-Zugangsdaten für den aktiven Draft und den Live-Stand.
 

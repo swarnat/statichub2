@@ -72,6 +72,8 @@ def _site(domain: Domain) -> Site:
         certificate=digest(pem) if pem else "",
         forms=tuple(deferrable_forms(revision.config_snapshot)) if revision else (),
         statistics=settings.FEATURES.statistics and domain.loglynx_enabled,
+        username=domain.access_username if domain.access_enabled else "",
+        password_hash=domain.access_password_hash if domain.access_enabled else "",
     )
 
 

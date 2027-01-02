@@ -66,7 +66,7 @@ Bleibe für alle weiteren Befehle in diesem Verzeichnis. Öffne `.env` in einem 
 Setze `COMPOSE_PROFILES` in `.env` ausdrücklich, auch bei leerer Liste. Verwende Kommas ohne Leerzeichen. Compose und Django lesen dieselbe Liste. Ein einmaliges `--profile` allein aktualisiert die Auswahl im Portal nicht.
 
 - **Standard** startet mit `COMPOSE_PROFILES=review,funktionen`. Das Profil `review` aktiviert den visuellen Vergleich und seine Freigabeprüfung. `funktionen` aktiviert Endpunkte, Mail-Worker, tägliche Bereinigung und Datenquellen. `hugo` baut hochgeladene [Hugo-Projekte](hugo.md) und reserviert dafür bis zu 2 GiB Arbeitsspeicher. Ergänze bei Bedarf auch `editor` oder `statistik`. Mit `COMPOSE_PROFILES=` bleiben fünf Dienste einschließlich separater API und Deployment-Worker.
-- **Slim** startet mit `COMPOSE_PROFILES=`. Nur `statistik` ergänzt einen Container für LogLynx. Slim ignoriert die Standardprofile für Browser, Editor, Hugo und Funktionen. `STATICHUB_WORKERS=deployment,purge` ist voreingestellt. Für Endpunkte, Formularversand und Datenquellen setze `STATICHUB_WORKERS=deployment,purge,functions`. Die Containerzahl bleibt gleich. Behalte `purge` für die tägliche Löschung alter Funktionsprotokolle und abgeschlossener Mail-Jobs bei.
+- **Slim** startet mit `COMPOSE_PROFILES=`. Nur `statistik` ergänzt LogLynx und den kurzlebigen Dienst `geoip`. Slim ignoriert die Standardprofile für Browser, Editor, Hugo und Funktionen. `STATICHUB_WORKERS=deployment,purge` ist voreingestellt. Für Endpunkte, Formularversand und Datenquellen setze `STATICHUB_WORKERS=deployment,purge,functions`. Die Containerzahl bleibt gleich. Behalte `purge` für die tägliche Löschung alter Funktionsprotokolle und abgeschlossener Mail-Jobs bei.
 - Für [Datenquellen](datenquellen.md) die erlaubten API-Hosts über `STATICHUB_HTTP_ALLOWED_HOSTS` eintragen, durch Kommas getrennt und ohne URL-Schema. Die Zeitplanung übernimmt der Deployment-Worker.
 
 Prüfe die Liste vor dem Start mit `docker compose config --services`. Das Portal blendet abgewählte Bereiche und Rechte aus. Ein ausgefallener Review-Worker hebt eine konfigurierte Freigabeprüfung nicht auf.
@@ -222,6 +222,7 @@ Alle Daten liegen in benannten Docker-Volumes (Projektname `statichub-prod`). Ei
 | `statichub-prod_caddy-data` | Zertifikate und ACME-Konto von Caddy |
 | `statichub-prod_accesslog` | Access-Log von Caddy, mit Auslieferungsknoten auch deren Zugriffe |
 | `statichub-prod_loglynx-data` | Statistik-Datenbank (nur mit Statistik) |
+| `statichub-prod_geoip` | Länderdatenbank, wird bei Bedarf neu geladen (nur mit Statistik) |
 
 ## Optional: Auslieferungsknoten
 
@@ -229,6 +230,6 @@ Weitere Server können die veröffentlichten Websites ausliefern, damit sie bei 
 
 ## Optional: Statistik
 
-Die Zugriffsstatistik läuft als zusätzlicher Container mit dem Image `swarnat/loglynx:latest` (LogLynx mit Statusfilter). Ein anderes Image setzt optional `STATICHUB_LOGLYNX_IMAGE` in `.env`. Siehe [Statistik](statistik.md).
+Die Zugriffsstatistik ergänzt den Dienst `geoip`, der beim Start die [Länderdatenbank](statistik.md#lander) lädt und sich beendet, und einen dauerhaften Container mit dem Image `swarnat/loglynx:latest` (LogLynx mit Statusfilter). Ein anderes Image setzt optional `STATICHUB_LOGLYNX_IMAGE` in `.env`. Siehe [Statistik](statistik.md).
 
 Ergänze `statistik` in `COMPOSE_PROFILES` gemäß [Profilwechsel](#variante-oder-profile-wechseln).
