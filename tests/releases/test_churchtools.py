@@ -335,6 +335,16 @@ def test_rejected_login_waits_for_a_new_secret(
     assert item.rejected_at is None
 
 
+def test_only_tokens_lose_surrounding_whitespace(
+    church: Church, domain: Domain, admin: User
+) -> None:
+    church.password = f" {PASSWORD} "
+    secret(admin, domain, CT_USER="erika", CT_PASSWORD=church.password)
+    secret(admin, domain, CHURCHTOOLS_TOKEN=f"{TOKEN}\n")
+    for auth in (LOGIN_AUTH, TOKEN_AUTH):
+        assert events(churchtools.fetch(source(domain, **auth)))
+
+
 def test_rejection_expires_after_a_day(
     church: Church, domain: Domain, admin: User, clock: Clock
 ) -> None:

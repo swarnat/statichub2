@@ -211,10 +211,12 @@ class Client:
         if not auth:
             return
         secrets = {
-            kind: read_secret(source.domain, Environment.PRODUCTION, name).strip()
+            kind: read_secret(source.domain, Environment.PRODUCTION, name)
             for kind, name in auth.items()
         }
-        if token := secrets.get("token_secret"):
+        if "token_secret" in secrets:
+            # Beim Kopieren gerät leicht ein Zeilenende mit. Passwörter bleiben unverändert.
+            token = secrets["token_secret"].strip()
             if not token.isascii() or not token.isprintable():
                 raise RejectedError("Das ChurchTools-Token enthält ungültige Zeichen.")
             self._login = {"Authorization": f"Login {token}"}

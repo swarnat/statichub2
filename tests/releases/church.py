@@ -79,6 +79,7 @@ class Church:
         self.status: dict[str, int] = {}
         self.redirects: dict[str, str] = {}
         self.login_status = "success"
+        self.password = PASSWORD
         self.requests: list[tuple[str, str, dict[str, str]]] = []
 
     def paths(self) -> list[str]:
@@ -153,7 +154,7 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self._special():
             return
-        if body["password"] != PASSWORD:
+        if body["password"] != self.church.password:
             self._reply(401, b'{"message": "falsch"}')
             return
         data = json.dumps({"data": {"status": self.church.login_status}}).encode()
