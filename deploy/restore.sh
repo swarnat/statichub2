@@ -21,8 +21,16 @@ if ! cmp -s "$SRC/keys-$STAMP.env" "$DIR/.env"; then
 fi
 
 compose up -d --wait postgres
-compose exec -T postgres pg_restore -U statichub_app -d statichub --clean --if-exists --no-owner \
-    < "$SRC/db-$STAMP.dump"
+# Erst vollständig lesen, dann in einer Transaktion ersetzen. Auch Tabellen einer neueren
+# Version verschwinden, und bei einem Fehler bleibt der bisherige Stand erhalten.
+compose exec -T postgres bash -euc '
+    work=$(mktemp -d)
+    trap "rm -rf $work" EXIT
+    cat > "$work/dump"
+    echo "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;" > "$work/sql"
+    pg_restore --no-owner -f - "$work/dump" >> "$work/sql"
+    psql -qX -1 -v ON_ERROR_STOP=1 -U statichub_app -d statichub -f "$work/sql" > /dev/null
+' < "$SRC/db-$STAMP.dump"
 
 compose run --rm --no-deps -T --entrypoint tar django -C /data -xf - < "$SRC/releases-$STAMP.tar"
 

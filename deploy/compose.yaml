@@ -2,11 +2,26 @@
 # Aufruf aus dem Repository-Wurzelverzeichnis: docker compose -f deploy/compose.yaml --env-file deploy/.env up -d
 name: statichub-prod
 
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "5"}
+
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+
 x-app: &app
+  <<: [*logging, *hardened]
   image: swarnat/statichub:latest
   env_file: .env
   restart: unless-stopped
+  init: true
+  pids_limit: 512
   environment: &app-env
+    # Steht in der .env, gehört aber nur PostgreSQL.
+    POSTGRES_PASSWORD: ""
     DATABASE_URL: postgres://statichub_app:${STATICHUB_DB_PASSWORD}@postgres:5432/statichub
     STATICHUB_RELEASE_ROOT: /data/releases
     STATICHUB_REVIEW_ROOT: /data/reviews
@@ -17,13 +32,17 @@ x-app: &app
     STATICHUB_UPSTREAM: django:8000
     STATICHUB_CADDY_BIN: /usr/local/bin/caddy
     STATICHUB_CADDY_CONFIG: /caddy-config/Caddyfile
-    STATICHUB_CADDY_ADMIN: caddy:2019
-    STATICHUB_CADDY_AUTO_SYNC: "true"
+    STATICHUB_CADDY_ADMIN: unix//run/caddy-admin/admin.sock
+    # Nur `django` hat Zugriff auf die Konfiguration von Caddy.
+    STATICHUB_CADDY_AUTO_SYNC: "false"
     STATICHUB_ACCESS_LOG: /var/log/statichub/access.log
     STATICHUB_LOGLYNX_URL: http://loglynx:8080/api/v1
 
 services:
   postgres:
+    <<: [*logging, *hardened]
+    # Für den Erststart und den Wechsel zum Benutzer postgres.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     image: postgres:16
     restart: unless-stopped
     environment:
@@ -61,12 +80,18 @@ services:
 
   django:
     <<: *app
+    environment:
+      <<: *app-env
+      STATICHUB_CADDY_AUTO_SYNC: "true"
+    networks: [default, stats]
+    stop_grace_period: 45s
     entrypoint: ["/app/deploy/docker-entrypoint.sh"]
     command:
       - gunicorn
       - config.wsgi:application
       - --bind=0.0.0.0:8000
       - --workers=2
+      - --threads=4
       - --no-control-socket
       - --timeout=120
       - --graceful-timeout=30
@@ -78,6 +103,7 @@ services:
       - reviews:/data/reviews
       - static:/app/var/static
       - caddy-config:/caddy-config
+      - caddy-admin:/run/caddy-admin:ro
       - accesslog:/var/log/statichub
     healthcheck:
       test: ["CMD", "python", "-m", "deploy.healthcheck"]
@@ -88,7 +114,14 @@ services:
 
   deploy-api:
     <<: *app
-    command: ["gunicorn", "config.wsgi:application", "--bind=0.0.0.0:8000", "--workers=2", "--threads=2", "--timeout=120"]
+    command:
+      - gunicorn
+      - config.wsgi:application
+      - --bind=0.0.0.0:8000
+      - --workers=2
+      - --threads=2
+      - --no-control-socket
+      - --timeout=120
     depends_on:
       django:
         condition: service_healthy
@@ -97,10 +130,8 @@ services:
 
   deployment-worker:
     <<: *app
-    environment:
-      <<: *app-env
-      STATICHUB_CADDY_AUTO_SYNC: "false"
     command: ["python", "manage.py", "run_deployment_worker"]
+    stop_grace_period: 60s
     depends_on:
       django:
         condition: service_healthy
@@ -108,6 +139,7 @@ services:
       - releases:/data/releases
 
   hugo:
+    <<: *logging
     image: swarnat/statichub:latest
     profiles: [hugo]
     command: ["python", "-m", "apps.releases.hugo_service"]
@@ -134,10 +166,8 @@ services:
   hugo-worker:
     <<: *app
     profiles: [hugo]
-    environment:
-      <<: *app-env
-      STATICHUB_CADDY_AUTO_SYNC: "false"
     command: ["python", "manage.py", "run_hugo_worker"]
+    stop_grace_period: 300s
     depends_on:
       django:
         condition: service_healthy
@@ -148,6 +178,7 @@ services:
       - hugo-build-ipc:/hugo-build:ro
 
   browser:
+    <<: *logging
     profiles: [review, editor]
     image: swarnat/statichub:latest
     command: ["python", "-m", "apps.reviews.isolated"]
@@ -179,6 +210,9 @@ services:
       retries: 12
 
   review-worker:
+    <<: [*logging, *hardened]
+    init: true
+    pids_limit: 512
     profiles: [review]
     image: swarnat/statichub:latest
     restart: unless-stopped
@@ -209,6 +243,7 @@ services:
     stop_grace_period: 300s
 
   editor-runner:
+    <<: *logging
     image: swarnat/statichub:latest
     profiles: [editor]
     command: ["python", "-m", "apps.editor.runner"]
@@ -231,6 +266,7 @@ services:
       retries: 12
 
   editor-hugo:
+    <<: *logging
     image: swarnat/statichub:latest
     profiles: [editor]
     command: ["python", "-m", "apps.editor.hugo"]
@@ -258,6 +294,7 @@ services:
     <<: *app
     profiles: [editor]
     command: ["python", "manage.py", "run_editor_worker"]
+    stop_grace_period: 300s
     environment:
       <<: *app-env
       STATICHUB_RENDER_SOCKET: /render/render.sock
@@ -279,6 +316,7 @@ services:
     profiles: [funktionen]
     <<: *app
     command: ["python", "manage.py", "run_function_worker"]
+    stop_grace_period: 60s
     depends_on:
       django:
         condition: service_healthy
@@ -295,6 +333,13 @@ services:
         condition: service_healthy
 
   caddy:
+    <<: [*logging, *hardened]
+    # DAC_OVERRIDE: Das Log und die Zertifikate gehören je nach Alter verschiedenen Benutzern.
+    cap_add: [NET_BIND_SERVICE, DAC_OVERRIDE]
+    read_only: true
+    tmpfs:
+      - /config
+      - /tmp
     image: caddy:2
     restart: unless-stopped
     command: ["caddy", "run", "--config", "/caddy-config/Caddyfile", "--adapter", "caddyfile"]
@@ -313,9 +358,16 @@ services:
       - static:/app/var/static:ro
       - accesslog:/var/log/statichub
       - caddy-data:/data
+      - caddy-admin:/run/caddy-admin
+    # Nur zur Anzeige in `docker compose ps`, Docker startet deshalb nichts neu.
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "80"]
+      interval: 30s
+      timeout: 3s
 
   # Lädt vor LogLynx die freie Länderdatenbank von DB-IP. Ein Fehler hält LogLynx nicht auf.
   geoip:
+    <<: *logging
     image: swarnat/statichub:latest
     profiles: ["statistik"]
     user: "10001"
@@ -330,6 +382,12 @@ services:
 
   # Optional: Zugriffsstatistik. In COMPOSE_PROFILES mit „statistik“ aktivieren.
   loglynx:
+    <<: [*logging, *hardened]
+    cap_add: [DAC_OVERRIDE]
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks: [stats]
     # Eigenes Image mit Statusfilter für die Pfadlisten (siehe pages/statistik.md).
     image: ${STATICHUB_LOGLYNX_IMAGE:-swarnat/loglynx:latest}
     profiles: ["statistik"]
@@ -351,7 +409,14 @@ services:
       - loglynx-data:/app/data
       - geoip:/var/lib/geoip:ro
 
+networks:
+  default:
+  # LogLynx verarbeitet fremde Eingaben und erreicht weder Datenbank noch Caddy oder Internet.
+  stats:
+    internal: true
+
 volumes:
+  caddy-admin:
   hugo-build-ipc:
   hugo-ipc:
   editor-ipc:

@@ -23,7 +23,7 @@ Alle Dienste laufen als Docker-Container auf einer VM (2 vCPU, 8 GB RAM), verwal
 | `geoip` | optional, lädt vor LogLynx die [Länderdatenbank](statistik.md#lander) und beendet sich (Profil `statistik`) |
 | `loglynx` | optional, liest das Access-Log, interne Statistik-API (Profil `statistik`) |
 
-Außer Caddy veröffentlicht kein Container einen Port. Browser, Hugo-Dienst und Editor-Runner sind vom Netzwerk getrennt. Die übrigen Dienste erreichen sich im internen Docker-Netz. Caddy liest die Release-Dateien nur lesend, Django und die Deployment-Dienste verwalten die Schreibzugriffe. Der Deployment-Worker nimmt nach einem Abbruch den ältesten offenen Auftrag wieder auf. Bricht derselbe Auftrag dreimal ab, zum Beispiel aus Speichermangel, gilt er als fehlgeschlagen und der nächste ist an der Reihe. Reste abgebrochener Uploads löscht er nach einem Tag. Vor einer Wiederherstellung die Uploads pausieren und die Warteschlange leeren.
+Außer Caddy veröffentlicht kein Container einen Port. Browser, Hugo-Dienst und Editor-Runner sind vom Netzwerk getrennt. Die übrigen Dienste erreichen sich im internen Docker-Netz. LogLynx hat ein eigenes Netz ohne Internetzugang und erreicht darin nur Django. Die Steuerung von Caddy läuft über einen Socket, den nur `django` und `caddy` teilen. Kein Dienst kann zusätzliche Systemrechte erlangen, und nur `postgres` bekommt das Passwort des Datenbank-Administrators. Caddy liest die Release-Dateien nur lesend, Django und die Deployment-Dienste verwalten die Schreibzugriffe. Der Deployment-Worker nimmt nach einem Abbruch den ältesten offenen Auftrag wieder auf. Bricht derselbe Auftrag dreimal ab, zum Beispiel aus Speichermangel, gilt er als fehlgeschlagen und der nächste ist an der Reihe. Reste abgebrochener Uploads löscht er nach einem Tag. Vor einer Wiederherstellung die Uploads pausieren und die Warteschlange leeren.
 
 ## Neustart
 
@@ -32,12 +32,16 @@ Außer Caddy veröffentlicht kein Container einen Port. Browser, Hugo-Dienst und
 | Neues Website-Deployment | nichts | Der Live-Zeiger wechselt atomar, kein Reload |
 | Domainliste, Statistik-Schalter oder Passwortschutz geändert | automatisch (`STATICHUB_CADDY_AUTO_SYNC`) oder `docker compose exec django python manage.py sync_caddy` | Konfiguration wird validiert, erst dann geladen |
 | Django neu starten | `docker compose restart django` | laufende Requests werden im Rahmen des Timeouts abgeschlossen |
-| Worker neu starten | `docker compose restart review-worker function-worker` | SIGTERM beendet den laufenden Job zuerst (Wartezeit bis 5 Minuten). Hängende Review-Jobs werden neu eingereiht, hängende Mail-Jobs als „Ausgang unklar“ markiert |
+| Worker neu starten | `docker compose restart review-worker function-worker` | Der laufende Job wird zuerst fertig. Docker wartet darauf bis zu 5 Minuten, bei Uploads und E-Mails eine Minute. Hängende Review-Jobs werden neu eingereiht, hängende Mail-Jobs als „Ausgang unklar“ markiert |
 | Nach Anwendungsupdate | `docker compose pull django && docker compose up -d` | Migrationen laufen beim Start von `django` |
 | Nach einem Absturz | `docker compose exec django python manage.py reconcile_releases` | gleicht Datenbank und Live-Zeiger an |
 | Anmeldung nach Fehlversuchen gesperrt | `docker compose exec django python manage.py unlock_logins` | hebt die [Pause von 15 Minuten](portal.md#anmeldung-und-sichtbarkeit) für alle auf |
 
 Die Container starten nach einem Neustart der VM von selbst (`restart: unless-stopped`). Die Reihenfolge regeln die Abhängigkeiten: PostgreSQL, Django, Worker und Caddy.
+
+## Logs und Speicherplatz
+
+Docker behält je Container höchstens 50 MB Log (fünf Dateien mit 10 MB). Ältere Zeilen entfallen, ebenso das Log eines Containers, den ein Update neu erstellt. Brauchst du Logs länger, leite sie an ein eigenes System weiter. Der Docker-Dienst kann dafür auf einen anderen Logtreiber eingestellt sein. Die Compose-Dateien setzen trotzdem `json-file`, passe dann den Abschnitt `x-logging` an.
 
 ## Image-Version
 
@@ -83,7 +87,9 @@ Die Datenbank wird vor den Dateien gesichert. Artefakte sind unveränderlich und
 3. ```bash
    ./restore.sh /backup/statichub <Zeit>
    ```
-   Das Skript prüft die Prüfsummen und dass `.env` zum Backup passt, startet nur PostgreSQL, spielt Datenbank und Dateien zurück, führt die Migrationen und die Übernahme älterer globaler Artefakte pro Domain aus, gleicht Live-Zeiger an (`reconcile_releases`) und prüft den Zusammenhang.
+   Das Skript prüft die Prüfsummen und dass `.env` zum Backup passt, startet nur PostgreSQL, ersetzt die Datenbank in einem Schritt, spielt die Dateien zurück, führt die Migrationen und die Übernahme älterer globaler Artefakte pro Domain aus, gleicht Live-Zeiger an (`reconcile_releases`) und prüft den Zusammenhang. Scheitert das Ersetzen der Datenbank, bleibt ihr bisheriger Inhalt erhalten.
+
+    Das klappt auch nach einem missglückten Update, wenn die Datenbank schon Tabellen der neueren Version enthält. Trage vorher wieder die Image-Version ein, zu der das Backup gehört, und verwende die damalige Compose-Datei.
 4. Dienste starten: `docker compose up -d`.
 
 ### Restore prüfen

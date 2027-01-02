@@ -6,6 +6,7 @@ from typing import Any
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
+from apps.core.stopping import StopSignal
 from apps.releases import hugo
 from apps.releases.jobs import run_next
 from apps.releases.refresh import run_due, run_night
@@ -21,7 +22,8 @@ class Command(BaseCommand):
     help = "Baut Hugo-Projekte, getrennt von den übrigen Deployments."
 
     def handle(self, *_args: Any, **_options: Any) -> None:
-        while True:
+        stop = StopSignal()
+        while not stop:
             close_old_connections()
             if not step():
                 time.sleep(1)

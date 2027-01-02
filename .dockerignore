@@ -16,3 +16,8 @@ js-coverage/
 .github
 **/caddy-dns.token
 renderer.coverage
+# Dateien aus backup.sh
+**/keys-*.env
+**/db-*.dump
+**/releases-*.tar
+**/SHA256SUMS-*

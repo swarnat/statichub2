@@ -6,7 +6,9 @@ Produktionsdomains zeigen auf `domains/<uuid>/live`. Ein normales Deployment
 ihr Passwortschutz geändert werden.
 """
 
+import contextlib
 import fcntl
+import json
 import logging
 import os
 
@@ -17,12 +19,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from django.conf import settings
+from django.utils.crypto import salted_hmac
 
 from apps.domains.models import Domain
 from apps.nodes.caddyfile import HEALTH_PATH
 
 from .logformat import access_log
 from .protection import STRIP_CREDENTIALS, basic_auth
+from .proxy import BODY_LIMIT, admin_api
 
 logger = logging.getLogger(__name__)
 _TIMEOUT = 60
@@ -47,6 +51,26 @@ def _addr(host: str, opts: RenderOptions) -> str:
     return f"http://{host}" + (f":{opts.http_port}" if opts.http_port else "")  # NOSONAR
 
 
+def ask_token() -> str:
+    """Eigenes Token nur für die TLS-Freigabe, denn Caddy schreibt die Adresse ins Fehlerlog."""
+    if not settings.INTERNAL_TOKEN:
+        return ""
+    return salted_hmac(
+        "statichub.tls.ask", "", secret=settings.INTERNAL_TOKEN, algorithm="sha256"
+    ).hexdigest()
+
+
+def _to_django(extra: str = "") -> str:
+    """Weiterleitung mit gesammeltem Request, siehe `BODY_LIMIT`."""
+    return f"""		request_body {{
+			max_size {BODY_LIMIT}
+		}}
+		reverse_proxy {settings.DJANGO_UPSTREAM} {{
+			request_buffers {BODY_LIMIT}
+{extra}		}}
+"""
+
+
 def _global(opts: RenderOptions) -> str:
     lines = ["{"]
     if opts.https:
@@ -59,34 +83,47 @@ def _global(opts: RenderOptions) -> str:
         if settings.PREVIEW_TLS_MODE == "on_demand":
             lines += [
                 "\ton_demand_tls {",
-                f"\t\task http://{settings.DJANGO_UPSTREAM}/internal/tls/ask?token={{$STATICHUB_INTERNAL_TOKEN}}",
+                f"\t\task http://{settings.DJANGO_UPSTREAM}/internal/tls/ask?token={ask_token()}",
                 "\t}",
             ]
         if settings.CADDY_ADMIN:
-            # Nur im internen Container-Netz erreichbar, es wird nie ein Port veröffentlicht.
-            lines += [
-                "\tadmin 0.0.0.0:2019 {",
-                f"\t\torigins {settings.CADDY_ADMIN} localhost:2019",
-                "\t}",
-            ]
+            lines.append(admin_api(settings.CADDY_ADMIN))
     else:
         lines += ["\tauto_https off", "\tadmin off"]
     lines.append("}")
     return "\n".join(lines)
 
 
+# Als `handle`, denn Caddy wertet ein einzelnes `respond` erst nach allen `handle`-Blöcken aus.
+_NO_INTERNAL = """	@internal path /internal /internal/*
+	handle @internal {
+		respond 404
+	}
+"""
+
+
 def _admin_block(opts: RenderOptions) -> str:
+    editor = ""
+    if settings.FEATURES.editor:
+        # Medien sind größer. Django weist Aufrufe ohne Sitzung vor dem Lesen ab.
+        editor = f"""	@upload path /domains/*/editor/*
+	handle @upload {{
+		request_body {{
+			max_size {settings.EDITOR_MEDIA_TOTAL_BYTES + 1024 * 1024}
+		}}
+		reverse_proxy {settings.DJANGO_UPSTREAM} {{
+			request_buffers {BODY_LIMIT}
+		}}
+	}}
+"""
     return f"""{_addr(settings.ADMIN_HOST, opts)} {{
 	encode zstd gzip
-	@internal path /internal/*
-	respond @internal 404
-	handle_path /static/* {{
+{_NO_INTERNAL}	handle_path /static/* {{
 		root * {settings.CADDY_STATIC_ROOT}
 		file_server
 	}}
-	handle {{
-		reverse_proxy {settings.DJANGO_UPSTREAM}
-	}}
+{editor}	handle {{
+{_to_django()}	}}
 }}"""
 
 
@@ -149,9 +186,8 @@ def _preview_block(opts: RenderOptions) -> str:
     addr = _addr("*." + settings.PREVIEW_BASE_DOMAIN, opts)
     return f"""{addr} {{
 {tls}	encode zstd gzip
-	@internal path /internal/*
-	respond @internal 404
-	reverse_proxy {settings.DJANGO_UPSTREAM}
+{_NO_INTERNAL}	handle {{
+{_to_django()}	}}
 }}"""
 
 
@@ -174,6 +210,7 @@ def _node_block(opts: RenderOptions) -> str:
 	handle_path /node/functions/* {{
 		rewrite * /internal/node-functions{{uri}}
 		reverse_proxy {settings.DJANGO_UPSTREAM} {{
+			request_buffers {BODY_LIMIT}
 			header_up Host {settings.ADMIN_HOST}
 			header_up X-Forwarded-Proto https
 			header_up X-Forwarded-For {{header.X-StaticHub-Client}}
@@ -222,14 +259,14 @@ def _production_block(domain: Domain, opts: RenderOptions) -> str:
 	}
 """
     if settings.FEATURES.functions:
-        functions = f"""	handle /api/* {{
-		rewrite * /internal/functions{{uri}}
-		reverse_proxy {settings.DJANGO_UPSTREAM} {{
-			header_up X-StaticHub-Domain {domain.uuid}{STRIP_CREDENTIALS if access else ""}
+        strip = STRIP_CREDENTIALS if access else ""
+        headers = f"""			header_up X-StaticHub-Domain {domain.uuid}{strip}
 			header_up X-StaticHub-Internal {{$STATICHUB_INTERNAL_TOKEN}}
 			header_up Host {settings.ADMIN_HOST}
-		}}
-	}}
+"""
+        functions = f"""	handle /api/* {{
+		rewrite * /internal/functions{{uri}}
+{_to_django(headers)}	}}
 """
     log = ""
     if settings.FEATURES.statistics and domain.loglynx_enabled:
@@ -281,6 +318,14 @@ def _caddy_cmd(*args: str) -> list[str]:
     return [settings.CADDY_BIN, *args]
 
 
+def _reason(output: str) -> str:
+    """Die Fehlermeldung aus der letzten Zeile, sonst das Ende der gesamten Ausgabe."""
+    text = output.strip()
+    with contextlib.suppress(ValueError, KeyError, TypeError, IndexError):
+        text = str(json.loads(text.splitlines()[-1])["msg"])
+    return text[-800:]
+
+
 def _run(cmd: list[str]) -> None:
     env = {**os.environ, "STATICHUB_INTERNAL_TOKEN": settings.INTERNAL_TOKEN or "unset"}
     # validate provisioniert Provider lokal. Nur der Caddy-Server erhält den echten Wert.
@@ -303,7 +348,7 @@ def _run(cmd: list[str]) -> None:
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise CaddyError(f"Caddy konnte nicht aufgerufen werden: {exc}") from exc
     if result.returncode != 0:
-        raise CaddyError((result.stderr or result.stdout).strip()[-800:])
+        raise CaddyError(_reason(result.stderr or result.stdout))
 
 
 def validate(config_text: str) -> None:
@@ -366,7 +411,7 @@ def _sync(target: Path, *, reload: bool) -> bool:
         return False
     if settings.CADDY_BIN:
         validate(text)
-    if reload and settings.CADDY_BIN:
+    if settings.CADDY_BIN:
         pending.touch()
     write_atomic(text, target)
     if reload and settings.CADDY_BIN:

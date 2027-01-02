@@ -65,9 +65,9 @@ YAML
 # Eindeutige Namen, denn im gemeinsamen Testnetz heißen die Dienste aller Knoten gleich.
 cat > "$tmp/node-test.yaml" <<YAML
 services:
-  agent: {environment: {STATICHUB_NODE_INTERVAL: "1", STATICHUB_CADDY_ADMIN: "edge:2019", STATICHUB_FORMS_UPSTREAM: "own-forms:8000"}, networks: [default, vpn]}
+  agent: {environment: {STATICHUB_NODE_INTERVAL: "1", STATICHUB_FORMS_UPSTREAM: "own-forms:8000"}, networks: [default, vpn]}
   forms: {networks: {default: {aliases: [own-forms]}, vpn: {}}}
-  caddy: {networks: {default: {aliases: [edge]}, vpn: {}}}
+  caddy: {networks: {default: {}, vpn: {}}}
 networks:
   vpn: {external: true, name: "$id"}
 YAML

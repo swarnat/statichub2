@@ -61,6 +61,53 @@ def test_profiles_and_shared_storage() -> None:
         assert geoip["image"] == stack["services"]["django"]["image"]
 
 
+STACKS = ["compose.yaml", "compose.slim.yaml", "compose.node.yaml", "compose.nodes.yaml"]
+
+
+@pytest.mark.parametrize("name", STACKS)
+def test_every_service_is_hardened(name: str) -> None:
+    stack = yaml.safe_load((ROOT / "deploy" / name).read_text())
+    for service, config in stack["services"].items():
+        if "image" not in config:
+            continue  # Nur Ergänzungen zu einem Dienst der Hauptdatei
+        assert config["cap_drop"] == ["ALL"], service
+        assert "no-new-privileges:true" in config["security_opt"], service
+        assert config["logging"]["options"]["max-size"], service
+        if "env_file" in config:
+            assert config["environment"]["POSTGRES_PASSWORD"] == "", service
+
+
+@pytest.mark.parametrize("name", ["compose.yaml", "compose.slim.yaml", "compose.node.yaml"])
+def test_only_the_config_writer_reaches_the_admin_socket(name: str) -> None:
+    services = yaml.safe_load((ROOT / "deploy" / name).read_text())["services"]
+    mounts = {
+        service: volume
+        for service, config in services.items()
+        for volume in config.get("volumes", [])
+        if volume.startswith("caddy-admin:")
+    }
+    writer = "agent" if name == "compose.node.yaml" else "django"
+    folder = "/run/caddy-admin"
+    assert mounts == {writer: f"caddy-admin:{folder}:ro", "caddy": f"caddy-admin:{folder}"}
+    assert services[writer]["environment"]["STATICHUB_CADDY_ADMIN"] == f"unix/{folder}/admin.sock"
+    syncing = [
+        service
+        for service, config in services.items()
+        if isinstance(config.get("environment"), dict)
+        and config["environment"].get("STATICHUB_CADDY_AUTO_SYNC") == "true"
+    ]
+    assert syncing == ([] if writer == "agent" else ["django"])
+
+
+def test_loglynx_shares_a_network_only_with_django() -> None:
+    for name in ("compose.yaml", "compose.slim.yaml"):
+        stack = yaml.safe_load((ROOT / "deploy" / name).read_text())
+        assert stack["networks"]["stats"] == {"internal": True}
+        members = [s for s, c in stack["services"].items() if "stats" in c.get("networks", [])]
+        assert members == ["django", "loglynx"]
+        assert stack["services"]["loglynx"]["networks"] == ["stats"]
+
+
 def test_node_stacks_match_the_code() -> None:
     base = yaml.safe_load((ROOT / "deploy/compose.yaml").read_text())
     slim = yaml.safe_load((ROOT / "deploy/compose.slim.yaml").read_text())
@@ -83,6 +130,7 @@ def test_node_stacks_match_the_code() -> None:
         "STATICHUB_MASTER",
         "STATICHUB_NODE_TOKEN",
         "STATICHUB_FORMS_UPSTREAM",
+        "STATICHUB_CADDY_ADMIN",
     }
     # Der Agent liest das Access-Log nur, sein Lesestand liegt im eigenen Volume.
     assert "node-logs:/logs:ro" in node["services"]["agent"]["volumes"]

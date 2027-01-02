@@ -5,6 +5,7 @@ from pathlib import Path
 
 from apps.ops.logformat import access_log
 from apps.ops.protection import STRIP_CREDENTIALS, basic_auth
+from apps.ops.proxy import BODY_LIMIT, admin_api
 
 from .accesslog import CURRENT
 from .protocol import CLIENT_HEADER, NODE_HEADER, REVISION_HEADER, Site
@@ -41,9 +42,7 @@ def _global(layout: Layout) -> str:
     # gilt für jeden Host, denn sie kann vor dem Abgleich einer neuen Domain eintreffen.
     return f"""{{
 	auto_https off
-	admin 0.0.0.0:2019 {{
-		origins {layout.admin} localhost:2019
-	}}
+{admin_api(layout.admin)}
 }}
 
 http:// {{
@@ -111,7 +110,7 @@ def _forms(site: Site, layout: Layout) -> str:
 	handle @forms {{
 		rewrite * /{site.uuid}{{uri}}
 		reverse_proxy {layout.forms} {{
-			request_buffers 2MiB
+			request_buffers {BODY_LIMIT}
 			lb_try_duration 10s
 			header_up {CLIENT_HEADER} {{remote_host}}{_strip(site)}
 		}}

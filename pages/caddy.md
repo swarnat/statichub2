@@ -22,10 +22,12 @@ Ein Draft bleibt bis zur Freigabe privat. Mit der ersten Live-Schaltung ersetzt 
 
 | Host | Verhalten |
 |---|---|
-| Admin-Host | Reverse Proxy zu Django, `/static/` direkt aus dem Dateisystem, `/internal/*` ist gesperrt |
+| Admin-Host | Reverse Proxy zu Django, `/static/` direkt aus dem Dateisystem, `/internal/*` ist gesperrt. Requests bis 2 MB, Medien für den KI-Editor bis zum dortigen Limit |
 | API-Host | `POST /api/v1/deployments/` und `GET /api/v1/deployments/<uuid>/` über `deploy-api` (Slim über `django`), alles andere ergibt 404 |
-| `*.<preview-domain>` | Reverse Proxy zu Django, das Draft und Live-Stand passwortgeschützt ausliefert, `/internal/*` gesperrt |
+| `*.<preview-domain>` | Reverse Proxy zu Django, das Draft und Live-Stand passwortgeschützt ausliefert, `/internal/*` gesperrt, Requests bis 2 MB |
 | je Produktionsdomain | optional [Passwortschutz](portal.md#live-website-mit-passwort-schutzen) vor allen Inhalten, statische Auslieferung aus `domains/<uuid>/live`, `/api/*` bei aktivierten Funktionen per Reverse Proxy zu Django mit der Domain-Kennung, sonst 404 |
+
+Caddy nimmt Formulare und Funktionsaufrufe erst vollständig an und gibt sie dann an Django weiter. So können langsame oder absichtlich hängende Verbindungen das Portal nicht blockieren.
 
 Der Browser für Screenshots läuft intern ohne eigene DNS-Adresse. Auf öffentlichen Vorschauadressen prüft Django die Basic-Auth-Zugangsdaten für den aktiven Draft und den Live-Stand.
 
@@ -44,7 +46,7 @@ Neue Produktionsdomains müssen vor der Auslieferung im Portal registriert sein,
 - **Produktionsdomains:** Caddy holt die Zertifikate automatisch (ACME), sobald die Domain in der Konfiguration steht. Dafür müssen Port 80 und 443 erreichbar und der DNS-Eintrag gesetzt sein.
 - **Domain zeigt noch auf einen anderen Server:** Schalte die Anforderung für diese Domain aus, siehe [Website vor der DNS-Umstellung aufbauen](#website-vor-der-dns-umstellung-aufbauen).
 - **Mit Auslieferungsknoten:** Der Master bestellt die Zertifikate der Produktionsdomains ausschließlich über HTTP-01 und verteilt sie. Siehe [Auslieferungsknoten](knoten.md#zertifikate).
-- **Preview-Hosts:** Standardmäßig nutzt Caddy On-Demand-TLS. Vor jeder Zertifikatsanfrage fragt Caddy den internen Endpunkt `/internal/tls/ask`. Django antwortet nur für registrierte Hosts mit 200, für alles andere mit 404. Der Endpunkt verlangt zusätzlich das Token aus `STATICHUB_INTERNAL_TOKEN` und ist öffentlich über Caddy nicht erreichbar. Caddy fragt direkt bei `STATICHUB_UPSTREAM` (im Compose-Betrieb `django:8000`) per HTTP an. Django erlaubt diesen Host deshalb automatisch und leitet diese eine Abfrage nicht auf HTTPS um.
+- **Preview-Hosts:** Standardmäßig nutzt Caddy On-Demand-TLS. Vor jeder Zertifikatsanfrage fragt Caddy den internen Endpunkt `/internal/tls/ask`. Django antwortet nur für registrierte Hosts mit 200, für alles andere mit 404. Der Endpunkt verlangt zusätzlich ein Token, das StaticHub aus `STATICHUB_INTERNAL_TOKEN` ableitet, und ist öffentlich über Caddy nicht erreichbar. Caddy fragt direkt bei `STATICHUB_UPSTREAM` (im Compose-Betrieb `django:8000`) per HTTP an. Django erlaubt diesen Host deshalb automatisch und leitet diese eine Abfrage nicht auf HTTPS um.
 - **Wildcard für Vorschauen:** Mit dem optionalen DNS-Modus verwaltet Caddy ein Zertifikat für alle direkten Subdomains der Vorschau. Die Konfiguration der anderen Websites bleibt unverändert. Unbekannte Vorschauadressen werden weiterhin von Django abgewiesen.
 
 ### Website vor der DNS-Umstellung aufbauen
@@ -140,7 +142,7 @@ Die Zugangsdaten separat sichern. Es ist nicht Teil von `backup.sh`. Nach einem 
 | `STATICHUB_BASE_DOMAIN`, `STATICHUB_ADMIN_HOST`, `STATICHUB_API_HOST`, `STATICHUB_PREVIEW_DOMAIN` | [Hostnamen und DNS-Beispiele](setup.md#hostnamen-und-dns) |
 | `STATICHUB_INTERNAL_TOKEN` | Geheimnis für den internen TLS-Endpunkt (Django und Caddy lesen denselben Wert) |
 | `STATICHUB_CADDY_BIN` | Pfad zu `caddy` im Django-Container, aktiviert Prüfung und Reload (im Compose gesetzt) |
-| `STATICHUB_CADDY_ADMIN` | Adresse der Caddy-Admin-Schnittstelle (`caddy:2019`). Django lädt Caddy darüber im internen Docker-Netz neu, der Port wird nie veröffentlicht |
+| `STATICHUB_CADDY_ADMIN` | Adresse der Caddy-Admin-Schnittstelle, in den Compose-Dateien der Socket `unix//run/caddy-admin/admin.sock`. Nur `django` und `caddy` haben das Volume dafür. Ältere Compose-Dateien mit `caddy:2019` funktionieren weiter, dann ist die Schnittstelle aber für alle Container im Docker-Netz offen |
 | `STATICHUB_CADDY_CONFIG` | Zieldatei der erzeugten Caddyfile |
 | `STATICHUB_CADDY_AUTO_SYNC` | Konfiguration bei Domain-Änderungen automatisch übernehmen |
 | `STATICHUB_RELEASE_ROOT`, `STATICHUB_CADDY_RELEASE_ROOT` | Release-Speicher aus Sicht von Django und von Caddy |

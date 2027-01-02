@@ -1,8 +1,19 @@
 # Auslieferungsknoten auf einem eigenen Host. Siehe pages/knoten.md.
 name: statichub-node
 
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "5"}
+
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+
 services:
   agent:
+    <<: *logging
     image: swarnat/statichub:slim
     command: ["python", "-m", "apps.nodes.agent"]
     restart: unless-stopped
@@ -18,11 +29,13 @@ services:
       STATICHUB_MASTER: ${STATICHUB_MASTER:?VPN-Adresse des Masters fehlt}
       STATICHUB_NODE_TOKEN: ${STATICHUB_NODE_TOKEN:?Token des Knotens fehlt}
       STATICHUB_FORMS_UPSTREAM: forms:8000
+      STATICHUB_CADDY_ADMIN: unix//run/caddy-admin/admin.sock
     volumes:
       - node-data:/node
       - node-queue:/queue
       - node-logs:/logs:ro
       - caddy-config:/caddy-config
+      - caddy-admin:/run/caddy-admin:ro
     # Gesund, sobald der erste Abgleich eine Konfiguration geschrieben hat.
     healthcheck:
       test: ["CMD", "test", "-f", "/caddy-config/Caddyfile"]
@@ -34,6 +47,7 @@ services:
   # Reicht Formulare an den Master weiter und puffert sie nur bei dessen Ausfall. Eigener
   # Dienst, weil er Eingaben von Besuchern verarbeitet und keine Zertifikate lesen darf.
   forms:
+    <<: *logging
     image: swarnat/statichub:slim
     command:
       - gunicorn
@@ -61,6 +75,13 @@ services:
       - node-queue:/queue
 
   caddy:
+    <<: [*logging, *hardened]
+    # DAC_OVERRIDE: Das Log und die Zertifikate gehören je nach Alter verschiedenen Benutzern.
+    cap_add: [NET_BIND_SERVICE, DAC_OVERRIDE]
+    read_only: true
+    tmpfs:
+      - /config
+      - /tmp
     image: caddy:2
     restart: unless-stopped
     command: ["caddy", "run", "--config", "/caddy-config/Caddyfile", "--adapter", "caddyfile"]
@@ -78,8 +99,15 @@ services:
       - caddy-config:/caddy-config:ro
       - node-logs:/logs
       - caddy-data:/data
+      - caddy-admin:/run/caddy-admin
+    # Nur zur Anzeige in `docker compose ps`, Docker startet deshalb nichts neu.
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "80"]
+      interval: 30s
+      timeout: 3s
 
 volumes:
+  caddy-admin:
   node-data:
   node-queue:
   node-logs:

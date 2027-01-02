@@ -16,3 +16,8 @@ mutants/
 caddy-dns.token
 renderer.coverage
 /js-coverage/
+# Dateien aus backup.sh
+keys-*.env
+db-*.dump
+releases-*.tar
+SHA256SUMS-*
