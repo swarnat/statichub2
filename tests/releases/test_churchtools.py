@@ -185,6 +185,20 @@ def test_login_alone_publishes_nothing_internal(
     assert [p["title"] for p in posts(values)] == ["Gebetswoche"]
 
 
+def test_members_only_posts_of_public_groups_stay_private(
+    church: Church, domain: Domain, admin: User
+) -> None:
+    secret(admin, domain, CHURCHTOOLS_TOKEN=TOKEN)
+    church.posts += [post(8, title="Nur Mitglieder", visibility="group_intern")]
+    values = churchtools.fetch(source(domain, **TOKEN_AUTH))
+    assert [p["title"] for p in posts(values)] == ["Gebetswoche"]
+    values = churchtools.fetch(source(domain, **TOKEN_AUTH, internal={"groups": [5]}))
+    assert len(posts(values)) == 2
+    del church.posts[1]["visibility"]
+    with pytest.raises(ReleaseError, match="Sichtbarkeit"):
+        churchtools.fetch(source(domain, **TOKEN_AUTH))
+
+
 @pytest.mark.parametrize(
     ("internal", "message"),
     [({"calendars": [42, 77]}, r"Interne Kalender \[77\]"), ({"groups": [99]}, "groups/99")],

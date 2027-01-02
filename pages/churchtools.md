@@ -3,7 +3,7 @@
 Die Quelle `churchtools.v1` holt Termine, Beiträge und Bilder aus ChurchTools in ein [Hugo-Projekt](hugo.md). StaticHub baut die Website nach jeder Änderung neu. Besucher sprechen nie mit ChurchTools, und bei einem Ausfall bleibt die letzte Fassung online.
 
 !!! warning "Alles aus dieser Quelle wird öffentlich"
-    Ohne weitere Angabe erscheint nur, was ChurchTools selbst öffentlich zeigt: öffentliche Kalender, Termine ohne die Markierung „intern“ und Beiträge öffentlicher Gruppen. Das gilt auch, wenn das angemeldete Konto mehr sehen darf. Interne Inhalte erscheinen nur, wenn du ihre Nummer unter `internal` einträgst.
+    Ohne weitere Angabe erscheint nur, was ChurchTools selbst öffentlich zeigt: öffentliche Kalender, Termine ohne die Markierung „intern“ und Beiträge öffentlicher Gruppen, die nicht nur für deren Mitglieder bestimmt sind. Das gilt auch, wenn das angemeldete Konto mehr sehen darf. Interne Inhalte erscheinen nur, wenn du ihre Nummer unter `internal` einträgst.
 
 ## Einrichten
 
@@ -31,7 +31,7 @@ Die Quelle `churchtools.v1` holt Termine, Beiträge und Bilder aus ChurchTools i
 | `auth` | Entfällt für rein öffentliche Inhalte. Sonst `{ "token_secret": "CHURCHTOOLS_TOKEN" }` oder `{ "username_secret": "…", "password_secret": "…" }`. Eingetragen werden nur die **Namen** der Secrets |
 | `months` | Termine ab Beginn des laufenden Monats, 1 bis 24, Standard 4 |
 | `posts` | Höchstzahl abgerufener Beiträge, 1 bis 100, Standard 50 |
-| `internal` | `{ "calendars": [42], "groups": [5] }` veröffentlicht diese internen Kalender und Gruppen. Erfordert `auth` |
+| `internal` | `{ "calendars": [42], "groups": [5] }` veröffentlicht diese internen Kalender und Gruppen. Bei einer Gruppe erscheinen dann **alle** ihre Beiträge, auch die nur für Mitglieder. Erfordert `auth` |
 | `calendars` | Je Kalendernummer `category`, `location` und `color` (Hex-Farbe). Ohne `category` gilt der Name des Kalenders |
 | `lists` | Weitere Dateien mit ausgewählten Terminen. `title` sucht Teiltexte, `calendars` Nummern. Alle Regeln einer Liste gelten zusammen |
 | `files` | Andere Dateinamen für `events` und `posts`. Standard sind `termine` und `neuigkeiten` |

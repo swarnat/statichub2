@@ -54,6 +54,7 @@ def post(number: int = 7, **values: Any) -> dict[str, Any]:
         "title": "Gebetswoche",
         "content": "Jeden Abend",
         "groupVisibility": "public",
+        "visibility": "group_visible",
         "group": {"domainIdentifier": "5"},
         "publishedDate": "2026-12-20T09:00:00Z",
         "expirationDate": None,

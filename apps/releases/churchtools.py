@@ -449,6 +449,13 @@ def _check_groups(client: Client, groups: list[int]) -> None:
             raise ConnectorError(f"Die interne Gruppe {number} ist für das Konto nicht sichtbar.")
 
 
+def _is_public(post: Json) -> bool:
+    """Die Gruppe ist öffentlich und der Beitrag nicht nur für deren Mitglieder bestimmt."""
+    if "visibility" not in post or "groupVisibility" not in post:
+        raise ConnectorError("ChurchTools nennt die Sichtbarkeit eines Beitrags nicht.")
+    return bool(post["groupVisibility"] == "public" and post["visibility"] == "group_visible")
+
+
 def _posts(client: Client, config: Json, pictures: Pictures) -> list[Json]:
     groups = config.get("internal", {}).get("groups", [])
     _check_groups(client, groups)
@@ -461,7 +468,7 @@ def _posts(client: Client, config: Json, pictures: Pictures) -> list[Json]:
         listed = str((post.get("group") or {}).get("domainIdentifier")) in internal
         name = title(_text(post.get("title")))
         expires = _text(post.get("expirationDate"))
-        if (post["groupVisibility"] != "public" and not listed) or post["isBanned"] or not name:
+        if (not _is_public(post) and not listed) or post["isBanned"] or not name:
             continue
         if expires and _moment(expires) < now:
             continue
