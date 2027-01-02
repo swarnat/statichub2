@@ -48,14 +48,15 @@ def test_huge_headers_are_rejected_before_reading_them(tmp_path: Path, attack: s
     for name in ("upload", "stream"):
         (tmp_path / name).mkdir()
     limits = Limits(files=10, file_bytes=_MIB, total_bytes=_MIB)
+    compressed, stream = packed.read_bytes(), io.BytesIO(ATTACKS[attack])
     tracemalloc.start()
     try:
         with pytest.raises(InvalidArchiveError):
             extract_archive(packed, tmp_path / "upload")
         with pytest.raises(InvalidArchiveError):
-            extract_stream(io.BytesIO(ATTACKS[attack]), tmp_path / "stream", limits)
+            extract_stream(stream, tmp_path / "stream", limits)
         with pytest.raises(tarfile.TarError):
-            unpack(packed.read_bytes(), {}, _MIB)
+            unpack(compressed, {}, _MIB)
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()

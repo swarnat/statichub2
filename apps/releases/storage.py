@@ -30,6 +30,7 @@ from .errors import InsufficientStorageError
 
 logger = logging.getLogger(__name__)
 _HASH = re.compile(r"^[0-9a-f]{64}$")
+_STAGING = ".staging"
 _STAGING_MAX_AGE = 24 * 3600
 
 
@@ -38,7 +39,7 @@ def root() -> Path:
 
 
 def ensure_layout() -> None:
-    for name in ("artifacts", "domains", ".staging"):
+    for name in ("artifacts", "domains", _STAGING):
         (root() / name).mkdir(parents=True, exist_ok=True)
 
 
@@ -71,7 +72,7 @@ def check_free_space(incoming_bytes: int = 0) -> None:
 def staging_dir() -> Iterator[Path]:
     """Privates Arbeitsverzeichnis, wird immer aufgeräumt."""
     ensure_layout()
-    path = root() / ".staging" / uuid.uuid4().hex
+    path = root() / _STAGING / uuid.uuid4().hex
     path.mkdir(mode=0o700)
     try:
         yield path
@@ -83,7 +84,7 @@ def purge_staging() -> int:
     """Entfernt Arbeitsverzeichnisse abgebrochener Prozesse. Laufende sind nie so alt."""
     limit = time.time() - _STAGING_MAX_AGE
     count = 0
-    for path in (root() / ".staging").glob("*"):
+    for path in (root() / _STAGING).glob("*"):
         try:
             if path.is_symlink() or path.stat().st_mtime >= limit:
                 continue

@@ -83,7 +83,7 @@ def requeue_stale_jobs() -> int:
     limit = timezone.now() - timedelta(seconds=settings.REVIEW_STALE_AFTER_SECONDS)
     stale = ReviewJob.objects.filter(status=ReviewJob.Status.RUNNING, heartbeat_at__lt=limit)
     given_up = stale.filter(crashes__gte=MAX_CRASHES - 1)
-    for job_id in list(given_up.values_list("pk", flat=True)):
+    for job_id in given_up.values_list("pk", flat=True):
         message = f"Der Worker wurde {MAX_CRASHES}-mal ohne Fortschritt abgebrochen."
         if given_up.filter(pk=job_id).update(
             status=ReviewJob.Status.FAILED,
