@@ -123,6 +123,8 @@ class DeploymentJob(models.Model):
     meta = models.JSONField()
     mode = models.CharField(max_length=16)
     state = models.CharField(max_length=20, default="queued", db_index=True)
+    # Leer für den Deployment-Worker, `hugo` nach der Übergabe an den Hugo-Worker.
+    queue = models.CharField(max_length=12, blank=True, default="")
     result = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -137,6 +139,9 @@ class DataSchedule(models.Model):
     paused = models.BooleanField(default=False)
     generation = models.UUIDField(default=uuid.uuid4)
     lease_until = models.DateTimeField(null=True)
+    # Täglicher Neubau, nur solange ein Hugo-Projekt live ist.
+    rebuild_at = models.DateTimeField(null=True, db_index=True)
+    rebuild_error = models.CharField(max_length=500, blank=True, default="")
 
     def __str__(self) -> str:
         return str(self.domain)

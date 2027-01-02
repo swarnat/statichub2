@@ -2,7 +2,7 @@
 
 Datenquellen erfordern das [Profil](setup.md#dienste-auswahlen) `funktionen` oder in Slim den Worker `functions`. Andernfalls pausieren geplante Abrufe und Uploads mit Datenquellen werden abgelehnt.
 
-StaticHub kann etwa die nächsten Gottesdienste aus einer Kalender-API in HTML einfügen. Die fertigen Seiten liefert Caddy auch bei einem Ausfall der API aus. Die Seite braucht dafür kein JavaScript. Bei jedem Abruf liefert die API die kommenden Termine in der gewünschten Reihenfolge. Das Verstreichen der Uhrzeit allein löst keine Änderung aus.
+StaticHub kann etwa die nächsten Gottesdienste aus einer Kalender-API in HTML einfügen. Die fertigen Seiten liefert Caddy auch bei einem Ausfall der API aus. Die Seite braucht dafür kein JavaScript. Bei jedem Abruf liefert die API die kommenden Termine in der gewünschten Reihenfolge. Das Verstreichen der Uhrzeit allein löst keine Änderung aus. Ausnahme sind [Hugo-Projekte](hugo.md), die StaticHub zusätzlich jede Nacht baut. Dort gelten Einrichtung und Freigabe wie hier beschrieben, nur Manifest und Ablage der Daten unterscheiden sich.
 
 ## Eine Quelle einrichten
 
@@ -55,7 +55,7 @@ Zahlen als JSON-Zahlen liefern. Fehlende Schlüssel und falsche Vergleichstypen 
 
 ## Aktualisierungen kontrollieren
 
-Der Deployment-Worker prüft fällige Quellen der Live-Revision. Er kombiniert die neuen Werte mit den letzten gültigen Werten der anderen Quellen. Nur geänderte Daten führen zum Rendern des gesamten Projekts. Nur eine geänderte Ausgabe erzeugt eine neue Revision.
+Der Deployment-Worker prüft fällige Quellen der Live-Revision, bei Hugo-Projekten der Hugo-Worker. Er kombiniert die neuen Werte mit den letzten gültigen Werten der anderen Quellen. Nur geänderte Daten führen zum Rendern des gesamten Projekts. Nur eine geänderte Ausgabe erzeugt eine neue Revision.
 
 Im Direktmodus geht diese Revision automatisch live. Im Freigabemodus entsteht normalerweise ein Draft. Ein vorhandener Draft behält Vorrang. Mit den Rechten für Funktionen und Freigabe kannst du **Reine Datenänderungen automatisch live schalten** aktivieren. Beim nächsten Abruf berücksichtigt StaticHub auch bereits als Draft gerenderte Daten, selbst wenn die API unverändert antwortet. Uploads und Änderungen über **Konfiguration übernehmen** bleiben freigabepflichtig. Prüfe einen bereits offenen Draft nach dem Wechsel der Vergleichsbasis erneut.
 

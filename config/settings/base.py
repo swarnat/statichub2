@@ -202,6 +202,7 @@ EDITOR_MEDIA_FILE_BYTES = env.int("STATICHUB_EDITOR_MEDIA_FILE_BYTES", default=2
 EDITOR_MEDIA_TOTAL_BYTES = env.int("STATICHUB_EDITOR_MEDIA_TOTAL_BYTES", default=100 * 1024 * 1024)
 EDITOR_SOCKET = env.str("STATICHUB_EDITOR_SOCKET", default="/ipc/editor.sock")
 HUGO_SOCKET = "/hugo/hugo.sock"
+HUGO_BUILD_SOCKET = "/hugo-build/hugo.sock"
 
 # Alles geht nach stderr und damit ins Docker-Log. Ohne diese Angaben meldet Django
 # Serverfehler bei DEBUG=False nur per E-Mail an ADMINS.

@@ -17,6 +17,7 @@ nav:
   - Deployment und Rollback: deployment.md
   - Templates beim Deployment: templates.md
   - Zeitgesteuerte Datenquellen: datenquellen.md
+  - Hugo-Projekte: hugo.md
   - CI/CD-Integrationen: ci.md
   - Freigabemodus und Vorschau: freigabe.md
   - Visueller Review: review.md

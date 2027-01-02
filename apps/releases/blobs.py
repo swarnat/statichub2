@@ -5,6 +5,7 @@ import hashlib
 import os
 import stat
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 from .errors import ReleaseError
@@ -29,14 +30,30 @@ def checksum(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def manifest(folder: Path) -> dict[str, tuple[int, str]]:
+class Checksums:
+    """Merkt sich Prüfsummen je Inode. Gleiche Dateien vieler Revisionen sind Hardlinks."""
+
+    def __init__(self) -> None:
+        self._known: dict[tuple[int, int, int, int], str] = {}
+
+    def __call__(self, path: Path) -> str:
+        info = path.lstat()
+        key = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+        if key not in self._known:
+            self._known[key] = checksum(path)
+        return self._known[key]
+
+
+def manifest(
+    folder: Path, digest: Callable[[Path], str] | None = None
+) -> dict[str, tuple[int, str]]:
     if not stat.S_ISDIR(folder.lstat().st_mode):
         raise ArtifactIntegrityError("Ungültiges Artefakt.")
     result = {}
     for path in folder.rglob("*"):
         info = path.lstat()
         if not stat.S_ISDIR(info.st_mode):
-            result[path.relative_to(folder).as_posix()] = (info.st_size, checksum(path))
+            result[path.relative_to(folder).as_posix()] = (info.st_size, (digest or checksum)(path))
     return result
 
 

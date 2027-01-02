@@ -433,3 +433,12 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 
 - [x] Zweite feste Adresse je Domain mit denselben Zugängen, Funktionen nur simuliert, im Portal unter „Vorschau und Freigabe“
 - [ ] Praktische Abnahme mit einer Domain, die noch auf einen anderen Server zeigt
+
+## Hugo-Projekte bauen und ChurchTools abfragen
+
+### Teil 1 – Hugo-Projekte veröffentlichen
+- [x] Upload mit `statichub.hugo.json` im eigenen netzlosen Container bauen, nur die Ausgabe veröffentlichen
+- [x] Eigene Warteschlange, damit andere Domains nicht auf einen Hugo-Bau warten
+- [x] Datenquellen schreiben nach `data/<name>.json`, täglicher Neubau nach Mitternacht für Ablaufdaten
+- [x] Bildcache je Domain, Originalarchive auf die letzten fünf Uploads begrenzen
+- [ ] Praktische Abnahme mit einem echten Hugo-Projekt auf einer Testdomain

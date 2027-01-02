@@ -15,7 +15,7 @@ from apps.functions.models import Secret, SMTPProvider
 from apps.releases import blobs, storage
 from apps.releases.archive import tree_hash
 from apps.releases.models import Revision
-from apps.releases.provenance import original_matches
+from apps.releases.provenance import Provenance
 
 
 @dataclass
@@ -32,9 +32,10 @@ class RestoreReport:
 
 def _check_revisions(domain: Domain, report: RestoreReport) -> None:
     verified: set[str] = set()
+    provenance, checksums = Provenance(), blobs.Checksums()
     for revision in Revision.objects.filter(domain=domain):
         report.revisions += 1
-        if not original_matches(revision):
+        if not provenance.matches(revision):
             report.problems.append(
                 f"{domain.hostname}: Archiv oder Herkunftsdaten zu Revision "
                 f"{revision.number} fehlen oder sind beschädigt."
@@ -53,7 +54,7 @@ def _check_revisions(domain: Domain, report: RestoreReport) -> None:
                     f"{domain.hostname}: Falsches Ziel der Revision {revision.number}."
                 )
             if revision.artifact_hash not in verified:
-                if tree_hash(blobs.manifest(artifact)) != revision.artifact_hash:
+                if tree_hash(blobs.manifest(artifact, checksums)) != revision.artifact_hash:
                     report.problems.append(
                         f"{domain.hostname}: Prüfsummenfehler in Revision {revision.number}."
                     )

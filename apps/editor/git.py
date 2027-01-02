@@ -22,6 +22,7 @@ from apps.functions.tls import strict_context
 from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
 from apps.releases.inventory import url_for_html_file
+from apps.releases.originals import HUGO_MANIFEST
 
 from . import folders, submodules
 from .models import SourceRepository
@@ -283,10 +284,14 @@ def _project(
         kind = "templates"
     elif kind == "templates":
         raise GitError("StaticHub-Manifest fehlt.")
-    elif kind == "hugo" or (
-        not kind
-        and HUGO_CONFIGS.intersection(blobs)
-        and any(p.startswith("content/") for p in blobs)
+    elif (
+        (kind in {"", "hugo"} and HUGO_MANIFEST in blobs)
+        or kind == "hugo"
+        or (
+            not kind
+            and HUGO_CONFIGS.intersection(blobs)
+            and any(p.startswith("content/") for p in blobs)
+        )
     ):
         kind = "hugo"
         pages.clear()

@@ -5,17 +5,17 @@ import csv
 import logging
 import os
 import socketserver
-import subprocess  # nosec B404 - ausschließlich festes Hugo-Binary ohne Shell
+import subprocess  # nosec B404 - nur für die Fehlertypen
 from io import StringIO
 from pathlib import Path
-from tempfile import TemporaryDirectory, TemporaryFile
-from typing import IO
+from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 
 from django.conf import settings
 
 from apps.releases.archive import safe_relative_path
 from apps.releases.errors import InvalidArchiveError
+from apps.releases.hugo_binary import BINARY, invoke
 from apps.releases.inventory import url_for_html_file
 from config.errorlog import configure, log_failure
 
@@ -27,12 +27,10 @@ from .workspace import Workspace
 logger = logging.getLogger(__name__)
 
 Site = dict[str, bytes]
-BINARY = "/usr/local/bin/hugo"
 MAX_SITE = 90 * 1024 * 1024
 MAX_FILES = 20000
 MAX_LIST = 4 * 1024 * 1024
 TIMEOUT = 120
-MAX_LOG = 8192
 _LOGS = "Details: docker compose logs editor-hugo"
 FAILED = f"Hugo-Build fehlgeschlagen. {_LOGS}"
 UNAVAILABLE = "Hugo-Dienst nicht erreichbar oder ohne Antwort. Container editor-hugo prüfen."
@@ -55,19 +53,6 @@ class OutputLimitError(HarnessError):
     """Die Ausgabe ist zu groß."""
 
 
-def _log_output(root: Path, errors: IO[bytes], output: bytes) -> None:
-    """Letzte Hugo-Meldungen ins Docker-Log, ohne Steuerzeichen und temporäre Pfade.
-
-    Warnungen stehen auf stderr, den eigentlichen Abbruchgrund schreibt Hugo auf stdout.
-    """
-    errors.seek(max(0, errors.seek(0, os.SEEK_END) - MAX_LOG))
-    text = errors.read() + b"\n" + output[-MAX_LOG:]
-    for line in text.decode("utf-8", "replace").replace(f"{root}/", "").splitlines():
-        message = "".join(c for c in line if c.isprintable()).strip()
-        if message:
-            logger.error("hugo: %s", message)
-
-
 def encode(files: Site) -> dict[str, str]:
     if len(files) > MAX_FILES or sum(map(len, files.values())) > MAX_SITE:
         raise HarnessError("Hugo-Projekt überschreitet das Größenlimit.")
@@ -85,32 +70,10 @@ def decode(files: dict[str, str]) -> Site:
 
 
 def _invoke(root: Path, args: list[str]) -> bytes:
-    with TemporaryFile(dir=root) as errors:
-        try:
-            result = subprocess.run(  # nosec B603  # noqa: S603 - festes Binary und feste Argumente
-                [BINARY, *args],
-                cwd=root / "src",
-                check=True,
-                timeout=TIMEOUT,
-                env={
-                    "HOME": str(root),
-                    "PATH": "/nonexistent",
-                    "TMPDIR": str(root),
-                    "GOMAXPROCS": "2",
-                    "HUGO_SECURITY_EXEC_ALLOW": "none",
-                    "HUGO_SECURITY_HTTP_URLS": "none",
-                    "HUGO_SECURITY_FUNCS_GETENV": "none",
-                },
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=errors,
-            )
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-            _log_output(root, errors, exc.output or b"")
-            raise
-    if len(result.stdout) > MAX_LIST:
+    output = invoke(root, args, binary=BINARY, timeout=TIMEOUT)
+    if len(output) > MAX_LIST:
         raise OutputLimitError(REASONS["limit"])
-    return result.stdout
+    return output
 
 
 def _output(directory: Path) -> Site:

@@ -3,6 +3,7 @@
 import uuid
 from typing import cast
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
@@ -85,6 +86,7 @@ def sources(request: HttpRequest, domain_uuid: uuid.UUID) -> HttpResponse:
         {
             "schedule": DataSchedule.objects.filter(domain=domain).first(),
             "sources": domain.data_sources.order_by("-active", "name", "-pk"),
+            "hugo_paused": not settings.FEATURES.hugo,
             "no_store": True,
         },
     )

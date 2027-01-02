@@ -97,6 +97,46 @@ services:
     volumes:
       - releases:/data/releases
 
+  hugo:
+    image: swarnat/statichub:latest
+    profiles: [hugo]
+    command: ["python", "-m", "apps.releases.hugo_service"]
+    restart: unless-stopped
+    network_mode: none
+    user: "10001"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
+    cpus: 1.0
+    pids_limit: 64
+    tmpfs:
+      - /tmp:uid=10001,mode=0700,size=1g,noexec,nosuid,nodev
+    volumes:
+      - hugo-build-ipc:/hugo-build
+    healthcheck:
+      test: ["CMD", "test", "-S", "/hugo-build/hugo.sock"]
+      interval: 5s
+      retries: 12
+
+  hugo-worker:
+    <<: *app
+    profiles: [hugo]
+    environment:
+      <<: *app-env
+      STATICHUB_CADDY_AUTO_SYNC: "false"
+    command: ["python", "manage.py", "run_hugo_worker"]
+    depends_on:
+      django:
+        condition: service_healthy
+      hugo:
+        condition: service_healthy
+    volumes:
+      - releases:/data/releases
+      - hugo-build-ipc:/hugo-build:ro
+
   browser:
     profiles: [review, editor]
     image: swarnat/statichub:latest
@@ -283,6 +323,7 @@ services:
       - loglynx-data:/app/data
 
 volumes:
+  hugo-build-ipc:
   hugo-ipc:
   editor-ipc:
   render-ipc:

@@ -8,6 +8,13 @@
     </header>
     {% include "portal/_messages.html" %}
     <p class="msg">Prüfe Ziel, Parameter, Felder und Secret-Namen vor der Freigabe. Hinterlege das angegebene Produktions-Secret unter <a href="{% url 'portal:functions' domain.uuid %}">Funktionen</a>. Wiederhole anschließend den Upload.</p>
+    {% if schedule.rebuild_at %}
+      {% if hugo_paused %}
+        <p class="msg">Der Hugo-Dienst ist abgeschaltet. Diese Website wird deshalb nicht aktualisiert.</p>
+      {% else %}
+        <p class="muted">StaticHub baut diese Website zusätzlich jede Nacht neu, damit abgelaufene Inhalte verschwinden.</p>
+      {% endif %}
+    {% endif %}
     {% url 'portal:sources' domain.uuid as action_url %}
     {% if can_review and domain.mode == "approval" %}
       <form method="post"

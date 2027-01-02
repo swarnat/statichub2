@@ -1,0 +1,7 @@
+baseURL: https://www.example.org/
+languageCode: de-de
+title: Hugo-Beispiel
+timeZone: Europe/Berlin
+disableKinds: [taxonomy, term, rss]
+minify:
+  minifyOutput: true

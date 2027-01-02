@@ -68,7 +68,7 @@ musst du den Schlüssel neu eingeben oder entfernen.
 
 Wähle unter **Website-Quellen** den Projekttyp und das Verzeichnis, in dem das Projekt beginnt. Für ein ganzes Repository lasse das Verzeichnis leer. Liegt etwa die Hugo-Konfiguration unter `site/hugo.toml`, trage `site` ein.
 
-- **Automatisch erkennen** prüft das StaticHub-Manifest, danach eine Hugo-Konfiguration zusammen mit einem Ordner `content/`. Sonst sucht der Worker HTML-Seiten und zuletzt analysierbare individuelle Quellen.
+- **Automatisch erkennen** prüft die StaticHub-Manifeste (`statichub.hugo.json` ergibt Hugo), danach eine Hugo-Konfiguration zusammen mit einem Ordner `content/`. Sonst sucht der Worker HTML-Seiten und zuletzt analysierbare individuelle Quellen.
 - **Statisches HTML** erwartet direkt auslieferbare Dateien. **StaticHub Templates** erfordert das [Manifest](templates.md).
 - **Hugo** baut den festgehaltenen Git-Stand bereits bei der Leseprüfung. Das erzeugte Verzeichnis `public/` gehört nicht ins Feld Projektverzeichnis.
 - **Individuell** erlaubt auch Markdown, YAML, JSON, TOML, CSV, Sass und TypeScript in typischen Quellordnern wie `src/`, `pages/`, `templates/` oder `data/`. Ohne direkt auslieferbare HTML-Seiten kannst du eine Analyse speichern. Die Bearbeitung bleibt dann gesperrt. Es gibt keinen frei konfigurierbaren Build-Befehl. Wähle dieses Profil nur für eine direkt auslieferbare Website, wenn du Vorschläge übernehmen möchtest.
@@ -121,7 +121,7 @@ Die Seitenauswahl entsteht aus dem Abgleich von `hugo list all` mit der HTML-Aus
 
 Für eine neue Seite wie `/team/` ist `content/team/index.md` vorgesehen. Medien landen ohne eigene [Uploadordner](#uploadordner-festlegen) im Git-Projekt unter `static/media/` und sind als `/media/…` verfügbar. Der Editor baut den Ausgangsstand und den Vorschlag getrennt und prüft beide im vorhandenen Browser. Bei einem fehlerhaften Vorschlag oder fehlenden erwarteten URLs gibt es maximal einen automatischen Korrekturversuch im Aufruflimit. Ein fehlerhafter Vergleich blockiert die Übernahme. Das gilt auch, wenn eine bisher erzeugte HTML-Seite wie eine Schlagwortübersicht verschwinden würde.
 
-Die Website-CI baut nach dem Merge weiterhin selbst die auszuliefernde Website. Gleiche Hugo-Version, Einstellungen und Ausgabe mit der Vorschau ab.
+Die auszuliefernde Website baut nach dem Merge die Website-CI oder [StaticHub selbst](hugo.md), nicht dieser Dienst. Baut die CI, gleiche Hugo-Version, Einstellungen und Ausgabe mit der Vorschau ab.
 
 #### Theme als Git-Submodul
 

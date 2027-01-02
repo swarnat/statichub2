@@ -136,6 +136,12 @@ Ein Wechsel des Datenstands darf nur aus dem privaten Original der aktiven Revis
 
 Langfristig können isolierte Serverless-Funktionen weitere Quelltypen bereitstellen. Die Roadmap steht in TODO.md.
 
+## Hugo-Projekte bauen
+
+Ausnahme vom Grundsatz, nur fertige Artefakte zu übernehmen: Ein Upload mit `statichub.hugo.json` enthält die Quellen eines Hugo-Projekts. StaticHub baut daraus die Website, damit Datenquellen und Ablaufdaten ohne CI wirken. Andere Generatoren bleiben Aufgabe der CI.
+
+Der Bau läuft in einem eigenen Container ohne Netzwerk, Zugangsdaten und Release-Volume, mit festen Argumenten und gesperrten externen Programmen. Eingabe und Ausgabe gelten auf beiden Seiten als nicht vertrauenswürdig und durchlaufen die Prüfungen eines Uploads. Veröffentlicht wird nur die Ausgabe. Hugo-Projekte haben eine eigene Warteschlange, die Reihenfolge je Domain bleibt erhalten. Einmal täglich baut StaticHub den Live-Stand aus demselben Original und denselben Daten neu. Gleiche Ausgabe erzeugt keine Revision, ein Fehler lässt die Website stehen. Hugo-Version und Bauschritte sind an die Revision gebunden. Alte Originale werden bis auf die letzten fünf sowie Live-Stand und Entwurf entfernt und vermerkt. Vertrag und Grenzen stehen unter [Hugo-Projekte](pages/hugo.md).
+
 ## Auslieferungsknoten (Hochverfügbarkeit der Websites)
 
 Optional liefern mehrere Knoten die Websites aus. Der Master behält Portal, API, Vorschau, Datenbank, Worker und die Zertifikatsausstellung. Ohne Knoten ändert sich am Betrieb auf einem Server nichts. Ziel ist, dass veröffentlichte Websites bei einem Ausfall des Masters oder einzelner Knoten erreichbar bleiben. Portal, Deployments und Vorschau sind ausdrücklich nicht hochverfügbar.
