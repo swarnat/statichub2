@@ -68,7 +68,16 @@ class ProviderSMTP(smtplib.SMTP):
 
 
 def deliver(message: dict[str, Any], execution_id: str, domain_id: int) -> DeliveryResult:
-    mail = build(message, execution_id)
+    try:
+        mail = build(message, execution_id)
+        mail.as_bytes()
+    except ValueError as exc:
+        log_failure(logger, exc, "Mailversand")
+        return DeliveryResult(FAILED, "Die Nachricht ist nicht als E-Mail darstellbar.")
+    return _deliver(message, mail, domain_id)
+
+
+def _deliver(message: dict[str, Any], mail: EmailMessage, domain_id: int) -> DeliveryResult:
     credentials = None
     starttls = settings.FUNCTIONS_SMTP_STARTTLS
     try:

@@ -11,20 +11,26 @@ sich ein Hostname später ändern, ohne Dateien zu verschieben.
 """
 
 import contextlib
+import logging
 import os
 import re
 import shutil
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
 from django.conf import settings
 
+from config.errorlog import log_failure
+
 from . import blobs
 from .archive import tree_hash
 from .errors import InsufficientStorageError
 
+logger = logging.getLogger(__name__)
 _HASH = re.compile(r"^[0-9a-f]{64}$")
+_STAGING_MAX_AGE = 24 * 3600
 
 
 def root() -> Path:
@@ -71,6 +77,22 @@ def staging_dir() -> Iterator[Path]:
         yield path
     finally:
         shutil.rmtree(path, ignore_errors=True)
+
+
+def purge_staging() -> int:
+    """Entfernt Arbeitsverzeichnisse abgebrochener Prozesse. Laufende sind nie so alt."""
+    limit = time.time() - _STAGING_MAX_AGE
+    count = 0
+    for path in (root() / ".staging").glob("*"):
+        try:
+            if path.is_symlink() or path.stat().st_mtime >= limit:
+                continue
+            shutil.rmtree(path)
+        except OSError as exc:
+            log_failure(logger, exc, "Arbeitsverzeichnis nicht entfernt")
+            continue
+        count += 1
+    return count
 
 
 def artifact_path(domain_id: uuid.UUID, content_hash: str) -> Path:

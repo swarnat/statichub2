@@ -1,6 +1,5 @@
 """Bremse gegen das Durchprobieren von Passwörtern, für Portal und Django-Admin."""
 
-import ipaddress
 import logging
 from datetime import timedelta
 from typing import Any
@@ -13,6 +12,7 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
 from .models import LoginAttempt
+from .network import request_visitor
 
 logger = logging.getLogger(__name__)
 
@@ -27,29 +27,11 @@ def _digest(kind: str, value: str) -> str:
     return salted_hmac(f"statichub.login.{kind}", value, algorithm="sha256").hexdigest()
 
 
-def client_network(request: HttpRequest | None) -> tuple[str, bool]:
-    """Adresse des Besuchers und ob sie öffentlich ist. IPv6 zählt je /64-Netz."""
-    if request is None:
-        return "", False
-    # Caddy ersetzt den Header. Der letzte Eintrag stammt immer vom eigenen Proxy.
-    forwarded = request.headers.get("X-Forwarded-For", "").rsplit(",", 1)[-1].strip()
-    try:
-        address = ipaddress.ip_address(forwarded or request.META.get("REMOTE_ADDR", ""))
-    except ValueError:
-        return "", False
-    if isinstance(address, ipaddress.IPv6Address):
-        if address.ipv4_mapped is None:
-            network = ipaddress.ip_network((address, 64), strict=False)
-            return str(network), address.is_global
-        address = address.ipv4_mapped
-    return str(address), address.is_global
-
-
 class _Attempt:
     """Zählt vor der Passwortprüfung, damit parallele Versuche die Grenze nicht umgehen."""
 
     def __init__(self, request: HttpRequest | None, username: str) -> None:
-        network, public = client_network(request)
+        network, public = request_visitor(request) if request else ("", False)
         self.account = _digest("account", f"{username.casefold()}\n{network}")
         self.client = _digest("client", network) if public else ""
         LoginAttempt.objects.filter(created_at__lt=timezone.now() - WINDOW).delete()

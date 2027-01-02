@@ -15,6 +15,7 @@ from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 
+from apps.core.network import request_visitor
 from apps.domains.models import Domain
 from config.errorlog import log_failure
 
@@ -29,8 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 def client_hash(request: HttpRequest) -> str:
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    address = forwarded.split(",")[0].strip() or request.META.get("REMOTE_ADDR", "")
+    address, _ = request_visitor(request)
     salted = f"{settings.SECRET_KEY}:{address}".encode()
     return hashlib.sha256(salted).hexdigest()
 
@@ -65,50 +65,48 @@ class Call:
         )
 
 
-def _rate_limited(request: HttpRequest, domain: Domain, path: str, limit: int) -> bool:
+def _recent_calls(call: Call) -> int:
     since = timezone.now() - timedelta(minutes=1)
-    return (
-        FunctionExecution.objects.filter(
-            domain=domain, path=path, client_hash=client_hash(request), created_at__gte=since
-        ).count()
-        >= limit
-    )
+    return FunctionExecution.objects.filter(
+        domain=call.domain,
+        path=call.path,
+        client_hash=client_hash(call.request),
+        created_at__gte=since,
+    ).count()
 
 
-def _reject(call: Call, function: str, response: HttpResponse, status: int) -> HttpResponse:
-    call.record(function, status, "rejected")
+def _reject(call: Call, endpoint: dict[str, Any], response: HttpResponse) -> HttpResponse:
+    """Über dem Limit bleibt es bei einem Eintrag, sonst füllen Besucher die Datenbank."""
+    if _recent_calls(call) <= int(endpoint["rate_limit_per_minute"]):
+        call.record(endpoint["function"], response.status_code, "rejected")
     return response
 
 
 def _screen(call: Call, endpoint: dict[str, Any]) -> tuple[HttpResponse | None, bytes]:
     """Größe, Zugriff und Rate-Limit. Liefert eine Ablehnung oder den gelesenen Körper."""
     request = call.request
-    function = endpoint["function"]
     limit = int(endpoint["max_body_bytes"])
     body = http.read_body(request, limit) if request.method == "POST" else b""
     if body is None:
-        return _reject(call, function, http.too_large(), 413), b""
+        return _reject(call, endpoint, http.too_large()), b""
     if endpoint["access"] == FunctionEndpoint.Access.SAME_ORIGIN and not http.origin_ok(
         request, call.allowed_hosts
     ):
-        return _reject(call, function, http.forbidden_origin(), 403), b""
-    if _rate_limited(request, call.domain, call.path, int(endpoint["rate_limit_per_minute"])):
-        return _reject(call, function, http.rate_limited(), 429), b""
+        return _reject(call, endpoint, http.forbidden_origin()), b""
+    if _recent_calls(call) >= int(endpoint["rate_limit_per_minute"]):
+        return _reject(call, endpoint, http.rate_limited()), b""
     return None, body
 
 
 def _unknown_endpoint(call: Call) -> HttpResponse:
-    method = call.request.method or ""
+    """Ohne Protokolleintrag: Der Pfad ist frei wählbar und kein Limit greift."""
     methods = sorted(
         e["method"] for e in call.snapshot.get("endpoints", []) if e["path"] == call.path
     )
     if methods:
-        response = http.error(
+        return http.error(
             405, "method_not_allowed", "Methode nicht erlaubt.", {"Allow": ", ".join(methods)}
         )
-        call.record("", 405, "rejected", f"{method} nicht erlaubt")
-        return response
-    call.record("", 404, "rejected")
     return http.error(404, "not_found", "Unbekannter Endpunkt.")
 
 

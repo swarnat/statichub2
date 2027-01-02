@@ -23,7 +23,7 @@ Alle Dienste laufen als Docker-Container auf einer VM (2 vCPU, 8 GB RAM), verwal
 | `geoip` | optional, lädt vor LogLynx die [Länderdatenbank](statistik.md#lander) und beendet sich (Profil `statistik`) |
 | `loglynx` | optional, liest das Access-Log, interne Statistik-API (Profil `statistik`) |
 
-Außer Caddy veröffentlicht kein Container einen Port. Browser, Hugo-Dienst und Editor-Runner sind vom Netzwerk getrennt. Die übrigen Dienste erreichen sich im internen Docker-Netz. Caddy liest die Release-Dateien nur lesend, Django und die Deployment-Dienste verwalten die Schreibzugriffe. Der Deployment-Worker nimmt nach einem Abbruch den ältesten offenen Auftrag wieder auf. Vor einer Wiederherstellung die Uploads pausieren und die Warteschlange leeren.
+Außer Caddy veröffentlicht kein Container einen Port. Browser, Hugo-Dienst und Editor-Runner sind vom Netzwerk getrennt. Die übrigen Dienste erreichen sich im internen Docker-Netz. Caddy liest die Release-Dateien nur lesend, Django und die Deployment-Dienste verwalten die Schreibzugriffe. Der Deployment-Worker nimmt nach einem Abbruch den ältesten offenen Auftrag wieder auf. Bricht derselbe Auftrag dreimal ab, zum Beispiel aus Speichermangel, gilt er als fehlgeschlagen und der nächste ist an der Reihe. Reste abgebrochener Uploads löscht er nach einem Tag. Vor einer Wiederherstellung die Uploads pausieren und die Warteschlange leeren.
 
 ## Neustart
 

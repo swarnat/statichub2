@@ -6,6 +6,7 @@ Produktionsdomains zeigen auf `domains/<uuid>/live`. Ein normales Deployment
 ihr Passwortschutz geändert werden.
 """
 
+import fcntl
 import logging
 import os
 
@@ -349,8 +350,16 @@ def sync(*, reload: bool = True) -> bool:
     Liefert `True`, wenn sich die Datei geändert hat. Ein fehlgeschlagener Reload bleibt
     vermerkt, damit der nächste Aufruf ihn auch ohne Änderung wiederholt.
     """
-    text = render_caddyfile()
     target = Path(settings.CADDY_CONFIG_PATH)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Gleichzeitige Änderungen nacheinander, sonst überschreibt ein älterer Stand den neueren.
+    with target.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _sync(target, reload=reload)
+
+
+def _sync(target: Path, *, reload: bool) -> bool:
+    text = render_caddyfile()
     pending = _pending(target)
     changed = not target.exists() or target.read_text() != text
     if not changed and not (reload and pending.exists()):
@@ -358,7 +367,6 @@ def sync(*, reload: bool = True) -> bool:
     if settings.CADDY_BIN:
         validate(text)
     if reload and settings.CADDY_BIN:
-        target.parent.mkdir(parents=True, exist_ok=True)
         pending.touch()
     write_atomic(text, target)
     if reload and settings.CADDY_BIN:

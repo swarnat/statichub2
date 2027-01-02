@@ -102,6 +102,40 @@ def test_successful_delivery_builds_a_safe_message(queued: MailJob, smtp: type[F
     assert run_next_job() is False
 
 
+@pytest.mark.parametrize("sign", ["\x0b", "\x0c", "\x1c", "\t", "\x85"])
+def test_control_characters_in_an_address_are_rejected(
+    domain: Domain, admin_user: Any, sign: str
+) -> None:
+    mail_endpoint(admin_user, domain)
+    deploy(domain)
+    data = {**GOOD, "email": f'"a{sign}b"@example.org'}
+    assert call(domain=domain, data=data).status_code == 422
+    assert not MailJob.objects.exists()
+
+
+def test_invalid_stored_message_does_not_stop_the_worker(
+    queued: MailJob, smtp: type[FakeSMTP]
+) -> None:
+    queued.message["reply_to"] = '"a\x0bb"@example.org'
+    queued.save()
+    assert run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "failed"
+    assert smtp.log == []
+
+
+def test_unexpected_error_ends_only_this_job(
+    queued: MailJob, smtp: type[FakeSMTP], caplog: Any
+) -> None:
+    smtp.plan = {"data": RuntimeError("geheime Eingabe")}
+    assert run_next_job()
+    queued.refresh_from_db()
+    assert queued.status == "unknown"
+    assert "RuntimeError" in caplog.text
+    assert "geheime" not in caplog.text
+    assert run_next_job() is False
+
+
 def test_definite_failure_is_final_and_not_retried(queued: MailJob, smtp: type[FakeSMTP]) -> None:
     smtp.plan = {"rcpt": 550}
     run_next_job()

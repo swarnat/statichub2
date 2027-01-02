@@ -8,6 +8,7 @@ from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
 from apps.functions.retention import purge
+from apps.releases import storage
 from apps.releases.jobs import run_next
 from apps.releases.refresh import run_due
 
@@ -19,8 +20,10 @@ class Command(BaseCommand):
         next_purge = 0.0
         while True:
             close_old_connections()
-            if settings.FEATURES.purge and time.monotonic() >= next_purge:
-                purge(30)
+            if time.monotonic() >= next_purge:
+                storage.purge_staging()
+                if settings.FEATURES.purge:
+                    purge(30)
                 next_purge = time.monotonic() + 86400
             uploaded = run_next()
             if not run_due() and not uploaded:

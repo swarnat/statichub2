@@ -16,7 +16,7 @@ class Command(BaseCommand):
     def handle(self, *_args: Any, **_options: Any) -> None:
         revisions = Revision.objects.select_related("domain").order_by()
         provenance, checksums = Provenance(), blobs.Checksums()
-        for revision in revisions.iterator():
+        for revision in revisions.iterator(chunk_size=50):
             if not provenance.matches(revision):
                 raise CommandError(
                     f"{revision.domain.hostname}: Original oder Herkunftsdaten "

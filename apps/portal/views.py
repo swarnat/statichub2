@@ -220,7 +220,9 @@ def _revision_states(domain: Domain, revisions: list[Revision]) -> list[tuple[Re
 
 def _revisions_context(request: HttpRequest, domain: Domain) -> dict[str, Any]:
     domain = Domain.objects.select_related("live_revision", "draft_revision").get(pk=domain.pk)
-    qs: QuerySet[Revision] = Revision.objects.filter(domain=domain).order_by("-number")
+    qs: QuerySet[Revision] = (
+        Revision.objects.filter(domain=domain).order_by("-number").defer("source_data")
+    )
     page = Paginator(qs, _PAGE_SIZE).get_page(request.GET.get("page"))
     shown = list(page.object_list)
     # Die nächstältere Revision steht unter Umständen erst auf der folgenden Seite.
@@ -229,9 +231,11 @@ def _revisions_context(request: HttpRequest, domain: Domain) -> dict[str, Any]:
         (rev, state, rev.file_count - before.file_count if before else None)
         for (rev, state), before in zip(_revision_states(domain, shown), older, strict=True)
     ]
-    events = ReleaseEvent.objects.filter(domain=domain).select_related(
-        "revision", "previous_revision", "actor_user", "actor_token"
-    )[:15]
+    events = (
+        ReleaseEvent.objects.filter(domain=domain)
+        .select_related("revision", "previous_revision", "actor_user", "actor_token")
+        .defer("revision__source_data", "previous_revision__source_data")[:15]
+    )
     return {
         "domain": domain,
         "page": page,

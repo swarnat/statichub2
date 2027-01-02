@@ -1,11 +1,13 @@
 """Theme-Submodule auflösen und Archive gegen Git-Objekt-IDs prüfen. Kein Netzwerkzugriff."""
 
+import gzip
 import hashlib
 import posixpath
 import re
-import tarfile
 from io import BytesIO
 from urllib.parse import urlsplit
+
+from apps.releases.tarstream import TarReader
 
 SCP = re.compile(r"(?:[\w.-]+@)?([\w.-]+):(?!/)(\S+)", re.ASCII)
 # Wert in Git-Konfiguration: Text in Anführungszeichen, freier Text oder Kommentar bis Zeilenende.
@@ -62,7 +64,8 @@ def unpack(data: bytes, wanted: dict[str, str], limit: int) -> dict[str, bytes]:
     """
     result: dict[str, bytes] = {}
     scanned = 0
-    with tarfile.open(fileobj=BytesIO(data), mode="r|gz") as archive:
+    with gzip.open(BytesIO(data)) as raw:
+        archive = TarReader(raw, seekable=True)
         for member in archive:
             scanned += member.size
             if scanned > MAX_SCAN:
@@ -70,7 +73,7 @@ def unpack(data: bytes, wanted: dict[str, str], limit: int) -> dict[str, bytes]:
             name = member.name.partition("/")[2]
             if name not in wanted or not member.isreg() or member.size > limit:
                 continue
-            file = archive.extractfile(member)
+            file = archive.tar.extractfile(member)
             content = file.read() if file else b""
             if blob_oid(content) == wanted[name]:
                 limit -= len(content)

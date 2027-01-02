@@ -366,8 +366,8 @@ def reconcile(domain: Domain) -> str:
     """
     with transaction.atomic():
         locked = Domain.objects.select_for_update().get(pk=domain.pk)
-        for revision in locked.revisions.all():
-            storage.link_revision(locked.uuid, revision.uuid, revision.artifact_hash)
+        for revision_id, artifact in locked.revisions.values_list("uuid", "artifact_hash"):
+            storage.link_revision(locked.uuid, revision_id, artifact)
         pointer_id = storage.read_live_pointer(locked.uuid)
         pointed = (
             Revision.objects.filter(uuid=pointer_id, domain=locked).first() if pointer_id else None

@@ -1,6 +1,9 @@
 """Tests der Deploy-API: Rechte, Idempotenz, Direkt- und Freigabemodus."""
 
 import hashlib
+import os
+import shutil
+import time
 from pathlib import Path
 from typing import Any
 
@@ -244,6 +247,59 @@ def test_job_errors(client: Client, token: tuple[DeployToken, str], settings: An
     assert jobs.run_next()
     assert DeploymentJob.objects.filter(state="failed").count() == 2
     assert not Revision.objects.exists()
+
+
+def test_job_that_keeps_killing_the_worker_is_given_up(
+    client: Client,
+    token: tuple[DeployToken, str],
+    approval_domain: Domain,
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings.ASYNC_DEPLOYMENTS = True
+    other = DeployToken.issue(approval_domain, "other")[1]
+    assert post(client, token[1], make_zip(SITE)).status_code == 202
+    assert post(client, other, make_zip(SITE)).status_code == 202
+
+    def killed(*_args: Any) -> None:
+        raise SystemExit
+
+    with monkeypatch.context() as patched:
+        patched.setattr(jobs, "_execute", killed)
+        for _ in range(3):
+            with pytest.raises(SystemExit):
+                jobs.run_next()
+        assert DeploymentJob.objects.earliest("pk").state == "running"
+        assert jobs.run_next()
+    first = DeploymentJob.objects.earliest("pk")
+    assert first.state == "failed"
+    assert first.result["error"] == "worker_aborted"
+    assert not (jobs.spool() / first.uuid.hex).exists()
+    assert jobs.run_next()
+    assert DeploymentJob.objects.latest("pk").state == "completed"
+
+
+def test_old_staging_folders_are_removed(
+    settings: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: Any
+) -> None:
+    settings.RELEASE_ROOT = tmp_path
+    storage.ensure_layout()
+    for name, age in (("alt", 25), ("neu", 23)):
+        folder = tmp_path / ".staging" / name
+        folder.mkdir()
+        (folder / "datei").write_bytes(b"x")
+        stamp = time.time() - age * 3600
+        os.utime(folder, (stamp, stamp))
+
+    def refuse(_path: Path) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(shutil, "rmtree", refuse)
+        assert storage.purge_staging() == 0
+    assert "Permission denied" in caplog.text
+    assert storage.purge_staging() == 1
+    assert [path.name for path in (tmp_path / ".staging").iterdir()] == ["neu"]
 
 
 def test_job_restart_and_mode(client: Client, approval_domain: Domain, settings: Any) -> None:

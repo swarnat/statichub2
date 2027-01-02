@@ -7,6 +7,8 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from config.errorlog import log_failure
+
 from . import mailer
 from .models import MailJob
 
@@ -52,7 +54,12 @@ def run_next_job() -> bool:
     job = claim_next()
     if job is None:
         return False
-    result = mailer.deliver(job.message, str(job.execution_id), job.domain_id)
+    try:
+        result = mailer.deliver(job.message, str(job.execution_id), job.domain_id)
+    except Exception as exc:
+        # Ein einzelner Job darf den Worker nicht beenden. Ob gesendet wurde, ist hier offen.
+        log_failure(logger, exc, "Mailjob %s unerwartet abgebrochen", job.execution_id)
+        result = mailer.DeliveryResult(mailer.UNKNOWN, "Unerwarteter Fehler bei der Zustellung.")
     if result.state == mailer.SENT:
         job.status = MailJob.Status.SENT
     elif result.state == mailer.FAILED:

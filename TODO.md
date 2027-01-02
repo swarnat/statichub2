@@ -453,6 +453,9 @@ Konzept: Abschnitt „Auslieferungsknoten“ in `CONCEPT.md`.
 ## Härtung und Optimierung
 
 - [x] Anmeldung in Portal und Django-Admin nach Fehlversuchen für 15 Minuten bremsen
+- [x] Formulareingaben, Archive und abstürzende Aufträge dürfen keinen Worker dauerhaft lahmlegen
+- [x] Rate-Limit je IPv6-Netz, abgewiesene Aufrufe füllen die Datenbank nicht
+- [x] Datenbankverbindungen wiederverwenden, Quelldaten nur bei Bedarf laden, Caddy-Abgleich gegen gleichzeitige Änderungen sichern
 
 ## Hugo-Projekte bauen und ChurchTools abfragen
 

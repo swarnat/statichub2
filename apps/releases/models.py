@@ -126,6 +126,8 @@ class DeploymentJob(models.Model):
     # Leer für den Deployment-Worker, `hugo` nach der Übergabe an den Hugo-Worker.
     queue = models.CharField(max_length=12, blank=True, default="")
     result = models.JSONField(default=dict)
+    # Begonnene Verarbeitungen. Steigt über eins, wenn der Worker dabei abbricht.
+    attempts = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:

@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -162,6 +163,33 @@ def test_sync_writes_only_validated_config(
     assert [c[1] for c in calls] == ["validate", "reload"]
     assert caddy.sync() is False  # unverändert, kein erneuter Reload
     assert len(calls) == 2
+
+
+def test_parallel_changes_do_not_restore_an_older_state(
+    tmp_path: Path, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.CADDY_CONFIG_PATH = tmp_path / "Caddyfile"
+    settings.CADDY_BIN = "caddy"
+    state, entered, release = ["alt"], threading.Event(), threading.Event()
+    monkeypatch.setattr(caddy, "render_caddyfile", lambda: state[0])
+
+    def slow(_cmd: list[str]) -> None:
+        entered.set()
+        release.wait(5)
+
+    monkeypatch.setattr(caddy, "_run", slow)
+    first = threading.Thread(target=caddy.sync)
+    first.start()
+    assert entered.wait(5)
+    state[0] = "neu"
+    second = threading.Thread(target=caddy.sync)
+    second.start()
+    second.join(0.2)
+    assert second.is_alive()
+    release.set()
+    first.join(5)
+    second.join(5)
+    assert (tmp_path / "Caddyfile").read_text() == "neu"
 
 
 def test_reload_uses_admin_address_between_containers(

@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import Client, RequestFactory
+from django.test import Client
 from django.utils import timezone
 
 from apps.core import login
@@ -86,21 +86,3 @@ def test_nothing_readable_is_stored_and_command_unlocks(capsys: Any) -> None:
     call_command("unlock_logins")
     assert "10 Fehlversuche" in capsys.readouterr().out
     assert attempt("/login/", PASSWORD).status_code == 302
-
-
-@pytest.mark.parametrize(
-    ("address", "expected"),
-    [
-        ("2606:4700:1:2:aaaa::1", ("2606:4700:1:2::/64", True)),
-        ("::ffff:93.184.216.34", (HOME, True)),
-        ("10.0.0.5", ("10.0.0.5", False)),
-        ("unsinn", ("", False)),
-    ],
-)
-def test_client_network(address: str, expected: tuple[str, bool]) -> None:
-    request = RequestFactory().get("/", headers={"X-Forwarded-For": address})
-    assert login.client_network(request) == expected
-
-
-def test_client_network_without_request() -> None:
-    assert login.client_network(None) == ("", False)

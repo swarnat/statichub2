@@ -161,7 +161,8 @@ def _clean(spec: Field, value: Any) -> Any:
 
 
 def _check_email(text: str) -> None:
-    if "\n" in text or "\r" in text:
+    # Auch ein Tabulator oder Seitenvorschub in Anführungszeichen ergäbe einen ungültigen Header.
+    if not text.isprintable():
         raise ValueError("Ungültige E-Mail-Adresse.")
     try:
         validate_email(text)
